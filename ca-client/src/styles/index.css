@@ -1,0 +1,38 @@
+@import "../theme/theme.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply min-h-screen bg-bg font-sans text-body antialiased; min-height: 100dvh; }
+  h1, h2, h3 { @apply text-ink; text-wrap: balance; }
+  /* Text typed by people (titles, descriptions, emails) must never widen the page, even one very long word.
+     "anywhere" also lets grid and flex boxes shrink around it; normal words still wrap at spaces. */
+  h1, h2, h3, p, dd, li { overflow-wrap: anywhere; }
+  :focus-visible { outline: 3px solid rgb(var(--primary-2)); outline-offset: 2px; }
+}
+
+@layer components {
+  .card { @apply w-full rounded-[18px] border border-line bg-surface shadow-card; }
+  .label { @apply mb-1.5 block text-[13px] font-bold text-ink; }
+  /* 16px text stops iOS zooming into a field; 46px keeps a comfortable tap target. */
+  .field { @apply block h-[46px] w-full rounded-[10px] border border-field-line bg-surface px-3.5 text-base text-ink transition placeholder:text-muted/60 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary-2/25 disabled:bg-surface-2 sm:text-[15px]; }
+  .field[aria-invalid="true"] { @apply border-danger; }
+  .link { @apply font-bold text-primary underline underline-offset-[3px] hover:text-primary-hover disabled:cursor-not-allowed disabled:text-muted disabled:no-underline; }
+}
+
+.safe-area { padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
+  .animate-spin { animation-duration: 2s; }
+}
+
+/* The veil behind dialogs. */
+.dark-backdrop::backdrop { background: rgb(0 0 0 / 0.55); }
+.bg-black-veil { background: rgb(0 0 0 / 0.5); }
+
+/* Tailwind's break-words lets a long word wrap but still lets it widen a grid or flex box. */
+.break-words { overflow-wrap: anywhere; }

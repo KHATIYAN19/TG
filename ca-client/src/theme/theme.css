@@ -1,0 +1,53 @@
+/*
+  GLOBAL COLORS: the ONLY file with color values. Change a color here and the whole site follows.
+  Values are "R G B" so Tailwind can add opacity (bg-primary/20).
+
+  Light only. Taken from the sign-in page of the main Target Trek website (client/src/auth/auth.css).
+
+  After editing, run:  npm run check:colors
+*/
+:root {
+  color-scheme: light;
+
+  /* surfaces */
+  --bg: 246 248 247;          /* #f6f8f7 */
+  --surface: 255 255 255;
+  --surface-2: 237 243 241;   /* #edf3f1 */
+  --line: 223 232 229;        /* #dfe8e5 */
+  --field-line: 195 210 205;  /* #c3d2cd */
+
+  /* text */
+  --ink: 12 26 23;            /* #0c1a17 */
+  --body: 42 63 58;           /* #2a3f3a */
+  --muted: 74 93 88;          /* #4a5d58 */
+
+  /* brand teal */
+  --primary: 15 118 110;      /* #0f766e */
+  --primary-hover: 17 94 89;  /* #115e59 */
+  --primary-2: 13 148 136;    /* #0d9488 */
+  --on-primary: 255 255 255;
+  --soft: 227 243 239;        /* #e3f3ef */
+  --soft-line: 183 220 211;   /* #b7dcd3 */
+
+  /* yellow highlighter (the logo tag) */
+  --mark: 253 230 138;        /* #fde68a */
+  --mark-ink: 28 25 23;
+
+  /* feedback */
+  --danger: 185 28 28;
+  --danger-soft: 254 242 242;
+  --danger-line: 254 202 202;
+  --warn: 146 64 14;
+  --warn-soft: 255 251 235;
+  --warn-line: 253 230 138;
+  --success: 21 111 52;
+  --success-soft: 232 245 236;
+
+  /* the brand side panel */
+  --panel-from: 13 148 136;
+  --panel-to: 15 118 110;
+  --panel-ink: 255 255 255;
+  --panel-muted: 236 253 249;
+
+  --shadow-card: 0 10px 40px rgba(15, 118, 110, 0.1);
+}
