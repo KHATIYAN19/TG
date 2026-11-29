@@ -67,7 +67,7 @@
 .ml-btn-light { background: #ffffff; color: var(--ml-accent-deep); }
 .ml-btn-light:hover { background: #fff1f3; box-shadow: 0 12px 24px -12px rgba(0, 0, 0, 0.5); }
 .ml-btn-line { background: transparent; color: #ffffff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); }
-.ml-btn-line:hover { background: #313131; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5); }
+.ml-btn-line:hover { background: #be123c; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5); }
 
 /* ------------------------------------------------ scroll reveal (uses the shared .mem-reveal observer, on this page's curve) */
 .ml-root .mem-reveal { transform: translateY(32px); transition: opacity 0.7s var(--ml-ease), transform 0.7s var(--ml-ease); transition-delay: var(--rd, 0s); }
@@ -125,7 +125,7 @@
 
 .ml-look { transition: transform 0.5s var(--ml-ease), background-color 0.3s var(--ml-ease); }
 .ml-look:hover { transform: translateY(-8px); }
-.ml-dark .ml-look:hover { background: #313131; }
+.ml-dark .ml-look:hover { background: #be123c; }
 .ml-look:active { transform: scale(0.98); }
 .ml-look i { transition: transform 0.7s var(--ml-ease); }
 .ml-look:hover .ml-look-a { transform: scale(1.25); }

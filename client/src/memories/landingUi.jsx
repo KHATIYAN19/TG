@@ -33,7 +33,7 @@ export function SectionHead({ id, kicker, title, text, dark = false, className }
     <div id={id} className={cx("mem-anchor mem-reveal mx-auto max-w-[680px] text-center", className)}>
       <p className="ml-kicker caption-3">{kicker}</p>
       <h2 className={cx("heading-2 mt-3", dark ? "text-white" : "text-[#2a1023]")}>{title}</h2>
-      {text && <p className={cx("body-3 mt-4", dark ? "text-[#9b9b9b]" : "text-[#7a5370]")}>{text}</p>}
+      {text && <p className={cx("body-3 mt-4", dark ? "text-[#ffe4e6]" : "text-[#7a5370]")}>{text}</p>}
     </div>
   );
 }

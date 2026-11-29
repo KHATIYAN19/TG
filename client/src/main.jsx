@@ -5,6 +5,7 @@
 // import "./index.css";
 
 // import ScrollTop from "./component/ScrollTop.jsx";
+import "./lib/lightOnly.js"; // must stay first
 import { initDeviceHint } from "./lib/authSession.js";
 // import MetaPageTracker from "./component/MetaPageTracker.jsx";
 

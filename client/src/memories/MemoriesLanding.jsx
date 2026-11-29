@@ -287,7 +287,7 @@ const PLAY = ["Pop balloons", "Cut the cake", "Mend a heart", "Open the ring box
 function Cell({ className, children, delay = 0, dark = false }) {
   return (
     <div className={cx("mem-reveal", className)} style={{ "--rd": `${delay}s` }}>
-      <div className={cx("ml-card flex h-full flex-col rounded-3xl p-6 sm:p-8", dark ? "ml-dark bg-[#1f1f1f]" : "bg-white ring-1 ring-[#f5dfe4]")}>{children}</div>
+      <div className={cx("ml-card flex h-full flex-col rounded-3xl p-6 sm:p-8", dark ? "ml-dark bg-[#881337]" : "bg-white ring-1 ring-[#f5dfe4]")}>{children}</div>
     </div>
   );
 }
@@ -295,7 +295,7 @@ const CellHead = ({ Icon, kicker, title, text, dark }) => (
   <>
     <p className={cx("caption-3 inline-flex items-center gap-2", dark ? "text-[#fda4af]" : "text-[#be123c]")}><Icon size={16} weight="duotone" aria-hidden /> {kicker}</p>
     <h3 className={cx("heading-6 mt-3", dark ? "text-white" : "text-[#2a1023]")}>{title}</h3>
-    <p className={cx("body-6 mt-2", dark ? "text-[#9b9b9b]" : "text-[#7a5370]")}>{text}</p>
+    <p className={cx("body-6 mt-2", dark ? "text-[#ffe4e6]" : "text-[#7a5370]")}>{text}</p>
   </>
 );
 
@@ -317,7 +317,7 @@ function Features({ info }) {
           <CellHead dark Icon={Microphone} kicker="Voice message" title="Let them hear it in your voice" text={`Record with your microphone${l?.audioSec ? ` for up to ${secLabel(l.audioSec)}` : ""}, or upload a file. It waits under your photos as a gold player they can replay.`} />
           <div className="mt-6 flex flex-1 flex-col justify-center">
             <VoiceNote inline demo from="James" />
-            <p className="caption-5 mt-3 text-center text-[#9b9b9b]">A sample. Tap play to try it. Yours plays your own voice.</p>
+            <p className="caption-5 mt-3 text-center text-[#ffe4e6]">A sample. Tap play to try it. Yours plays your own voice.</p>
           </div>
         </Cell>
 

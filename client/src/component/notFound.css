@@ -17,9 +17,9 @@
   --brand-hover: #115e59;
   --brand-soft: #e3f3ef;
   --on-brand: #ffffff;
-  --panel: #0b1f1c;
+  --panel: #0f766e;
   --panel-text: #ecf6f3;
-  --panel-muted: #9fb8b1;
+  --panel-muted: #e6faf5;
   --mark: #fde68a;
   --mark-ink: #1c1917;
   --pen: #dc2626;
@@ -112,7 +112,7 @@
 .nf-term-body { padding: 20px 18px 22px; font: 14px/1.85 var(--mono); overflow-wrap: anywhere; }
 @media (min-width: 640px) { .nf-term-body { padding: 24px 24px 26px; font-size: 14.5px; } }
 .nf-term-body p { color: var(--panel-muted); }
-.nf-term-body .k { color: #5eead4; }
+.nf-term-body .k { color: #ccfbf1; }
 .nf-term-body .v { color: var(--panel-text); }
 .nf-term-body .bad { color: #fca5a5; font-weight: 600; }
 .nf-term-body .ok { color: #fde68a; }

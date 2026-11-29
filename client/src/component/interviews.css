@@ -25,10 +25,10 @@
   --iv-warn-soft: #fbf1d9;
   --iv-info: #6d28d9;
   --iv-info-soft: #efe8fd;
-  --iv-panel: #0b1f1c;
+  --iv-panel: #0f766e;
   --iv-panel-text: #ecf6f3;
-  --iv-panel-muted: #9fb8b1;
-  --iv-panel-accent: #2dd4bf;
+  --iv-panel-muted: #e6faf5;
+  --iv-panel-accent: #ccfbf1;
   --iv-mark: #fde68a;
   --iv-mark-ink: #1c1917;
   --iv-shadow: 0 1px 2px rgba(12, 26, 23, 0.05), 0 16px 40px -20px rgba(12, 26, 23, 0.25);
@@ -253,7 +253,7 @@
 .iv-cta p { margin-top: 8px; font-size: 14.5px; line-height: 1.65; opacity: 0.8; position: relative; max-width: 56ch; }
 .iv-cta .acts { display: flex; flex-wrap: wrap; gap: 10px; position: relative; }
 .iv-cta .iv-btn-ghost { background: transparent; color: var(--iv-panel-text); border-color: rgba(236, 246, 243, 0.3); }
-.iv-cta .iv-btn-ghost:hover { color: #5eead4; border-color: #2dd4bf; }
+.iv-cta .iv-btn-ghost:hover { color: #ccfbf1; border-color: #2dd4bf; }
 .iv-cta .iv-btn-primary { background: #2dd4bf; color: #04201c; }
 @media (min-width: 820px) { .iv-cta { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 34px 40px; } }
 
@@ -277,10 +277,10 @@
 .ivd-hero h1 { margin-top: 18px; font-size: clamp(27px, 5.6vw, 46px); line-height: 1.08; color: #fff; }
 .ivd-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 18px; font-size: 13px; font-weight: 600; color: var(--iv-panel-muted); }
 .ivd-meta span, .ivd-meta time { display: inline-flex; align-items: center; gap: 6px; }
-.ivd-meta svg { flex: none; color: #5eead4; }
+.ivd-meta svg { flex: none; color: #ccfbf1; }
 .ivd-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .ivd-pill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 800; background: rgba(236, 246, 243, 0.09); border: 1px solid rgba(236, 246, 243, 0.16); color: var(--iv-panel-text); }
-.ivd-pill svg { flex: none; color: #5eead4; }
+.ivd-pill svg { flex: none; color: #ccfbf1; }
 .ivd-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 720px) { .ivd-hero { padding: 38px 40px 34px; } }
 

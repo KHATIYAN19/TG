@@ -689,7 +689,7 @@ export default function MemoriesAuth() {
       </div>
 
       {/* ------------------------------ the picture side (desktop) ------------------------------ */}
-      <aside className="ml-dark ml-auth-side hidden bg-[#2a1023] p-12 text-white lg:flex lg:flex-col lg:justify-between" aria-label="What you can make">
+      <aside className="ml-dark ml-auth-side hidden bg-[#9f1239] p-12 text-white lg:flex lg:flex-col lg:justify-between" aria-label="What you can make">
         <p className="caption-3 text-[#fda4af]" style={{ letterSpacing: "0.16em" }}>{TEMPLATES.length} OCCASIONS · {THEME_TOTAL} LOOKS</p>
 
         <div className="relative mx-auto" style={{ width: 280 * phone, height: 580 * phone + 24 }} aria-hidden>

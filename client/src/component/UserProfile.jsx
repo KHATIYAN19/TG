@@ -89,7 +89,7 @@ const EVENTS = {
   OTHER_SESSIONS_REVOKED: ["Other devices signed out", "Every device except the one in use was signed out."],
   ALL_SESSIONS_REVOKED: ["Signed out everywhere", "Every device was signed out."],
   DEVICE_TRUST_REMOVED: ["Device forgotten", "A remembered device will need a sign-in code again."],
-  PASSWORD_CHANGED: ["Password changed", "Your password was changed and devices were signed out."],
+  PASSWORD_CHANGED: ["Password changed", "Your password was changed and other devices were signed out."],
   PASSWORD_SETUP_COMPLETED: ["Password set", "A password was set for this account."],
   PASSWORD_RESET_VIA_EMAIL_OTP: ["Password reset", "Your password was reset with an email code."],
   ACCOUNT_SELF_DELETED: ["Account deletion requested", "A request to delete this account."],
@@ -322,7 +322,7 @@ function ActivityTab({ data }) {
       {data.activities.length === 0
         ? <div className="rf-empty"><span className="e">🕊️</span><h3>Nothing yet</h3><p>Sign-ins, password changes and device changes will show up here.</p></div>
         : <ul className="acx-acts">{data.activities.map((a) => <ActivityItem key={a.id} a={a} />)}</ul>}
-      <p className="acx-note">See something you don't recognise? <b>Change your password</b> and <b>sign out all devices</b> right away.</p>
+      <p className="acx-note">See anything unfamiliar? <b>Change your password</b> and sign out any other devices right away.</p>
     </Card>
   );
 }
@@ -442,7 +442,7 @@ const RULES = [
 ];
 const EMPTY_PW = { oldPassword: "", newPassword: "", confirmPassword: "" };
 
-function SecurityTab({ data }) {
+function SecurityTab({ data, patch }) {
   const [form, setForm] = useState(EMPTY_PW);
   const [show, setShow] = useState({});
   const [busy, setBusy] = useState(false);
@@ -461,8 +461,15 @@ function SecurityTab({ data }) {
     try {
       const { data: r } = await accountHttp.post("/auth/change-password", form);
       if (!r?.success) throw new Error(r?.message || "Couldn't change the password.");
-      toast.success("Password changed. Please sign in again.");
-      leave();
+      patch((d) => ({
+        ...d,
+        user: { ...d.user, passwordChangedAt: r.passwordChangedAt || new Date().toISOString() },
+        devices: d.devices.filter((device) => device.isCurrent),
+        deviceCount: 1,
+      }));
+      setForm(EMPTY_PW);
+      setShow({});
+      toast.success(r.message || "Password changed. Other devices have been signed out.");
     } catch (x) { const m = errMsg(x); setErr(m); toast.error(m); } finally { setBusy(false); }
   };
 
@@ -478,7 +485,7 @@ function SecurityTab({ data }) {
 
   return (
     <div className="acx-pw">
-      <Card icon={Lock} title="Change password" caption={`Last changed: ${data.user.passwordChangedAt ? stamp(data.user.passwordChangedAt) : "never"}. After a change, every device is signed out, this one included.`}>
+      <Card icon={Lock} title="Change password" caption={`Last changed: ${data.user.passwordChangedAt ? stamp(data.user.passwordChangedAt) : "never"}. After a change, other devices are signed out; this one stays signed in.`}>
         <form onSubmit={submit} noValidate className="acx-stack">
           {field("oldPassword", "Current password", "current-password")}
           {field("newPassword", "New password", "new-password")}
@@ -790,7 +797,7 @@ export default function UserProfile() {
 
                   {active === "overview" && <Overview data={data} go={go} />}
                   {active === "sales" && <SalesTab data={data} patch={patch} />}
-                  {active === "security" && <SecurityTab data={data} />}
+                  {active === "security" && <SecurityTab data={data} patch={patch} />}
                   {active === "devices" && <DevicesTab data={data} patch={patch} />}
                   {active === "activity" && <ActivityTab data={data} />}
                 </div>

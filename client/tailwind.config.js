@@ -5,6 +5,10 @@ export default {
     "./index.html",
     "./src/**/*.{js,jsx}",
   ],
+  // The site is light only. `dark:` classes are tied to a `.dark` class that
+  // src/lib/lightOnly.js never lets onto the page, so they cannot activate
+  // (not even from the phone's own dark mode).
+  darkMode: "class",
   theme: {
     extend: {
       fontFamily: {
@@ -13,18 +17,9 @@ export default {
     },
   },
   plugins: [
-    /*
-      `dk:` variant — applies when the navbar's theme toggle puts the page in
-      dark mode (it sets `html.dark` and `data-theme="dark"`, and saves
-      `theme` in localStorage).
-
-      This is deliberately NOT Tailwind's `darkMode` setting: the existing
-      `dark:` classes elsewhere in the site follow the OS preference, and
-      changing that globally would alter pages that aren't part of this work.
-      `dk:` follows the navbar toggle only.
-    */
+    // `dk:` classes are the old dark theme. The selector matches nothing.
     plugin(({ addVariant }) => {
-      addVariant("dk", [".dark &", '[data-theme="dark"] &']);
+      addVariant("dk", ".tt-no-dark &");
     }),
   ],
 }

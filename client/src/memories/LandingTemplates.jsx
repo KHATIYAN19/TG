@@ -188,7 +188,7 @@ function LookCard({ t, th, hidden }) {
       </span>
       <span className="block p-2">
         <span className="title-3 block truncate text-white">{th.name}</span>
-        <span className="caption-5 mt-1 block h-8 overflow-hidden text-[#9b9b9b]">{th.blurb}</span>
+        <span className="caption-5 mt-1 block h-8 overflow-hidden text-[#ffe4e6]">{th.blurb}</span>
       </span>
     </a>
   );
@@ -196,7 +196,7 @@ function LookCard({ t, th, hidden }) {
 
 export function LookWall() {
   return (
-    <section className="ml-dark bg-[#181818] py-20 sm:py-24" aria-labelledby="looks-h">
+    <section className="ml-dark bg-[#9f1239] py-20 sm:py-24" aria-labelledby="looks-h">
       <div className="px-4 sm:px-6">
         <SectionHead dark id="looks" kicker="Looks" title={<span id="looks-h">{THEME_TOTAL} looks. One for every mood.</span>} text="Candy pink to midnight, autumn harvest to a starlit sky. Every look repaints the whole page: its colours, its art and its little surprises. Tap any card to open that page live." />
       </div>

@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import {
-  ArrowRight, ChartLine, Check, FileText, GraduationCap, Info, Lightbulb, Megaphone, Moon, PencilSimpleLine, Rocket,
-  SpeakerHigh, Storefront, Sun, Tag, Target, Users, Wallet, Briefcase,
+  ArrowRight, ChartLine, Check, FileText, GraduationCap, Info, Lightbulb, Megaphone, PencilSimpleLine, Rocket,
+  SpeakerHigh, Storefront, Tag, Target, Users, Wallet, Briefcase,
 } from "@phosphor-icons/react";
 
 import PayUCheckoutModal from "../payment/PayUCheckoutModal";
@@ -127,14 +127,6 @@ const FAQS = [
 
 /* ------------------------------------------------------------------ pieces only this page needs */
 
-function setSiteTheme(next) {
-  try { localStorage.setItem("theme", next); } catch { /* storage may be blocked */ }
-  document.documentElement.classList.toggle("dark", next === "dark");
-  document.documentElement.setAttribute("data-theme", next);
-  window.dispatchEvent(new CustomEvent("targettrek-theme-change", { detail: { theme: next } }));
-  window.dispatchEvent(new CustomEvent("themechange", { detail: { theme: next } }));
-}
-
 /* the site navbar is hidden on this route, so the page brings a slim bar of its own */
 function TopBar({ isDark }) {
   return (
@@ -143,9 +135,6 @@ function TopBar({ isDark }) {
         <a href="/" className="sx-brand" aria-label="Target Trek home"><img src={logo} alt="" width={32} height={32} /><b>Target Trek</b></a>
         <div className="sx-top-r">
           <a href="/books" className="sx-top-link">All books</a>
-          <button type="button" className="sx-theme" onClick={() => setSiteTheme(isDark ? "light" : "dark")} aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}>
-            {isDark ? <Sun size={18} weight="bold" aria-hidden /> : <Moon size={18} weight="bold" aria-hidden />}
-          </button>
         </div>
       </div>
     </div>

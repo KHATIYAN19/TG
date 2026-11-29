@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowRight, BarChart3, BookOpen, CalendarCheck2, Check, ChevronDown, Code2, Contact, DollarSign, Edit3,
-  FileText, GraduationCap, Handshake, Heart, LayoutDashboard, LogOut, Mail, Menu, Moon, Sparkles, Sun, UserRound,
+  ArrowRight, BarChart3, BookOpen, CalendarCheck2, ChevronDown, Code2, Contact, DollarSign, Edit3,
+  FileText, GraduationCap, Handshake, Heart, LayoutDashboard, LogOut, Mail, Menu, Sparkles, UserRound,
   Users, X,
 } from "lucide-react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
@@ -17,14 +17,12 @@ import "./Navbar.css";
    Same pine + teal + yellow-highlighter look as Resume Lab and Books.
    - >= 1280px : one 76px glass bar. Brand, primary links, a "More" menu, theme switch, Resume Lab button, profile.
    - <  1280px : one 64px bar. Menu button, brand, Resume Lab pill, theme switch. The menu opens a slide-in drawer
-                 with a Resume Lab card, quick tiles, the full list, a Light/Dark switch and the account card.
+                 with a Resume Lab card, quick tiles, the full list, the account card.
    Heights are unchanged (64px / 76px), so page offsets elsewhere keep working. Root class stays ".tt-nav".
    Real <a> links everywhere (middle-click, crawlable), focus is managed for the drawer, and nothing depends on
    :has() or other very new CSS. Styles live in Navbar.css.
 ===================================================== */
 
-const THEME_KEY = "theme";
-const THEME_EVENT = "targettrek-theme-change";
 const SUPPORT_EMAIL = "supporttargettrek@gmail.com";
 const DRAWER_BREAKPOINT = "(min-width: 1280px)";
 
@@ -64,23 +62,6 @@ const isMainRoute = (pathname) =>
   MAIN_EXACT_ROUTES.includes(pathname) || MAIN_ROUTE_PREFIXES.some((p) => routeMatches(pathname, p));
 const MAIN_SITE_ENTRY = MAIN_EXACT_ROUTES.includes("/") ? "/" : MAIN_EXACT_ROUTES[0] || MAIN_ROUTE_PREFIXES[0] || null;
 
-/* ---------- theme ---------- */
-
-function readTheme() {
-  if (typeof window === "undefined") return "light";
-  try {
-    return window.localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
-  } catch {
-    return "light";
-  }
-}
-
-function applyThemeToDocument(theme) {
-  if (typeof document === "undefined") return;
-  document.documentElement.classList.toggle("dark", theme === "dark");
-  document.documentElement.setAttribute("data-theme", theme);
-}
-
 /* ---------- navigation model (one source for desktop + drawer) ---------- */
 
 const initialOf = (user) => user?.name?.trim()?.charAt(0)?.toUpperCase() || "U";
@@ -116,20 +97,6 @@ const Brand = memo(function Brand({ isLearn, onClick }) {
         {isLearn && <span className="tt-brand-tag">Learn</span>}
       </span>
     </Link>
-  );
-});
-
-const ThemeToggle = memo(function ThemeToggle({ isDark, onToggle }) {
-  return (
-    <button
-      type="button"
-      className="tt-icon-btn"
-      onClick={onToggle}
-      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      title={isDark ? "Light mode" : "Dark mode"}
-    >
-      {isDark ? <Sun size={19} /> : <Moon size={19} />}
-    </button>
   );
 });
 
@@ -288,7 +255,7 @@ const ServicesMenu = memo(function ServicesMenu({ pathname, onNavigate }) {
 
 /* ---------- desktop bar (>= 1280px) ---------- */
 
-const DesktopBar = memo(function DesktopBar({ pathname, isLearn, isDark, isAdmin, user, isAuthenticated, loginTo, onNavigate, onLogout, onToggleTheme }) {
+const DesktopBar = memo(function DesktopBar({ pathname, isLearn, isAdmin, user, isAuthenticated, loginTo, onNavigate, onLogout }) {
   const active = (p) => routeMatches(pathname, p);
   const model = buildModel(active);
 
@@ -327,7 +294,6 @@ const DesktopBar = memo(function DesktopBar({ pathname, isLearn, isDark, isAdmin
             : isAdmin ? [ROUTES.dashboard, "Dashboard"] : [ROUTES.about, "About Us"];
           return <NavLink to={to} className="tt-link" data-active={active(to)}>{label}</NavLink>;
         })()}
-        {isLearn && <ThemeToggle isDark={isDark} onToggle={onToggleTheme} />}
         <ReferralsButton active={active(ROUTES.referrals)} />
         <ResumeLabButton active={active(ROUTES.resumeLab)} />
         {isAuthenticated ? <ProfileMenu user={user} isAdmin={isAdmin} onNavigate={onNavigate} onLogout={onLogout} /> : <LoginButton to={loginTo} />}
@@ -338,7 +304,7 @@ const DesktopBar = memo(function DesktopBar({ pathname, isLearn, isDark, isAdmin
 
 /* ---------- compact bar (< 1280px): menu · brand · Resume Lab · theme ---------- */
 
-const CompactBar = memo(function CompactBar({ isLearn, isDark, pathname, isAuthenticated, loginTo, menuOpen, menuRef, onOpen, onToggleTheme }) {
+const CompactBar = memo(function CompactBar({ isLearn, pathname, isAuthenticated, loginTo, menuOpen, menuRef, onOpen }) {
   return (
     <div className="tt-mob">
       <button type="button" ref={menuRef} className="tt-icon-btn" onClick={onOpen} aria-label="Open navigation menu" aria-haspopup="dialog" aria-expanded={menuOpen}>
@@ -348,7 +314,6 @@ const CompactBar = memo(function CompactBar({ isLearn, isDark, pathname, isAuthe
       <div className="tt-mob-right">
         <ReferralsButton compact active={routeMatches(pathname, ROUTES.referrals)} />
         <ResumeLabButton compact active={routeMatches(pathname, ROUTES.resumeLab)} />
-        {isLearn && <ThemeToggle isDark={isDark} onToggle={onToggleTheme} />}
         {!isAuthenticated && <LoginButton compact to={loginTo} />}
       </div>
     </div>
@@ -373,7 +338,7 @@ const Tile = ({ to, icon: Icon, label, active, onClick, tone }) => (
   </NavLink>
 );
 
-const MobileDrawer = memo(function MobileDrawer({ open, pathname, isLearn, isDark, isAdmin, user, isAuthenticated, loginTo, signupTo, closeRef, onClose, onNavigate, onLogout, onSetTheme }) {
+const MobileDrawer = memo(function MobileDrawer({ open, pathname, isLearn, isAdmin, user, isAuthenticated, loginTo, signupTo, closeRef, onClose, onNavigate, onLogout }) {
   const [servicesOpen, setServicesOpen] = useState(false);
   const active = (p) => routeMatches(pathname, p);
   const model = buildModel(active);
@@ -383,8 +348,8 @@ const MobileDrawer = memo(function MobileDrawer({ open, pathname, isLearn, isDar
 
   return (
     <>
-      <div className="tt-scrim" data-theme={isDark ? "dark" : "light"} data-open={open} onClick={onClose} aria-hidden="true" />
-      <aside className="tt-drawer" data-theme={isDark ? "dark" : "light"} data-open={open} aria-hidden={!open} aria-label="Site navigation" role="dialog" aria-modal="true">
+      <div className="tt-scrim" data-theme="light" data-open={open} onClick={onClose} aria-hidden="true" />
+      <aside className="tt-drawer" data-theme="light" data-open={open} aria-hidden={!open} aria-label="Site navigation" role="dialog" aria-modal="true">
         <div className="tt-dr-head">
           <Brand isLearn={isLearn} onClick={onClose} />
           <button type="button" ref={closeRef} className="tt-icon-btn" onClick={onClose} aria-label="Close navigation menu" tabIndex={open ? 0 : -1}>
@@ -466,19 +431,6 @@ const MobileDrawer = memo(function MobileDrawer({ open, pathname, isLearn, isDar
             </>
           )}
 
-          {isLearn && (
-            <>
-              <div className="tt-dr-label">Appearance</div>
-              <div className="tt-seg" role="radiogroup" aria-label="Colour theme">
-                <button type="button" role="radio" aria-checked={!isDark} data-on={!isDark} onClick={() => onSetTheme("light")}>
-                  <Sun size={16} aria-hidden="true" /> Light {!isDark && <Check size={14} aria-hidden="true" />}
-                </button>
-                <button type="button" role="radio" aria-checked={isDark} data-on={isDark} onClick={() => onSetTheme("dark")}>
-                  <Moon size={16} aria-hidden="true" /> Dark {isDark && <Check size={14} aria-hidden="true" />}
-                </button>
-              </div>
-            </>
-          )}
         </div>
 
         <div className="tt-dr-foot">
@@ -533,13 +485,11 @@ export default function Navbar() {
   const isAuthenticated = Boolean(auth?.isAuthenticated || (auth?.restoring && user));
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [theme, setTheme] = useState(readTheme);
   const [scrolled, setScrolled] = useState(false);
   const menuBtnRef = useRef(null);
   const closeBtnRef = useRef(null);
 
   const isLearn = !isMainRoute(location.pathname);
-  const isDark = isLearn && theme === "dark";
   const isAdmin = isAuthenticated && ["admin", "employee"].includes(String(user?.role || "").toLowerCase());
 
   // Signed out: the login / sign-up buttons bring the person back to the page they are on.
@@ -557,51 +507,8 @@ export default function Navbar() {
     navigate(isLearn ? "/learn" : "/");
   }, [navigate, isLearn]);
 
-  const changeTheme = useCallback((next) => {
-    if (!isLearn || !["light", "dark"].includes(next)) return;
-    setTheme(next);
-    try { window.localStorage.setItem(THEME_KEY, next); } catch { /* storage blocked */ }
-    applyThemeToDocument(next);
-    window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: { theme: next } }));
-    // compatibility for components listening to "themechange"
-    window.dispatchEvent(new CustomEvent("themechange", { detail: { theme: next } }));
-  }, [isLearn]);
-
-  const toggleTheme = useCallback(() => changeTheme(isDark ? "light" : "dark"), [changeTheme, isDark]);
-
-  /* keep in step with the rest of the app */
+  /* route change: close drawer */
   useEffect(() => {
-    const onTheme = (event) => {
-      if (isMainRoute(window.location.pathname)) {
-        setTheme("light");
-        applyThemeToDocument("light");
-        return;
-      }
-      const incoming = event?.detail?.theme || readTheme();
-      if (incoming === "light" || incoming === "dark") {
-        setTheme(incoming);
-        applyThemeToDocument(incoming);
-      }
-    };
-    const onStorage = (event) => {
-      if (event.key && event.key !== THEME_KEY) return;
-      onTheme({ detail: { theme: readTheme() } });
-    };
-    window.addEventListener(THEME_EVENT, onTheme);
-    window.addEventListener("themechange", onTheme);
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener(THEME_EVENT, onTheme);
-      window.removeEventListener("themechange", onTheme);
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
-
-  /* route change: re-read theme, close drawer */
-  useEffect(() => {
-    const next = isMainRoute(location.pathname) ? "light" : readTheme();
-    setTheme(next);
-    applyThemeToDocument(next);
     setMenuOpen(false);
   }, [location.pathname]);
 
@@ -644,30 +551,26 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="tt-nav" data-theme={isDark ? "dark" : "light"} data-scrolled={scrolled}>
+      <header className="tt-nav" data-theme="light" data-scrolled={scrolled}>
         <div className="tt-nav-in">
           <DesktopBar
             pathname={location.pathname}
             isLearn={isLearn}
-            isDark={isDark}
             isAdmin={isAdmin}
             user={user}
             isAuthenticated={isAuthenticated}
             loginTo={loginTo}
             onNavigate={goTo}
             onLogout={handleLogout}
-            onToggleTheme={toggleTheme}
           />
           <CompactBar
             isLearn={isLearn}
-            isDark={isDark}
             pathname={location.pathname}
             isAuthenticated={isAuthenticated}
             loginTo={loginTo}
             menuOpen={menuOpen}
             menuRef={menuBtnRef}
             onOpen={openMenu}
-            onToggleTheme={toggleTheme}
           />
         </div>
       </header>
@@ -676,7 +579,6 @@ export default function Navbar() {
         open={menuOpen}
         pathname={location.pathname}
         isLearn={isLearn}
-        isDark={isDark}
         isAdmin={isAdmin}
         user={user}
         isAuthenticated={isAuthenticated}
@@ -686,7 +588,6 @@ export default function Navbar() {
         onClose={closeMenu}
         onNavigate={goTo}
         onLogout={handleLogout}
-        onSetTheme={changeTheme}
       />
     </>
   );

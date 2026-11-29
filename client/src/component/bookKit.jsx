@@ -65,7 +65,7 @@ const themeFromDom = () => {
   if (h?.classList.contains("light") || b?.classList.contains("light")) return "light";
   return null;
 };
-const systemTheme = () => (window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dark" : "light");
+const systemTheme = () => "light"; // the site is light only
 
 export function useSiteTheme() {
   const [theme, setTheme] = useState(() => (typeof window === "undefined" ? "light" : themeFromStorage() || themeFromDom() || systemTheme()));

@@ -15,9 +15,9 @@
   --lg-subtle: #74877f;
   --lg-border: #dfe8e5;
   --lg-border-strong: #c3d2cd;
-  --lg-panel: #0b1f1c;
+  --lg-panel: #0f766e;
   --lg-panel-text: #ecf6f3;
-  --lg-panel-muted: #9fb8b1;
+  --lg-panel-muted: #e6faf5;
   --lg-brand: #0f766e;
   --lg-brand-hover: #115e59;
   --lg-brand-soft: #e3f3ef;
@@ -125,10 +125,10 @@ html.dark .lg, [data-theme="dark"] .lg {
   background-image: radial-gradient(ellipse 70% 90% at 100% 0%, rgba(45, 212, 191, .2), transparent 65%); }
 @media (min-width: 640px) { .lg-hero-card { padding: 26px; } }
 .lg-hero-card h2 { color: var(--lg-panel-text) !important; font-size: 18px; font-weight: 700; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
-.lg-hero-card h2 svg { color: #5eead4; }
+.lg-hero-card h2 svg { color: #ccfbf1; }
 .lg-hero-card ul { list-style: none; padding: 0; margin-top: 16px; display: grid; gap: 12px; }
 .lg-hero-card li { display: flex; gap: 10px; font-size: 14.5px; line-height: 1.55; color: var(--lg-panel-muted); }
-.lg-hero-card li svg { flex-shrink: 0; margin-top: 3px; color: #5eead4; }
+.lg-hero-card li svg { flex-shrink: 0; margin-top: 3px; color: #ccfbf1; }
 .lg-hero-card li b { color: var(--lg-panel-text); font-weight: 700; }
 
 /* ---------- glance cards ---------- */
