@@ -1,3 +1,4 @@
+import { sendWelcome } from "../../services/kids/mail.js";
 import { KIDS, kidsNeedsLoginOtp } from "../../config/kids.js";
 import KidsUser from "../../models/kids/KidsUser.js";
 import { OTP_PURPOSES } from "../../models/kids/KidsOtp.js";
@@ -51,6 +52,7 @@ export const verifySignup = handle(async (req, res) => {
   }
 
   const session = await startSession({ req, res, user });
+  sendWelcome(user);
   res.status(201).json({ success: true, message: `Welcome to ${KIDS.name}!`, ...session });
 });
 

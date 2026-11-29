@@ -6,6 +6,7 @@ import { KidsError, handle } from "../../services/kids/errors.js";
 import { startChallenge, resendChallenge, verifyChallenge } from "../../services/kids/otpService.js";
 import { takeAttempt, failedAttempt, clearAttempts } from "../../services/kids/loginAttempts.js";
 import { startSession, endAllSessions, clearRefreshCookie, clearDeviceCookie } from "../../services/kids/sessionService.js";
+import { sendPasswordChanged } from "../../services/kids/mail.js";
 import { forgotSchema, challengeSchema, resetSchema, changePasswordSchema } from "./schemas.js";
 
 /* Real accounts send an email and unknown ones do not. Answering no sooner than this floor
@@ -65,6 +66,7 @@ export const resetPassword = handle(async (req, res) => {
   }
 
   await applyNewPassword(user._id, password, { emailVerifiedAt: user.emailVerifiedAt || new Date() });
+  sendPasswordChanged(user);
   clearRefreshCookie(res);
   clearDeviceCookie(res);
 
@@ -89,5 +91,6 @@ export const changePassword = handle(async (req, res) => {
 
   // Every other device is signed out; this one gets a fresh session.
   const session = await startSession({ req, res, user });
+  sendPasswordChanged(user);
   res.json({ success: true, message: "Password changed. Other devices have been logged out.", ...session });
 });

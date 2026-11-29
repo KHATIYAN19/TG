@@ -14,6 +14,7 @@
     "admin:reset": "node scripts/bootstrapAdminAuth.js",
     "kids:admin": "node scripts/createKidsAdmin.js",
     "kids:ratings": "node scripts/rebuildKidsRatings.js",
+    "kids:emails": "node scripts/previewKidsEmails.mjs",
     "kids:sample": "node scripts/seedKidsSampleBook.js",
     "kids:shop-sample": "node scripts/seedKidsShop.js",
     "test:kids": "node tests/kids/auth.integration.test.mjs && node tests/kids/catalog.integration.test.mjs && node tests/kids/orders.integration.test.mjs",

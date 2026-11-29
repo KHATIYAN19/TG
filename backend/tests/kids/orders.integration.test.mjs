@@ -2135,6 +2135,79 @@ await t("brand: store emails are sent as thedoodle, with the logo and no Target 
   }
 });
 
+await t("emails: refunds on an order that carries on say so, are sent once per change, and are phone-ready", async () => {
+  const { purchaseEmail } = await import("../../services/kids/orders/mailTemplate.js");
+  const base = {
+    orderId: "KID_x", kind: "physical", guest: false, customer: { name: "Asha Verma", email: "a@example.com" }, amountPaise: 34900, shippingPaise: 5000,
+    payment: { paidAt: new Date() }, items: [{ title: "<b>Mango</b> Tree", quantity: 1, pricePaise: 29900, files: [] }],
+    delivery: { status: "delivered" }, refund: { status: "processing", amountPaise: 29900, gatewayRefundId: "rfnd_9" }, email: { about: "refund" },
+  };
+  const send = (extra) => purchaseEmail({ order: { ...base, ...extra }, attached: [], later: [], part: 1, parts: 1 });
+  const started = send({});
+  assert.match(started.subject, /refund has started/);
+  assert.match(started.text, /Refund amount: Rs 299/);
+  assert.match(started.text, /Refund reference: rfnd_9/);
+  assert.doesNotMatch(started.text, /has arrived/);
+  assert.match(send({ refund: { status: "refunded", amountPaise: 29900 } }).subject, /refund is complete/);
+  assert.match(send({ email: {} }).subject, /has arrived/);
+  assert.match(started.html, /name="viewport"/);
+  assert.match(started.html, /padding:12px 14px 4px/);
+  assert.ok(!started.html.includes("<b>Mango</b>"), "titles are escaped");
+  const store = send({ delivery: { status: "cancelled" }, email: {}, refund: { status: "requested", amountPaise: 34900 }, cancellation: { by: "store", feePaise: 0, refundPaise: 34900 } });
+  assert.match(store.subject, /We cancelled your order/);
+  assert.match(store.text, /Cancellation fee: None/);
+
+  const o = await cancelledOrder();
+  gateway.refundMode = "slow";
+  ok(await adminRefund(o.orderId));
+  const count = () => mails.filter((m) => m.subject.includes(o.orderId) && /refund has started/.test(m.subject)).length;
+  await until(async () => count() === 1, "refund started mail");
+  ok(await adminCheck(o.orderId));
+  await checkOpenRefunds({ olderThanMs: 0, limit: 50 });
+  await sleep(150);
+  assert.equal(count(), 1);
+});
+
+await t("emails: a bundle purchase lists each book's attached files", async () => {
+  const { purchaseEmail } = await import("../../services/kids/orders/mailTemplate.js");
+  const message = purchaseEmail({
+    order: {
+      orderId: "KID_b", kind: "digital", guest: true, customer: { name: "Asha" }, amountPaise: 19900, payment: { paidAt: new Date() },
+      bundle: { title: "Story Pack" }, items: [{ title: "Book A", files: [{ fileName: "a.pdf" }] }, { title: "Book B", files: [{ fileName: "b.pdf" }] }], email: {},
+    },
+    attached: ["a.pdf", "b.pdf"], later: [], part: 1, parts: 1,
+  });
+  assert.match(message.subject, /Your books: Story Pack \| /);
+  assert.match(message.text, /Book A\n- a\.pdf/);
+  assert.match(message.text, /Book B\n- b\.pdf/);
+  assert.match(message.html, /Your bundle is ready/);
+  assert.match(message.text, /#key=/);
+});
+
+await t("emails: account messages render, and the code stays out of the preview line", async () => {
+  const kit = await import("../../services/kids/emails/account.js");
+  const code = kit.otpMessage({ purpose: "reset", name: "Asha Verma", code: "482913" });
+  assert.match(code.subject, /Reset your password/);
+  assert.match(code.text, /\n482913\n/);
+  assert.doesNotMatch(/display:none[^>]*>([^<]*)</.exec(code.html)[1], /482913/);
+  for (const m of [kit.welcomeMessage({ name: "Asha" }), kit.passwordChangedMessage({ name: "Asha" }), kit.alreadyRegisteredMessage()]) assert.ok(m.subject && m.text && m.html.includes("email-logo.png"));
+});
+
+await t("emails: marking a parcel delivered tells the buyer once", async () => {
+  const { updateDelivery } = await import("../../services/kids/orders/delivery.js");
+  const source = await KidsOrder.findOne({ kind: "physical", status: "paid", "delivery.address.line1": { $exists: true } }).lean();
+  delete source._id;
+  const shippedOrder = await KidsOrder.create({
+    ...source, orderId: "KID_delivered_mail", payment: { ...source.payment, paymentId: "pay_delivered_mail" },
+    delivery: { status: "shipped", address: source.delivery.address, courier: "India Post", trackingNumber: "IP1" },
+  });
+  await updateDelivery(shippedOrder, { status: "delivered" });
+  const arrived = () => mails.filter((m) => m.subject.includes("KID_delivered_mail") && /has arrived/.test(m.subject)).length;
+  await until(async () => arrived() === 1, "delivered mail");
+  await assert.rejects(async () => updateDelivery(await KidsOrder.findById(shippedOrder._id), { status: "delivered" }));
+  assert.equal(arrived(), 1);
+});
+
 server.close();
 redisServer.close();
 await mongoose.disconnect();

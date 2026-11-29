@@ -23,9 +23,9 @@ const LOCK_MS = 2 * 60_000;
 export const BUYER_CAN_CANCEL = ["awaiting_address", "placed", "packed", "shipped"];
 export const REFUND_CAN_START = ["requested", "failed", "unconfirmed"];
 
-const mail = async (order) => {
+const mail = async (order, about) => {
   try {
-    await requestOrderEmail(order, { attachFiles: false });
+    await requestOrderEmail(order, { attachFiles: false, ...(about ? { about } : {}) });
   } catch (error) {
     console.error("[kids refunds] could not start the email:", order.orderId, error.message);
   }
@@ -188,10 +188,11 @@ export const OWED_SUM = { $add: [{ $ifNull: ["$refundQueuedPaise", 0] }, { $cond
 
 /* Saves what the gateway said, and tells the buyer when the money is on its way or sent. */
 const record = async (order, from, state, gatewayRefundId) => {
+  const before = order.refund.status; // an unchanged status sends no second email
   const fields = { ...outcome(state), checkedAt: new Date(), lockedUntil: null, ...(gatewayRefundId ? { gatewayRefundId } : {}) };
   if (fields.status !== "failed") fields.error = "";
   const saved = await writeRefund(order, from, fields);
-  if (saved && fields.status !== "failed" && fields.status !== order.refund.statusBefore) await mail(saved);
+  if (saved && fields.status !== "failed" && fields.status !== before) await mail(saved, "refund");
   if (saved?.refund.status === "refunded" && saved.refundQueuedPaise > 0) return startQueuedRefund(saved._id);
   return saved || KidsOrder.findById(order._id);
 };
@@ -275,7 +276,6 @@ export const checkRefund = async (order) => {
   }
   const from = refund.status;
   const idle = !refund.lockedUntil || refund.lockedUntil < new Date();
-  order.refund.statusBefore = from;
   if (found.status === "processed") return record(order, [from], found.status, found.gatewayRefundId);
   if (found.status === "pending") return record(order, [from], found.status, found.gatewayRefundId);
   if (found.status === "failed") {

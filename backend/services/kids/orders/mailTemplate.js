@@ -1,23 +1,12 @@
+/*
+  ORDER EMAILS. One email per order at a time; what it says follows where the order is when it is sent.
+  `order.email.about` says why it was asked for when the delivery step alone can't tell:
+  "refund" (a refund moved), "items_cancelled", or "return:<id>".
+*/
 import { KIDS, kidsFrontendUrl } from "../../../config/kids.js";
-import { esc } from "../../mail/templates.js";
-import { emailHeader } from "../brandMail.js";
+import { buildEmail, firstName, longDate, rupees } from "../emails/kit.js";
 import { activeQuantity, itemsTitle } from "./itemRef.js";
 import { orderKey } from "./orderKey.js";
-
-const rupees = (paise) => (paise ? `Rs ${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: paise % 100 ? 2 : 0 })}` : "Free");
-
-const frame = (heading, inner) => `<!doctype html><html><body style="margin:0;padding:24px 12px;background:#fff8ee;font-family:Arial,Helvetica,sans-serif;color:#231f4e;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #f1e2cc;border-radius:14px;"><tr><td style="padding:26px 22px;">
-${emailHeader()}
-<h1 style="margin:0 0 16px;font-size:21px;line-height:28px;">${esc(heading)}</h1>
-${inner}
-</td></tr></table></body></html>`;
-
-const para = (t) => (t ? `<p style="margin:0 0 14px;font-size:15px;line-height:23px;">${esc(t)}</p>` : "");
-
-const table = (rows) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:#fff3df;border-radius:10px;">${rows
-  .map(([k, v]) => `<tr><td style="padding:7px 14px;font-size:13px;color:#5a5680;vertical-align:top;">${esc(k)}</td><td style="padding:7px 14px;font-size:14px;font-weight:700;text-align:right;">${esc(v)}</td></tr>`)
-  .join("")}</table>`;
 
 /* A buyer without an account gets a private link to this order; the part after "#" never reaches a server log. */
 const orderLink = (order) =>
@@ -25,145 +14,217 @@ const orderLink = (order) =>
     ? `${kidsFrontendUrl()}/payment/result?order=${encodeURIComponent(order.orderId)}#key=${orderKey(order.orderId)}`
     : `${kidsFrontendUrl()}/library`;
 
-export const addressText = (a) =>
-  [a.fullName, a.line1, a.line2, a.landmark && `Near ${a.landmark}`, `${a.city}, ${a.state} ${a.pincode}`, `Mobile ${a.phone}${a.altPhone ? `, ${a.altPhone}` : ""}`].filter(Boolean).join(", ");
+const addressLines = (a) =>
+  [a.fullName, a.line1, a.line2, a.landmark && `Near ${a.landmark}`, `${a.city}, ${a.state} ${a.pincode}`, `Mobile ${a.phone}${a.altPhone ? `, ${a.altPhone}` : ""}`].filter(Boolean);
 
-/* [subject, heading, opening line, button] for a cancelled order, following the refund. */
-const cancelledText = (order) => {
+const REFUND_DAYS = "Banks usually take 5 to 7 working days.";
+
+/* ---------------- cancellations and refunds ---------------- */
+
+/* [subject, title, first line] for a cancelled order, following the refund. */
+const cancelledText = (order, byStore) => {
   const r = order.refund;
   const amount = rupees(r?.amountPaise || 0);
-  if (order.cart && order.refundQueuedPaise > 0) return ["Your order was cancelled", "Your order was cancelled", "Your order has been cancelled. We'll email you as each part of your refund is sent.", "View my order"];
-  if (r?.status === "refunded") return ["Your refund is complete", "Your refund is complete", `We have refunded ${amount} to the way you paid. Your bank may take a few working days to show it.`, "View my order"];
-  if (r?.status === "processing") return ["Your refund has started", "Your refund has started", `Your refund of ${amount} is on its way to the way you paid. Banks usually take 5 to 7 working days.`, "View my order"];
-  const next = r && r.status !== "not_required" ? `We'll refund ${amount} to the way you paid, and email you when the refund starts.` : "There is nothing to refund.";
-  return ["Your order was cancelled", "Your order was cancelled", `Your order has been cancelled. ${next}`, "View my order"];
+  const opening = byStore ? "We had to cancel your order. We're sorry for the trouble." : "Your order has been cancelled.";
+  const subject = byStore ? "We cancelled your order" : "Your order was cancelled";
+  if (order.cart && order.refundQueuedPaise > 0) return [subject, subject, `${opening} We'll email you as each part of your refund is sent.`];
+  if (r?.status === "refunded") return ["Your refund is complete", "Your refund is complete", `We have refunded ${amount} to the way you paid. Your bank may take a few working days to show it.`];
+  if (r?.status === "processing") return ["Your refund has started", "Your refund has started", `Your refund of ${amount} is on its way to the way you paid. ${REFUND_DAYS}`];
+  const next = r && r.status !== "not_required" && r.amountPaise > 0 ? `We'll refund ${amount} to the way you paid, and email you when the refund starts.` : "There is nothing to refund.";
+  return [subject, subject, `${opening} ${next}`];
 };
 
-/* After part of a cart order is cancelled. */
+/* A refund on an order that carries on: after a return, or after some items were cancelled. */
+const refundUpdate = (order) => {
+  const r = order.refund;
+  const amount = rupees(r?.amountPaise || 0);
+  const done = r?.status === "refunded";
+  const title = done ? "Your refund is complete" : "Your refund has started";
+  return [title, title, done
+    ? `We have refunded ${amount} to the way you paid. Your bank may take a few working days to show it.`
+    : `Your refund of ${amount} is on its way to the way you paid. ${REFUND_DAYS}`];
+};
+
 const partlyCancelled = (order) => {
   const last = order.cancellations.at(-1);
+  const who = last.by === "store" ? "We had to cancel some items from your order." : "We've cancelled the items you chose.";
   const money = last.refundPaise ? `We'll refund ${rupees(last.refundPaise)} to the way you paid, and email you when the refund starts.` : "There is nothing to refund for this.";
-  return ["Items cancelled from your order", "Items cancelled", `We've cancelled the items listed below. The rest of your order carries on. ${money}`, "View my order"];
+  return ["Items cancelled from your order", "Items cancelled", `${who} The rest of your order carries on. ${money}`];
 };
 
-/* [subject, heading, opening line, button] about one refund or replacement request. */
+/* What was deducted and what comes back, for the latest cancellation of a cart or the whole of a single-book order. */
+const refundRows = (order, partial) => {
+  const row = (label, value) => [label, value];
+  if (order.cart) {
+    const list = partial ? [order.cancellations.at(-1)] : order.cancellations || [];
+    if (!list.length) return [];
+    const total = (field) => list.reduce((t, c) => t + (c[field] || 0), 0);
+    return [
+      ...(total("couponTakenBackPaise") ? [row("Coupon taken back", rupees(total("couponTakenBackPaise")))] : []),
+      ...(total("deliveryChargedPaise") ? [row("Delivery now charged", rupees(total("deliveryChargedPaise")))] : []),
+      row("Cancellation fees", total("feePaise") ? rupees(total("feePaise")) : "None"),
+      [partial ? "Refund for this" : "Total refund", total("refundPaise") ? rupees(total("refundPaise")) : "Nothing to refund", true],
+    ];
+  }
+  const c = order.cancellation;
+  return c ? [row("Cancellation fee", c.feePaise ? rupees(c.feePaise) : "None"), ["Refund", c.refundPaise ? rupees(c.refundPaise) : "Nothing to refund", true]] : [];
+};
+
+/* ---------------- returns and replacements ---------------- */
+
+/* [title, first line, tag tone] about one request. */
 const returnText = (r) => {
   const what = r.type === "refund" ? "refund" : "replacement";
-  const note = r.messageToBuyer ? ` Message from us: ${r.messageToBuyer}` : "";
   const fee = r.fee?.status === "due" ? ` Please pay the replacement fee of ${rupees(r.fee.amountPaise)} from your order page, so we can send it.` : "";
   const paidBack = r.fee?.status === "refund_due" ? ` We'll pay back your replacement fee of ${rupees(r.fee.amountPaise)}.` : "";
-  const lines = {
-    requested: [`We received your ${what} request`, `We have your ${what} request. We'll check it and email you our answer.`],
-    approved: [`Your ${what} request is approved`, `Your ${what} request is approved.${fee}${paidBack}${note}`],
-    received: [`We received your items`, `We have received the items you sent back.${paidBack}${note}`],
-    replacement_shipped: ["Your replacement is on its way", `We've sent your replacement with ${r.shipment?.courier}. Tracking number: ${r.shipment?.trackingNumber}.`],
+  return {
+    requested: [`We received your ${what} request`, `We have your ${what} request. We'll check it and email you our answer.`, "blue"],
+    approved: [`Your ${what} request is approved`, `Your ${what} request is approved.${fee}${paidBack}`, "green"],
+    received: ["We received your items", `We have received the items you sent back.${paidBack}`, "blue"],
+    replacement_shipped: ["Your replacement is on its way", `We've sent your replacement with ${r.shipment?.courier}. Tracking number: ${r.shipment?.trackingNumber}.`, "blue"],
     completed: r.type === "refund"
-      ? ["Your return is complete", r.result?.refundPaise ? `We'll refund ${rupees(r.result.refundPaise)} to the way you paid, and email you when the refund starts.` : "There is nothing to refund for this return."]
-      : ["Your replacement has arrived", "Your replacement is marked as delivered."],
-    rejected: [`About your ${what} request`, `We couldn't accept your ${what} request.${note}${paidBack}`],
-    withdrawn: [`Your ${what} request was withdrawn`, "Your request was withdrawn."],
+      ? ["Your return is complete", r.result?.refundPaise ? `We'll refund ${rupees(r.result.refundPaise)} to the way you paid, and email you when the refund starts.` : "There is nothing to refund for this return.", "green"]
+      : ["Your replacement has arrived", "Your replacement is marked as delivered.", "green"],
+    rejected: [`About your ${what} request`, `We couldn't accept your ${what} request.${paidBack}`, "red"],
+    withdrawn: [`Your ${what} request was withdrawn`, "Your request was withdrawn.", "amber"],
   }[r.status];
-  return [lines[0], lines[0], lines[1], "View my order"];
 };
 
-/* A printed or cart order. What the mail says follows where the order is at the moment it is sent. */
+/* ---------------- printed and cart orders ---------------- */
+
+const orderedItems = (order) =>
+  order.items.filter((i) => !order.cart || activeQuantity(i) > 0).map((i) => ({
+    title: i.title,
+    detail: `${i.product ? "Qty" : i.bundle ? "Printed bundle · Qty" : "Printed book · Qty"} ${order.cart ? activeQuantity(i) : i.quantity}`,
+    amount: rupees(i.pricePaise * (order.cart ? activeQuantity(i) : i.quantity)),
+  }));
+
+const paymentRows = (order) => [
+  ["Order ID", order.orderId],
+  ...(order.coupon?.discountPaise ? [[`Coupon ${order.coupon.code}`, `- ${rupees(order.coupon.discountPaise)}`]] : []),
+  ...(order.shippingPaise ? [["Delivery charge", rupees(order.shippingPaise)]] : []),
+  ["Paid", rupees(order.amountPaise), true],
+  ["Date", longDate(order.payment.paidAt)],
+];
+
+const STEP_AT = { awaiting_address: 0, placed: 1, packed: 1, shipped: 2, delivered: 3 };
+
 const printedEmail = ({ order, supportEmail }) => {
   const d = order.delivery || { status: "awaiting_address" };
-  const link = orderLink(order);
-  const first = String(order.customer.name || "there").trim().split(/\s+/)[0];
-  const waiting = d.status === "awaiting_address";
+  const about = order.email?.about || "";
   const parcel = order.cart ? "order" : "book";
-  const last = order.cart ? order.cancellations?.at(-1) : null;
-  const asked = order.email?.about?.startsWith("return:") ? order.returns?.find((r) => r.id === order.email.about.slice(7)) : null;
-  const [subject, heading, intro, button] = asked ? returnText(asked) : order.email?.about === "items_cancelled" && last && d.status !== "cancelled" ? partlyCancelled(order) : {
-    awaiting_address: ["Add your delivery address", "Payment received: one step left", `We have your payment. Add your delivery address to place the order. We can't send your ${parcel} without it.`, "Add delivery address"],
-    shipped: [`Your ${parcel} is on its way`, `Your ${parcel} is on its way`, "We've handed your parcel to the courier.", "Track my order"],
-    delivered: [`Your ${parcel} has arrived`, `Your ${parcel} has arrived`, `Your order is marked as delivered. We hope your child enjoys it.${order.cart ? " You can now rate each item." : ""}`, "View my order"],
-    cancelled: cancelledText(order),
-  }[d.status] || ["Order placed", "Your order is placed", `Thank you! We'll email you again when your ${parcel} is sent.`, "View my order"];
+  const cancelled = d.status === "cancelled";
+  const asked = about.startsWith("return:") ? order.returns?.find((r) => r.id === about.slice(7)) : null;
+  const partial = !asked && !cancelled && about === "items_cancelled" && Boolean(order.cart && order.cancellations?.length);
+  const refunding = !asked && !cancelled && about === "refund" && ["processing", "refunded"].includes(order.refund?.status);
+  const byStore = order.cancellation?.by === "store";
 
-  const itemRows = order.cart
-    ? [
-        ...order.items.filter((i) => activeQuantity(i) > 0).map((i) => ["Item", `${i.title} × ${activeQuantity(i)}`]),
-        ...order.items.filter((i) => i.cancelledQuantity > 0).map((i) => ["Cancelled", `${i.title} × ${i.cancelledQuantity}`]),
-      ]
-    : [["Book", `${order.items[0].title} (printed) × ${order.items[0].quantity}`]];
-  const total = (field) => order.cancellations.reduce((t, c) => t + c[field], 0);
-  const cancelRows = order.cart
-    ? (order.cancellations?.length
-        ? [["Cancellation fees", total("feePaise") ? rupees(total("feePaise")) : "None"], ["Total refund", total("refundPaise") ? rupees(total("refundPaise")) : "Nothing to refund"]]
-        : [])
-    : d.status === "cancelled" && order.cancellation
-      ? [["Cancellation fee", order.cancellation.feePaise ? rupees(order.cancellation.feePaise) : "None"], ["Refund", order.cancellation.refundPaise ? rupees(order.cancellation.refundPaise) : "Nothing to refund"]]
-      : [];
+  let subject; let title; let intro; let tag; let button = "View my order";
+  if (asked) {
+    [title, intro, tag] = returnText(asked);
+    subject = title;
+    tag = [asked.type === "refund" ? "Return" : "Replacement", tag];
+  } else if (refunding) {
+    [subject, title, intro] = refundUpdate(order);
+    tag = ["Refund", "green"];
+  } else if (partial) {
+    [subject, title, intro] = partlyCancelled(order);
+    tag = ["Items cancelled", "amber"];
+  } else if (cancelled) {
+    [subject, title, intro] = cancelledText(order, byStore);
+    tag = ["refunded", "processing"].includes(order.refund?.status) ? ["Refund", "green"] : ["Cancelled", "red"];
+  } else if (d.status === "awaiting_address") {
+    [subject, title, intro, button] = ["Add your delivery address", "Payment received: one step left", `We have your payment. Add your delivery address to place the order. We can't send your ${parcel} without it.`, "Add delivery address"];
+    tag = ["Action needed", "amber"];
+  } else if (d.status === "shipped") {
+    [subject, title, intro, button] = [`Your ${parcel} is on its way`, `Your ${parcel} is on its way`, "We've handed your parcel to the courier.", "Track my order"];
+    tag = ["Shipped", "blue"];
+  } else if (d.status === "delivered") {
+    [subject, title, intro] = [`Your ${parcel} has arrived`, `Your ${parcel} has arrived`, `Your order is marked as delivered. We hope your child enjoys it.${order.cart ? " You can now rate each item." : ""}`];
+    tag = ["Delivered", "green"];
+  } else {
+    [subject, title, intro] = ["Order placed", "Your order is placed", `Thank you! We'll email you again when your ${parcel} is sent.`];
+    tag = ["Order placed", "green"];
+  }
 
-  const rows = [
-    ["Order ID", order.orderId],
-    ...itemRows,
-    ...(order.cart && order.coupon?.discountPaise ? [[`Coupon ${order.coupon.code}`, `- ${rupees(order.coupon.discountPaise)}`]] : []),
-    ...(order.shippingPaise ? [["Delivery charge", rupees(order.shippingPaise)]] : []),
-    ["Paid", rupees(order.amountPaise)],
-    ["Date", new Date(order.payment.paidAt).toLocaleDateString("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" })],
-    ...cancelRows,
-    ...(asked ? [["Request", `${asked.type === "refund" ? "Refund" : "Replacement"}: ${asked.lines.map((l) => `${l.title} × ${l.quantity}`).join(", ")}`]] : []),
-    ...(d.address ? [["Deliver to", addressText(d.address)]] : []),
-    ...(d.status === "shipped" && d.courier ? [["Courier", d.courier], ["Tracking number", d.trackingNumber]] : []),
-  ];
-  const tracking = d.status === "shipped" && d.trackingUrl ? d.trackingUrl : "";
-  const how = order.guest
-    ? `The button above is your private link: don't forward this email.${waiting ? ` You can also log in (or create an account) with ${order.customer.email}, open My orders and add the address there.` : ""}`
-    : "Log in and open My orders to see this order.";
-  const help = supportEmail ? `Need help? Reply to this email or write to ${supportEmail}.` : "Need help? Reply to this email with your order ID.";
+  const waiting = d.status === "awaiting_address";
+  const track = !asked && !refunding && !partial && !cancelled;
+  const cancelledItems = (partial ? order.cancellations.at(-1).lines : cancelled && order.cart ? order.items.filter((i) => i.cancelledQuantity > 0).map((i) => ({ title: i.title, quantity: i.cancelledQuantity })) : [])
+    .map((l) => ({ title: l.title, detail: `Cancelled · Qty ${l.quantity}` }));
+  const money = cancelled || partial ? refundRows(order, partial) : [];
+  if (refunding || (cancelled && ["processing", "refunded"].includes(order.refund?.status))) {
+    if (!money.length) money.push(["Refund amount", rupees(order.refund.amountPaise), true]);
+    if (order.refund.gatewayRefundId) money.push(["Refund reference", order.refund.gatewayRefundId]);
+  }
+  const kept = partial ? orderedItems(order) : cancelled ? [] : orderedItems(order);
 
-  const html = frame(heading, `${para(`Hi ${first},`)}${para(intro)}
-<p style="margin:0 0 20px;"><a href="${esc(link)}" style="display:inline-block;padding:13px 26px;background:#752670;color:#ffffff;text-decoration:none;border-radius:999px;font-weight:700;">${button}</a></p>
-${table(rows)}${tracking ? `<p style="margin:0 0 14px;font-size:15px;"><a href="${esc(tracking)}">Courier tracking page</a></p>` : ""}${para(how)}${para(help)}`);
-  const text = [`Hi ${first},`, intro, `${button}: ${link}`, rows.map(([k, v]) => `${k}: ${v}`).join("\n"), tracking && `Courier tracking page: ${tracking}`, how, help].filter(Boolean).join("\n\n");
-  return { subject: `${subject} (${order.orderId}) | ${KIDS.name}`, text, html };
+  return buildEmail({
+    subject: `${subject} (${order.orderId}) | ${KIDS.name}`,
+    preheader: intro, tag, title, supportEmail,
+    hello: `Hi ${firstName(order.customer.name)},`,
+    why: order.guest ? "The button above is your private link: don't forward this email." : "Log in and open My orders to see this order.",
+    blocks: [
+      track && { type: "steps", at: STEP_AT[d.status] ?? 1 },
+      { type: "text", text: intro },
+      asked?.messageToBuyer && { type: "box", tone: "blue", title: "Message from us", lines: [asked.messageToBuyer] },
+      { type: "button", label: button, url: orderLink(order) },
+      waiting && order.guest && { type: "text", muted: true, text: `You can also log in (or create an account) with ${order.customer.email}, open My orders and add the address there.` },
+      d.status === "shipped" && d.courier && track && { type: "box", tone: "blue", title: "Courier", lines: [`${d.courier}`, `Tracking number: ${d.trackingNumber}`] },
+      d.status === "shipped" && d.trackingUrl && track && { type: "link", label: "Courier tracking page", url: d.trackingUrl },
+      asked && { type: "items", title: "In this request", items: asked.lines.map((l) => ({ title: l.title, detail: `Qty ${l.quantity}` })) },
+      cancelledItems.length && { type: "items", title: "Cancelled", items: cancelledItems },
+      money.length && { type: "rows", title: "Your refund", rows: money },
+      !asked && kept.length && { type: "items", title: partial ? "Still coming to you" : "Your items", items: kept },
+      { type: "rows", title: "Order", rows: paymentRows(order) },
+      d.address && !cancelled && !asked && !refunding && { type: "box", title: "Deliver to", lines: addressLines(d.address) },
+    ],
+  });
 };
+
+/* ---------------- digital purchases ---------------- */
+
+const nameOf = (file) => file.fileName || file.title || "book";
 
 /* attached: file names in THIS email. later: names only available from the website. */
 export const purchaseEmail = ({ order, attached, later, part, parts, supportEmail }) => {
   if (order.kind === "physical") return printedEmail({ order, supportEmail });
   const title = itemsTitle(order);
+  const bundle = Boolean(order.bundle?.title);
   const many = order.items.length > 1;
-  const library = orderLink(order);
-  const button = order.guest ? "Download my books" : "Open my library";
-  const first = String(order.customer.name || "there").trim().split(/\s+/)[0];
+  const noun = many ? "books" : "book";
   const intro = attached.length
     ? `Your copy of "${title}" is attached to this email.`
     : `Your copy of "${title}" is ready to download.`;
-  const rows = [
-    ["Order", order.orderId],
-    [many ? "Books" : "Book", many ? order.items.map((i) => i.title).join(", ") : title],
-    ["Paid", rupees(order.amountPaise)],
-    ["Date", new Date(order.payment.paidAt).toLocaleDateString("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" })],
-  ];
-  const partNote = parts > 1 ? `This is email ${part} of ${parts}: the files are split because of their size.` : "";
-  const laterNote = later.length ? `Too large to email, so download these from your library: ${later.join(", ")}.` : "";
-  const keep = `These files are for your family's personal use. Please don't share or resell them.${order.guest ? " The button above is your private link: don't forward this email." : ""}`;
-  const help = supportEmail ? `Need help? Reply to this email or write to ${supportEmail}.` : "Need help? Reply to this email with your order number.";
 
-  const p = (t) => (t ? `<p style="margin:0 0 14px;font-size:15px;line-height:23px;">${esc(t)}</p>` : "");
-  const html = `<!doctype html><html><body style="margin:0;padding:24px 12px;background:#fff8ee;font-family:Arial,Helvetica,sans-serif;color:#231f4e;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #f1e2cc;border-radius:14px;"><tr><td style="padding:26px 22px;">
-${emailHeader()}
-<h1 style="margin:0 0 16px;font-size:21px;line-height:28px;">Thank you! Your book is ready</h1>
-${p(`Hi ${first},`)}${p(intro)}${p(partNote)}
-${attached.length ? `<ul style="margin:0 0 16px;padding-left:20px;font-size:15px;line-height:24px;">${attached.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
-${p(laterNote)}
-<p style="margin:0 0 20px;"><a href="${esc(library)}" style="display:inline-block;padding:13px 26px;background:#752670;color:#ffffff;text-decoration:none;border-radius:999px;font-weight:700;">${button}</a></p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:#fff3df;border-radius:10px;">${rows
-    .map(([k, v]) => `<tr><td style="padding:7px 14px;font-size:13px;color:#5a5680;">${esc(k)}</td><td style="padding:7px 14px;font-size:14px;font-weight:700;text-align:right;">${esc(v)}</td></tr>`)
-    .join("")}</table>
-${p(keep)}${p(help)}
-</td></tr></table></body></html>`;
+  // In a bundle, the attached files are listed under the book they belong to.
+  const groups = many
+    ? order.items.map((item) => ({ title: item.title, names: (item.files || []).map(nameOf).filter((n) => attached.includes(n)) })).filter((g) => g.names.length)
+    : [{ title: "Attached to this email", names: attached }];
 
-  const text = [
-    `Hi ${first},`, intro, partNote, attached.map((n) => `- ${n}`).join("\n"), laterNote,
-    `${button}: ${library}`, rows.map(([k, v]) => `${k}: ${v}`).join("\n"), keep, help,
-  ].filter(Boolean).join("\n\n");
-
-  const subject = `Your ${many ? "books" : "book"}: ${title}${parts > 1 ? ` (${part}/${parts})` : ""} | ${KIDS.name}`;
-  return { subject, text, html };
+  return buildEmail({
+    subject: `Your ${noun}: ${title}${parts > 1 ? ` (${part}/${parts})` : ""} | ${KIDS.name}`,
+    preheader: intro,
+    tag: [bundle ? `Bundle of ${order.items.length} books` : "Purchase complete", "green"],
+    title: bundle ? "Thank you! Your bundle is ready" : `Thank you! Your ${noun} ${many ? "are" : "is"} ready`,
+    hello: `Hi ${firstName(order.customer.name)},`,
+    supportEmail,
+    why: order.guest ? "The button above is your private link: don't forward this email." : null,
+    blocks: [
+      { type: "text", text: intro },
+      parts > 1 && { type: "box", tone: "amber", lines: [`This is email ${part} of ${parts}: the files are split because of their size.`] },
+      ...(attached.length ? groups.map((g) => ({ type: "files", title: g.title, names: g.names })) : []),
+      later.length && { type: "box", tone: "blue", lines: [`Too large to email, so download these from your library: ${later.join(", ")}.`] },
+      { type: "button", label: order.guest ? "Download my books" : "Open my library", url: orderLink(order) },
+      { type: "items", title: bundle ? "In your bundle" : "Your purchase", items: order.items.map((i) => ({ title: i.title, detail: "Digital copy" })) },
+      {
+        type: "rows", title: "Receipt", rows: [
+          ["Order ID", order.orderId],
+          ...(order.coupon?.discountPaise ? [[`Coupon ${order.coupon.code}`, `- ${rupees(order.coupon.discountPaise)}`]] : []),
+          ["Paid", rupees(order.amountPaise), true],
+          ["Date", longDate(order.payment.paidAt)],
+        ],
+      },
+      { type: "text", muted: true, text: "These files are for your family's personal use. Please don't share or resell them. Digital books can't be cancelled or refunded after payment; a double payment is refunded." },
+    ],
+  });
 };

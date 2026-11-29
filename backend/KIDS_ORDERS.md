@@ -180,6 +180,13 @@ The admin interface is specified in `kids-client/ADMIN_DESIGN.md`.
 
 ## Email
 
+**Look:** every store email is built by `services/kids/emails/kit.js` (phone-first: 14px sides, full-width button);
+the HTML and plain-text versions come from the same blocks. Account emails: `emails/account.js`; order emails:
+`orders/mailTemplate.js`. Preview all of them without sending: `npm run kids:emails`.
+
+Printed and cart orders email the buyer when paid, when the address is first saved, when shipped, when delivered,
+and on cancellations, refunds and return updates. Accounts also get welcome and password-changed notices.
+
 When on, a paid order is marked pending and `{ kind: "kids_order_mail", orderId }` goes on the SQS email queue.
 The queue never holds files: the mail worker loads them from S3 and attaches them while sending.
 Files are split into emails of at most `maxAttachmentMb`; a bigger single file is left for the library.

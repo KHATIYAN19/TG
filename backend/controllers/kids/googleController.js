@@ -1,3 +1,4 @@
+import { sendWelcome } from "../../services/kids/mail.js";
 import { OAuth2Client } from "google-auth-library";
 
 import { KIDS, KIDS_ROLES, kidsAuthConfig, kidsGoogleClientId } from "../../config/kids.js";
@@ -139,5 +140,6 @@ export const googleComplete = handle(async (req, res) => {
     throw error;
   }
 
+  sendWelcome(user);
   res.status(201).json({ success: true, message: `Welcome to ${KIDS.name}!`, ...(await startSession({ req, res, user })) });
 });

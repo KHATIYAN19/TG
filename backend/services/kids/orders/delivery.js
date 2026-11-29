@@ -70,6 +70,6 @@ export const updateDelivery = async (order, { status, courier, trackingNumber, t
   const updated = await move(order, [current], set);
   if (!updated) throw new KidsError(409, "VERSION_CONFLICT", "This order just changed. Reload and try again.");
 
-  if (status === "shipped") await mail(updated);
+  if (status === "shipped" || status === "delivered") await mail(updated);
   return KidsOrder.findById(order._id);
 };
