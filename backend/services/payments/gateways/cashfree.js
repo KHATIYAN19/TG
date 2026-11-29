@@ -23,6 +23,7 @@ const http = (c, method, path, data) =>
   }).then((r) => r.data);
 
 const rupees = (paise) => Number((paise / 100).toFixed(2));
+const refundState = (s) => ({ SUCCESS: "processed", CANCELLED: "failed" })[String(s || "").toUpperCase()] || "pending";
 const withOrderPlaceholder = (url) => (url.includes("order_id=") ? url : `${url}${url.includes("?") ? "&" : "?"}order_id={order_id}`);
 
 
@@ -214,7 +215,13 @@ export default {
       refund_note: String(note || "Refund").slice(0, 100),
       refund_speed: "STANDARD",
     });
-    return { refundId: String(data.cf_refund_id ?? data.refund_id) };
+    return { refundId: String(data.cf_refund_id ?? data.refund_id), status: refundState(data.refund_status) };
+  },
+
+  async fetchRefund({ credentials: c }, { gatewayOrderId, refundId }) {
+    const list = await http(c, "get", `/orders/${encodeURIComponent(gatewayOrderId)}/refunds`);
+    const hit = (Array.isArray(list) ? list : []).find((r) => r.refund_id === refundId);
+    return hit ? { status: refundState(hit.refund_status), gatewayRefundId: String(hit.cf_refund_id ?? hit.refund_id) } : { status: "not_found" };
   },
 
   describeError: (e) => (e?.response?.status >= 500 ? `Cashfree is temporarily unavailable (HTTP ${e.response.status})` : null) || e?.response?.data?.message || e?.response?.data?.error_description || e?.message || "unknown error",

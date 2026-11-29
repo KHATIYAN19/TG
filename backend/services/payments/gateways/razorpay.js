@@ -14,6 +14,8 @@ const client = (c) => {
 const T = (n) => (n ? new Date(n * 1000) : null);
 const subState = (s) => ({ status: s.status, paidCount: s.paid_count || 0, remaining: s.remaining_count ?? null, currentStart: T(s.current_start), currentEnd: T(s.current_end), chargeAt: T(s.charge_at), endedAt: T(s.ended_at), gatewayPlanId: s.plan_id || null });
 
+const refundState = (s) => ({ processed: "processed", failed: "failed" })[s] || "pending";
+
 const safeEqual = (a, b) => {
   const x = Buffer.from(String(a || ""));
   const y = Buffer.from(String(b || ""));
@@ -88,7 +90,16 @@ export default {
       notes: { note: String(note || "") },
       receipt: String(refundId || "").slice(0, 40) || undefined,
     });
-    return { refundId: r.id };
+    return { refundId: r.id, status: refundState(r.status) };
+  },
+
+  /* Our refund id is the refund's `receipt`, so a refund whose answer we never received can still be found. */
+  async fetchRefund({ credentials: c }, { paymentId, refundId, gatewayRefundId }) {
+    if (!paymentId) return { status: "unknown" };
+    const list = await client(c).payments.fetchMultipleRefund(paymentId, { count: 100 });
+    const receipt = String(refundId || "").slice(0, 40);
+    const hit = (list?.items || []).find((r) => (gatewayRefundId && r.id === gatewayRefundId) || (receipt && r.receipt === receipt));
+    return hit ? { status: refundState(hit.status), gatewayRefundId: hit.id } : { status: "not_found" };
   },
 
   /* ---------------- recurring billing (Razorpay Subscriptions) ---------------- */

@@ -172,6 +172,61 @@ export const revokeAllRedisSessions = async userId => {
   return keys.length;
 };
 
+export const revokeOtherUserSessions = async ({
+  userId,
+  currentSessionId,
+  actorId = userId,
+  reason = "Logged out other devices",
+}) => {
+  const sessions = await UserSession.find({
+    user: userId,
+    state: "active",
+    sessionId: { $ne: currentSessionId },
+  }).select("sessionId").lean();
+
+  const keys = sessions.map(session =>
+    authKeys.session(session.sessionId)
+  );
+
+  for (let i = 0; i < keys.length; i += 100) {
+    await redis.del(...keys.slice(i, i + 100));
+  }
+
+  const result = await UserSession.updateMany(
+    {
+      user: userId,
+      state: { $ne: "revoked" },
+      sessionId: { $ne: currentSessionId },
+    },
+    {
+      $set: {
+        state: "revoked",
+        revokedAt: new Date(),
+        revokedBy: actorId,
+        revokeReason: reason,
+        refreshTokenHash: null,
+        deviceTokenHash: null,
+        isTrusted: false,
+        trustedUntil: null,
+        challengeHash: null,
+        challengeExpiresAt: null,
+      },
+    }
+  );
+
+  const current = await UserSession.findOne({
+    user: userId,
+    sessionId: currentSessionId,
+  }).select("+deviceTokenHash").lean();
+
+  await untrustDevices(userId, {
+    exceptHash: current?.deviceTokenHash || null,
+    exceptSessionId: currentSessionId,
+  });
+
+  return Math.min(result.modifiedCount || 0, sessions.length);
+};
+
 /*
   HIGH-SECURITY OPERATION
 

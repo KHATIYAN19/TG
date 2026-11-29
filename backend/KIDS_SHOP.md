@@ -1,0 +1,122 @@
+# Kids shop: physical products, cart, part cancellations and ratings
+
+Extends `KIDS_CATALOG.md` and `KIDS_ORDERS.md`. Money is in paise.
+
+## Where things are
+
+| Who | Page | What |
+|---|---|---|
+| Buyer | `/shop`, `/shop/:slug` | flash cards, games, puzzles, toys, kits; photos, videos, details, ratings |
+| Buyer | `/cart`, `/cart/checkout` | products and printed books together, offers, free-delivery bar, one payment |
+| Buyer | `/payment/result`, `/library` | address, tracking, cancel some or all, rate each item |
+| Admin | `/admin/products` | add and edit products, stock, publish, trash |
+| Admin | `/admin/settings` | Cart & delivery, Cancellation |
+| Admin | `/admin/coupons` | "Show in the cart" |
+| Admin | `/admin/orders/:id` | cancel some items, see each refund's sum, send refunds |
+
+## Rules
+
+**Delivery** (cart orders): one charge per order. Free when the items' total (before any coupon) reaches
+`delivery.freeAbovePaise`, or when every item ships free. The single-book "Order printed book" button is unchanged
+and still uses that book's own charge and fee.
+
+**Offers:** active coupons with `showInCart` are listed in the cart, marked eligible or "Add ₹X more".
+
+**Cancellation fee per unit:** product setting (`default | none | flat | percent`). A printed book with its own
+fee keeps it; otherwise the store rule. A percent is taken from the price after the coupon share.
+`cancellation.shippedFeePaise` is added once per cancellation after shipping.
+
+**Rules are copied onto each order**, so changing settings affects new orders only.
+
+**Refund** = cost of kept items before − cost after − fee. So `paid = kept items + all refunds + all fees`.
+- Each cancelled unit takes its share of the coupon with it (that part was never paid).
+- Buyer's choice only (or store with "charge the fee"): the coupon is taken back if kept items fall below its
+  minimum; delivery is charged if an order that shipped free by amount falls below that amount. Both are switches.
+- Never a fee or penalty when stock ran out, when the order was paid twice, or when the store cancels without "charge the fee".
+- A cancellation never makes the buyer owe more; the new charges are reduced to fit.
+- Units cancelled before shipping go back to stock. After shipping, add them back by hand when they return.
+
+**Refunds are sent by an admin**, one at a time per order. A later cancellation is added to a refund not sent yet,
+starts a new one if the last has finished, or waits (`refundQueuedPaise`) while one is on its way. Each refund has
+its own gateway id. Finished ones are in `refundHistory`; totals use `refundedBeforePaise` plus the current one.
+
+**Ratings:** one per item per email, only after delivery, never for a fully cancelled item. In `kids_reviews`,
+`book` holds the reviewed id (book or product) and `kind` says which, so old reviews need no migration.
+
+**More cancellation controls** (Settings → Cancellation): until packing or shipping, times per order, ask for a
+reason, no fee for N hours after paying, a cap on fees per order, give the coupon back after a full cancel. Staff
+can type their own fee. Printed books have the same "can be cancelled" and fee choices as products.
+
+**An item's fee is never more than what was paid for that item.** So cancelling one by one or all together gives
+the same totals. If one step's refund is too small to cover a new delivery charge, the rest is collected from the
+next step; if there is no next step, or the money isn't there, the rest is waived. The buyer never owes extra.
+
+**Coupons:** each can follow the store rule, always take the discount back below its minimum, or keep it.
+
+## Refunds and replacements after delivery
+
+- Each product and printed book sets: refund days, replacement days (0 = not offered), return fee
+  (none, flat or percent per unit) and replacement fee (flat per unit). Copied onto the order.
+- Settings → Refunds & replacements: on/off; damaged or wrong items accepted on every item for N days (default 0);
+  no fee when it is the store's fault; coupon and delivery rules.
+- `requested → approved → (received) → completed`, or `→ replacement_shipped → completed`; `rejected`, `withdrawn`.
+  Units in an open or completed request can't be asked about again.
+- **Refund:** staff "Record refund", then send it with "Initiate refund" (same refund queue as cancellations).
+  The coupon share comes off; with "charge the fee" on, the return fee and coupon re-check apply. Delivery is
+  returned only if everything came back faulty and no fee is charged.
+- **Replacement fee:** after approval the buyer pays it online as a separate payment. It can't be sent unpaid.
+  If rejected or changed to a refund, staff press "Pay back replacement fee". Sending takes new stock.
+- "Put back into stock" is staff's choice and happens once.
+- Orders placed before this feature have no policy copied on them, so they can't raise requests online.
+- Not built: buyer photo uploads, courier pickup booking, exchange for a different item.
+
+| Method | Path |
+|---|---|
+| POST | buyer `…/:orderId/returns/quote`, `/returns`, `/returns/:id/withdraw\|pay\|verify` (order key or signed in) |
+| GET | `/admin/returns?view=review\|open\|done\|all`, `/admin/orders/:orderId/returns/:id/refund-preview` |
+| POST | `/admin/orders/:orderId/returns/:id/approve\|reject\|receive\|complete-refund\|ship\|complete-replacement\|switch-to-refund\|refund-fee` |
+
+## Printed bundles
+
+A printed bundle is one cart line (`kind: "bundle"`); one unit is one whole set. The order line keeps `bundle` and
+`parts` (the books as ordered, with the stock taken from each).
+
+- Stock is the scarcest book. A book also in the cart on its own must be enough for both.
+- Rules come from the books: cancellable only if all are; refund and replacement days are the shortest; fees are
+  each book's fee on its share of the bundle price, added up.
+- Cancelled, returned and replaced only as whole sets. Sets aren't rated; each book can be rated from its own page.
+- Admin → Bundles creates printed bundles. Public: `/store/bundles?format=physical` (without it, digital bundles).
+
+**The shop website sells printed books only.** Digital copies and digital bundles still work in the backend, and
+earlier buyers keep their downloads in My orders. To refuse new digital orders on the server too, switch off
+Settings → Selling → "Sell digital copies".
+
+**Not reopened:** a cart order with cancellations can't be "un-cancelled" by editing it. Order again.
+
+## API
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/kids/store/shop`, `/store/products`, `/store/products/:slug`, `/store/products/:slug/reviews` | public |
+| POST | `/api/kids/checkout/cart/quote` | `{ items: [{ kind: book\|product, slug, quantity }], couponCode?, email? }` |
+| POST | `/api/kids/checkout/cart/orders` | adds contact details and `expectedTotalPaise` (`409 PRICE_CHANGED` if stale) |
+| POST | `…/:orderId/cancel-quote`, `…/cancel` | `lines?: [{ lineId, quantity }]`; no lines = everything cancellable |
+| POST | `/api/kids/reviews`, `…/checkout/orders/:orderId/reviews` | `kind: "product"` for products |
+| | `/api/kids/admin/products…` | same shape as `/admin/books`, without formats |
+| POST | `/api/kids/admin/orders/:orderId/cancel-items` | `{ lines?, chargeFee, note, preview, expectedRefundPaise? }` |
+| PATCH | `/api/kids/admin/settings` | `shop`, `delivery`, `cancellation` |
+
+## Defaults after deploying
+
+Cart on, delivery ₹49, free from ₹999, **no store cancellation fee**. Set yours in Admin → Settings.
+Deploy the backend to every server that reads the shared email queue.
+
+## Sample data
+
+`npm run kids:shop-sample` adds 9 `sample-…` products, one video and coupons `SAMPLE200` (₹200 off above ₹2,000)
+and `SAMPLE10`. `npm run kids:shop-sample -- --remove` takes them out (ordered ones are archived). Remove before launch.
+
+## Not built
+
+Cash on delivery, courier integration, product variants (size or colour), 
+digital items in the cart, one parcel split into several shipments, a cart saved to the account (it stays on the device).

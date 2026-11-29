@@ -87,6 +87,12 @@ Frontend:
 
 Books, Arena and Memories pick it up with `PAYMENT_GATEWAY=<id>` (or `<PRODUCT>_PAYMENT_GATEWAY`).
 
+## Refunds
+
+`refundPayment` starts one, and `fetchRefund` says what happened to it (`processed | pending | failed | not_found |
+unknown`). Reuse the SAME `refundId` when retrying a refund whose outcome is unknown. PayU refunds through its API only
+when the caller passes `viaApi: true` (CA bookings do); otherwise it answers `REFUND_UNSUPPORTED` as before.
+
 ## Recurring billing (subscriptions)
 
 `services/payments/subscriptions.js` is the reusable entry point for "charge now, then every period":

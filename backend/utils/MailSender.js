@@ -18,6 +18,12 @@ const sender = {
 };
 
 /*
+  Another storefront on this server may send under its own name: options.from = { name, address? }.
+  Without an address, the provider's usual (verified) address is kept and only the name changes.
+*/
+const withFrom = (fallback, from) => ({ name: from?.name || fallback.name, address: from?.address || fallback.address });
+
+/*
   Mailtrap token, read at SEND time (never frozen at import) and cleaned up:
   hosting dashboards often leave surrounding quotes / spaces / a "Bearer " prefix
   on pasted values. Common alternative variable names are accepted too.
@@ -188,7 +194,7 @@ const sendViaMailtrap = async (
       : [];
 
   const mailOptions = {
-    from: sender,
+    from: withFrom(sender, options.from),
     to: recipients,
     subject,
     text,
@@ -303,9 +309,12 @@ const getResendKey = () =>
 const RESEND_URL = "https://api.resend.com/emails";
 const RESEND_TIMEOUT_MS = 30_000;
 
-const resendFrom = () =>
-  process.env.RESEND_FROM ||
-  `${sender.name} <${sender.address}>`;
+const resendFrom = (from) => {
+  const usual = process.env.RESEND_FROM || `${sender.name} <${sender.address}>`;
+  if (!from) return usual;
+  const address = from.address || /<([^>]+)>/.exec(usual)?.[1] || usual.trim();
+  return `${from.name} <${address}>`;
+};
 
 const toBase64Attachment = (attachment, index) => {
   if (!attachment?.filename) {
@@ -373,7 +382,7 @@ const sendViaResend = async (
   }
 
   const payload = {
-    from: resendFrom(),
+    from: resendFrom(options.from),
     to: recipients,
     subject,
     ...(text ? { text } : {}),
@@ -548,7 +557,7 @@ const sendViaSes = async (
   }
 
   const body = JSON.stringify({
-    FromEmailAddress: formatAddress(sesFrom()),
+    FromEmailAddress: formatAddress(options.from ? withFrom(sesFrom(), options.from) : sesFrom()),
     Destination: { ToAddresses: recipients },
     ...(options.replyTo ? { ReplyToAddresses: [options.replyTo] } : {}),
     Content: {

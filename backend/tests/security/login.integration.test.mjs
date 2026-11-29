@@ -208,6 +208,12 @@ const signIn = async () => {
 };
 
 const { default: UserSession } = await import(`${B}models/UserSession.js`);
+const { changeMyPassword } = await import(`${B}controllers/adminUserController.js`);
+const { default: redis } = await import(`${B}utils/redis.js`);
+const { authKeys } = await import(`${B}services/authStateService.js`);
+const { verifyPassword } = await import(`${B}utils/authUtils.js`);
+const { auth } = await import(`${B}Middleware/auth.js`);
+const jwt = (await import("jsonwebtoken")).default;
 // Make every session's current token look older than REFRESH_ROTATE_MIN_SECONDS, so the next refresh rotates.
 const ageTokens = () => UserSession.updateMany({}, { $set: { refreshRotatedAt: new Date(Date.now() - 3600e3) } });
 
@@ -285,6 +291,113 @@ await t("refresh: after logout no old cookie works, not even inside the grace pe
     const r = await run(refreshCtl, { cookieHeader: `tt_refresh=${c}` });
     assert.equal(r.status, 401);
   }
+});
+
+await t("password change keeps the current device signed in and revokes other devices", async () => {
+  const user = await makeUser("change-password@example.com", "normal");
+  const currentSessionId = "password-change-current";
+  const otherSessionId = "password-change-other";
+  const expiresAt = new Date(Date.now() + 3600e3);
+  const tokenVersionBefore = (await User.findById(user._id).select("+tokenVersion")).tokenVersion;
+
+  await UserSession.create([
+    {
+      user: user._id,
+      sessionId: currentSessionId,
+      state: "active",
+      purpose: "login",
+      isTrusted: true,
+      deviceTokenHash: "current-device-hash",
+      expiresAt,
+      refreshExpiresAt: expiresAt,
+    },
+    {
+      user: user._id,
+      sessionId: otherSessionId,
+      state: "active",
+      purpose: "login",
+      isTrusted: true,
+      deviceTokenHash: "other-device-hash",
+      expiresAt,
+      refreshExpiresAt: expiresAt,
+    },
+    {
+      user: user._id,
+      sessionId: "password-change-pending-otp",
+      state: "pending_otp",
+      purpose: "login",
+      challengeHash: "pending-challenge",
+      expiresAt,
+    },
+  ]);
+  const sessionAuth = {
+    userId: String(user._id),
+    tokenVersion: tokenVersionBefore,
+    state: "active",
+    expiresAt: expiresAt.getTime(),
+  };
+  await redis.set(authKeys.session(currentSessionId), sessionAuth);
+  await redis.set(authKeys.session(otherSessionId), sessionAuth);
+
+  const req = {
+    body: {
+      oldPassword: "Correct#Pass1",
+      newPassword: "NewCorrect#Pass2",
+      confirmPassword: "NewCorrect#Pass2",
+    },
+    user: { userId: String(user._id) },
+    sessionId: currentSessionId,
+    ip: "10.10.0.1",
+    get: () => "Mozilla/5.0 test",
+  };
+  const out = { status: 200, body: null };
+  const res = {
+    status(code) { out.status = code; return this; },
+    json(body) { out.body = body; return this; },
+  };
+
+  await changeMyPassword(req, res);
+
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.equal(out.body.requiresRelogin, false);
+  assert.equal(out.body.otherSessionsRevoked, 1);
+  assert.equal(await redis.get(authKeys.session(currentSessionId)) !== null, true);
+  assert.equal(await redis.get(authKeys.session(otherSessionId)), null);
+
+  let currentSessionAuthorized = false;
+  const accessToken = jwt.sign(
+    { sub: String(user._id), sid: currentSessionId, tv: tokenVersionBefore },
+    process.env.JWT_SECRET,
+    { expiresIn: "15m" }
+  );
+  await auth(
+    {
+      headers: { authorization: `Bearer ${accessToken}` },
+      get(name) { return this.headers[String(name).toLowerCase()]; },
+    },
+    {
+      status(code) { out.status = code; return this; },
+      json(body) { out.body = body; return this; },
+    },
+    () => { currentSessionAuthorized = true; }
+  );
+  assert.equal(currentSessionAuthorized, true);
+
+  const [current, other] = await Promise.all([
+    UserSession.findOne({ sessionId: currentSessionId }).select("+deviceTokenHash").lean(),
+    UserSession.findOne({ sessionId: otherSessionId }).select("+deviceTokenHash").lean(),
+  ]);
+  assert.equal(current.state, "active");
+  assert.equal(current.isTrusted, true);
+  assert.equal(other.state, "revoked");
+  assert.equal(other.isTrusted, false);
+  const pendingOtp = await UserSession.findOne({ sessionId: "password-change-pending-otp" }).select("+challengeHash").lean();
+  assert.equal(pendingOtp.state, "revoked");
+  assert.equal(pendingOtp.challengeHash, null);
+
+  const updatedUser = await User.findById(user._id).select("+password +tokenVersion");
+  assert.equal(updatedUser.tokenVersion, tokenVersionBefore);
+  assert.equal(await verifyPassword("NewCorrect#Pass2", updatedUser.password), true);
 });
 
 await mongoose.disconnect();

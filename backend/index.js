@@ -117,6 +117,13 @@ import { gatewayWebhook as referralGatewayWebhook } from "./controllers/referral
 import { attachReferralSocket } from "./services/referral/socket.js";
 import userRoutes from "./routes/userRoutes.js";
 import cspReportRoute from "./routes/cspReportRoute.js";
+import kidsRoutes from "./routes/kids/kidsRoutes.js";
+import { kidsPaymentWebhook } from "./controllers/kids/orders/buyerController.js";
+import { startKidsOrderJobs } from "./services/kids/orders/jobs.js";
+import { startKidsVideoWorker } from "./services/kids/video/processor.js";
+import caRoutes from "./routes/ca/caRoutes.js";
+import { paymentWebhook as caPaymentWebhook } from "./controllers/ca/booking/paymentController.js";
+import { startCaBookingJobs } from "./services/ca/booking/jobs.js";
 import { bodyParsers } from "./Middleware/bodyLimits.js";
 
 /* =====================================================
@@ -124,6 +131,7 @@ import { bodyParsers } from "./Middleware/bodyLimits.js";
 ===================================================== */
 
 import interviewRoutes from "./routes/interviewRoutes.js";
+import { KIDS_DOMAIN } from "./config/kids.js";
 
 import {
   interviewCashfreeWebhook,
@@ -231,6 +239,13 @@ const allowedOrigins = new Set(
       : developmentOrigins),
 
     process.env.FRONTEND_URL,
+
+    // Kids store website, thedoodle.in (its own frontend).
+    ...(isProduction ? [`https://${KIDS_DOMAIN}`, `https://www.${KIDS_DOMAIN}`] : []),
+    process.env.KIDS_FRONTEND_URL?.replace(/\/+$/, ""),
+
+    // CA guidance website (its own frontend).
+    process.env.CA_FRONTEND_URL?.replace(/\/+$/, ""),
   ].filter(Boolean)
 );
 
@@ -285,6 +300,9 @@ const corsOptions = {
 
     // Memory pages: unlock token for private pages.
     "x-memory-token",
+
+    // Kids store: opens one order for a buyer without an account.
+    "x-order-key",
   ],
 
   exposedHeaders: [
@@ -329,6 +347,7 @@ const GATEWAY_RETURN_PATHS = [
   /^\/api\/memories\/payments\/callback\/[A-Za-z0-9_-]+\/?$/,
   /^\/api\/resume\/payments\/callback\/[A-Za-z0-9_-]+\/?$/,
   /^\/api\/referral\/payments\/callback\/[A-Za-z0-9_-]+\/?$/,
+  /^\/api\/ca\/payments\/callback\/[A-Za-z0-9_-]+\/?$/,
 ];
 
 const corsMiddleware = cors(corsOptions);
@@ -424,6 +443,20 @@ app.post(
   referralGatewayWebhook
 );
 
+/* Kids store payment webhooks (Razorpay, Cashfree): raw body for signature checks, so it stays above express.json(). */
+app.post(
+  "/api/kids/payments/webhook/:gateway",
+  express.raw({ type: "*/*", limit: "1mb" }),
+  kidsPaymentWebhook
+);
+
+/* CA guidance booking payment webhooks (any gateway): raw body for signature checks. */
+app.post(
+  "/api/ca/payments/webhook/:gateway",
+  express.raw({ type: "*/*", limit: "1mb" }),
+  caPaymentWebhook
+);
+
 /* Book payment webhooks (any gateway): raw body for signature checks, so it stays above express.json(). */
 app.post(
   "/payment/books/webhook/:gateway",
@@ -493,6 +526,12 @@ const cookieAuthPaths = [
   "/api/auth/refresh",
   "/api/auth/logout",
   "/api/auth/logout-all",
+  "/api/kids/auth/refresh",
+  "/api/kids/auth/logout",
+  "/api/kids/auth/logout-all",
+  "/api/ca/auth/refresh",
+  "/api/ca/auth/logout",
+  "/api/ca/auth/logout-all",
 ];
 
 app.use((req, res, next) => {
@@ -561,6 +600,12 @@ app.use(
   "/api/users",
   userRoutes
 );
+
+/* KIDS STORE (books, e-commerce and more): its own accounts, sessions and admin API. */
+app.use("/api/kids", kidsRoutes);
+
+/* CA GUIDANCE SESSIONS: its own accounts, roles, sessions and admin API (see CA_AUTH.md). */
+app.use("/api/ca", caRoutes);
 
 app.use(
   "/api/admin/users",
@@ -888,6 +933,7 @@ const startServer = async () => {
     );
 
     startAnalyticsJobs();
+    startCaBookingJobs();
     startEbookEmailSweeper();
     startInvoiceSweeper();
     startPackCodeSweeper();
@@ -895,6 +941,8 @@ const startServer = async () => {
     startStorageSweeper();
     startMediaProcessor();
     startExpirySweeper();
+    startKidsVideoWorker();
+    startKidsOrderJobs();
 
     // Background email: consumes the Amazon SQS email queue (no-op if SQS is not configured).
     startMailWorker();

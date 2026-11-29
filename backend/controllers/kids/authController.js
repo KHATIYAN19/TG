@@ -1,0 +1,130 @@
+import { KIDS, kidsNeedsLoginOtp } from "../../config/kids.js";
+import KidsUser from "../../models/kids/KidsUser.js";
+import { OTP_PURPOSES } from "../../models/kids/KidsOtp.js";
+import { hashPassword, randomToken, verifyPassword } from "../../utils/authUtils.js";
+import { KidsError, handle } from "../../services/kids/errors.js";
+import { startChallenge, resendChallenge, verifyChallenge } from "../../services/kids/otpService.js";
+import { takeAttempt, failedAttempt, clearAttempts } from "../../services/kids/loginAttempts.js";
+import {
+  startSession, refreshSession, endCurrentSession, endAllSessions,
+  isTrustedDevice, trustDevice, clearRefreshCookie, clearDeviceCookie,
+} from "../../services/kids/sessionService.js";
+import { signupSchema, loginSchema, challengeSchema, verifySchema, verifyLoginSchema } from "./schemas.js";
+
+/* ==================== SIGN UP ==================== */
+
+export const signup = handle(async (req, res) => {
+  const body = signupSchema.parse(req.body);
+
+  // Hashed before the lookup, so new and existing emails take the same time.
+  const passwordHash = await hashPassword(body.password);
+  const exists = Boolean(await KidsUser.exists({ email: body.email }));
+
+  const challenge = await startChallenge({
+    purpose: OTP_PURPOSES.SIGNUP,
+    email: body.email,
+    name: body.name,
+    signup: { name: body.name, passwordHash, countryCode: body.mobile ? body.countryCode : undefined, mobile: body.mobile },
+    decoy: exists,
+  });
+
+  res.status(202).json({ success: true, message: "Check your email to continue.", ...challenge });
+});
+
+export const verifySignup = handle(async (req, res) => {
+  const { challengeId, otp } = verifySchema.parse(req.body);
+  const challenge = await verifyChallenge({ challengeId, purpose: OTP_PURPOSES.SIGNUP, code: otp });
+  const { name, passwordHash, countryCode, mobile } = challenge.signup;
+
+  let user;
+  try {
+    const now = new Date();
+    user = await KidsUser.create({
+      name, email: challenge.email, passwordHash, countryCode, mobile,
+      emailVerifiedAt: now, adultConfirmedAt: now,
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      throw new KidsError(409, "EMAIL_TAKEN", "An account with this email already exists. Please log in.");
+    }
+    throw error;
+  }
+
+  const session = await startSession({ req, res, user });
+  res.status(201).json({ success: true, message: `Welcome to ${KIDS.name}!`, ...session });
+});
+
+export const resendSignup = handle(async (req, res) => {
+  const { challengeId } = challengeSchema.parse(req.body);
+  res.json({ success: true, ...(await resendChallenge({ challengeId, purpose: OTP_PURPOSES.SIGNUP })) });
+});
+
+/* ==================== LOG IN ==================== */
+
+let dummyHash = null; // keeps "unknown email" as slow as "wrong password"
+const getDummyHash = () => (dummyHash ||= hashPassword(randomToken()));
+
+export const login = handle(async (req, res) => {
+  const { email, password } = loginSchema.parse(req.body);
+  const count = await takeAttempt(email);
+
+  const user = await KidsUser.findOne({ email }).select("+passwordHash");
+  const matched = await verifyPassword(password, user?.passwordHash || (await getDummyHash()));
+  if (!user || !matched) throw await failedAttempt(email, count);
+
+  await clearAttempts(email);
+
+  // Said only to someone who knows the password.
+  if (user.status !== "active") {
+    throw new KidsError(403, "ACCOUNT_BLOCKED", "This account is blocked. Please contact support.");
+  }
+
+  if (kidsNeedsLoginOtp(user.role) && !(await isTrustedDevice(req, user._id))) {
+    const challenge = await startChallenge({ purpose: OTP_PURPOSES.LOGIN, email, user, name: user.name });
+    return res.json({ success: true, requiresOtp: true, message: "We emailed you a login code.", ...challenge });
+  }
+
+  res.json({ success: true, requiresOtp: false, ...(await startSession({ req, res, user })) });
+});
+
+export const verifyLogin = handle(async (req, res) => {
+  const { challengeId, otp, rememberDevice } = verifyLoginSchema.parse(req.body);
+  const challenge = await verifyChallenge({ challengeId, purpose: OTP_PURPOSES.LOGIN, code: otp });
+
+  const user = await KidsUser.findById(challenge.user);
+  // The password changed or the account was blocked after the code was sent.
+  if (!user || user.status !== "active" || user.authVersion !== challenge.authVersion) {
+    throw new KidsError(400, "CHALLENGE_EXPIRED", "Please log in again.");
+  }
+
+  if (rememberDevice) await trustDevice(res, user._id);
+  res.json({ success: true, ...(await startSession({ req, res, user })) });
+});
+
+export const resendLogin = handle(async (req, res) => {
+  const { challengeId } = challengeSchema.parse(req.body);
+  res.json({ success: true, ...(await resendChallenge({ challengeId, purpose: OTP_PURPOSES.LOGIN })) });
+});
+
+/* ==================== SESSION ==================== */
+
+export const refresh = handle(async (req, res) => {
+  res.json({ success: true, ...(await refreshSession({ req, res })) });
+});
+
+export const logout = handle(async (req, res) => {
+  await endCurrentSession({ req, res });
+  res.json({ success: true, message: "Logged out." });
+});
+
+export const logoutAll = handle(async (req, res) => {
+  await endAllSessions(req.kidsUser._id);
+  await KidsUser.updateOne({ _id: req.kidsUser._id }, { $set: { trustedDevices: [] } });
+  clearRefreshCookie(res);
+  clearDeviceCookie(res);
+  res.json({ success: true, message: "Logged out from all devices." });
+});
+
+export const me = handle(async (req, res) => {
+  res.json({ success: true, user: req.kidsUser.toSafeObject() });
+});

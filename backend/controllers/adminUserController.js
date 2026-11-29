@@ -30,6 +30,7 @@ import {
   changeAccountSecurityState,
   invalidateUserAuth,
   revokeAllRedisSessions,
+  revokeOtherUserSessions,
 } from "../services/authStateService.js";
 
 /* =====================================================
@@ -2001,7 +2002,7 @@ export const adminRevokeAll = async (
      "confirmPassword": "..."
    }
 
-   On success, all sessions are revoked.
+   On success, every other device session is revoked; the current session remains active.
 ===================================================== */
 
 export const changeMyPassword = async (
@@ -2213,42 +2214,44 @@ export const changeMyPassword = async (
       );
 
     /* =========================================
-       SAVE + INVALIDATE SESSIONS
+       SAVE PASSWORD WITHOUT ROTATING TOKEN VERSION
 
-       Reuses the existing security service
-       to increment tokenVersion and revoke
-       MongoDB/Redis sessions.
+       The token version must remain unchanged so the current session can stay
+       authenticated. Other device sessions are revoked below.
     ========================================= */
 
-    await changeAccountSecurityState({
-      userId:
-        String(user._id),
-
-      actorId:
-        String(user._id),
-
-      update: {
-        password:
-          newHash,
-
-        passwordChangedAt:
-          new Date(),
-
-        mustChangePassword:
-          false,
-
-        failedLoginAttempts:
-          0,
-
-        lockedUntil:
-          null,
-
-        updatedBy:
-          user._id,
+    const passwordChangedAt = new Date();
+    const updatedUser = await User.findOneAndUpdate(
+      {
+        _id: user._id,
+        password: user.password,
       },
+      {
+        $set: {
+          password: newHash,
+          passwordChangedAt,
+          mustChangePassword: false,
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          updatedBy: user._id,
+        },
+      },
+      { new: true, runValidators: true }
+    ).select("+tokenVersion");
 
-      reason:
-        "User changed account password",
+    if (!updatedUser) {
+      return fail(
+        res,
+        409,
+        "Password changed in another request. Please try again."
+      );
+    }
+
+    const revokedCount = await revokeOtherUserSessions({
+      userId: user._id,
+      currentSessionId: req.sessionId,
+      actorId: user._id,
+      reason: "User changed account password",
     });
 
     /* =========================================
@@ -2282,17 +2285,17 @@ export const changeMyPassword = async (
         "PASSWORD_CHANGED",
 
       metadata: {
-        allSessionsRevoked: true,
+        otherSessionsRevoked: revokedCount,
+        currentSessionRetained: true,
       },
     });
 
     return res.json({
       success: true,
-
-      requiresRelogin: true,
-
-      message:
-        "Password changed successfully. Please sign in again.",
+      requiresRelogin: false,
+      passwordChangedAt,
+      otherSessionsRevoked: revokedCount,
+      message: "Password changed successfully. Other devices have been signed out; this device remains signed in.",
     });
   } catch (error) {
     return handleError(

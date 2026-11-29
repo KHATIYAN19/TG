@@ -5,6 +5,7 @@ import { deliverMail } from "../../utils/MailSender.js";
 import { launchCampaign, loadCampaignContext, maybeComplete } from "../campaign/campaignService.js";
 import { renderCampaignEmail } from "../campaign/render.js";
 import { isMailQueueEnabled } from "./mailQueue.js";
+import { MAIL_JOB as KIDS_ORDER_MAIL, sendOrderEmail } from "../kids/orders/orderMail.js";
 import {
   changeVisibility,
   deleteMessage,
@@ -287,6 +288,21 @@ const handleCampaign = async (job, message) => {
   }
 };
 
+// kind: "kids_order_mail" - a kids store purchase. The job only names the order; files are attached here.
+const handleKidsOrderMail = async (job, message) => {
+  await throttle();
+  try {
+    const outcome = await sendOrderEmail(String(job.orderId)); // "skipped" = already sent or no longer wanted
+    if (outcome === "sent") stats.sent += 1;
+    await deleteMessage(message.receiptHandle);
+  } catch (error) {
+    await failure(error, message, {
+      onPermanent: () => { stats.failed += 1; },
+      onDead: () => { stats.dead += 1; },
+    });
+  }
+};
+
 /* Shared failure policy. */
 const failure = async (error, message, { onTemporary, onPermanent, onDead }) => {
   stats.lastError = String(error?.message || error).slice(0, 300);
@@ -337,6 +353,7 @@ export const processMessage = async (message) => {
   try {
     if (job?.kind === "mail") await handleMail(job, message);
     else if (job?.kind === "campaign") await handleCampaign(job, message);
+    else if (job?.kind === KIDS_ORDER_MAIL) await handleKidsOrderMail(job, message);
     else {
       warn("unknown message kind, dropping:", job?.kind);
       await deleteMessage(message.receiptHandle);

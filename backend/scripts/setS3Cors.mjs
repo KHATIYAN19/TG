@@ -25,12 +25,14 @@ if (front) {
   origins.add(front);
   if (!/localhost|127\.0\.0\.1/.test(front)) origins.add(front.includes("//www.") ? front.replace("//www.", "//") : front.replace("//", "//www."));
 }
-if (process.env.NODE_ENV !== "production") ["http://localhost:5173", "http://localhost:3000"].forEach((o) => origins.add(o));
+const kids = String(process.env.KIDS_FRONTEND_URL || "").replace(/\/+$/, "");
+if (kids) origins.add(kids);
+if (process.env.NODE_ENV !== "production") ["http://localhost:5173", "http://localhost:3000", "http://localhost:5174"].forEach((o) => origins.add(o));
 
 const rule = {
   CORSRules: [{
     AllowedOrigins: [...origins],
-    AllowedMethods: ["GET", "HEAD", "POST"],
+    AllowedMethods: ["GET", "HEAD", "POST", "PUT"], // PUT: chunked video uploads
     AllowedHeaders: ["*"],
     ExposeHeaders: ["ETag"],
     MaxAgeSeconds: 3000,

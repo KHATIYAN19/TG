@@ -1,5 +1,6 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import redis from "../utils/redis.js";
+import { isSignedCaAdminRequest } from "../services/ca/adminTraffic.js";
 
 /* =====================================================
    CONFIGURATION
@@ -210,6 +211,11 @@ export const globalRateLimiter = createMiddleware(
         path === "/api/auth" ||
         path.startsWith("/api/auth/")
       ) {
+        return true;
+      }
+
+      // CA admin dashboard: signed-in admin calls have their own per-account limit.
+      if (isSignedCaAdminRequest(req)) {
         return true;
       }
 

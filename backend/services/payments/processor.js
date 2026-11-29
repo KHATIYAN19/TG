@@ -158,7 +158,21 @@ export const refundPayment = async (p) => {
   const amountPaise = Number(p.amountPaise);
   if (!Number.isInteger(amountPaise) || amountPaise <= 0) throw new PaymentError(400, "Invalid refund amount.", "INVALID_AMOUNT");
   return wrap(ctx, "refund", () =>
-    ctx.adapter.refund(ctx, { gatewayOrderId: p.gatewayOrderId, paymentId: p.paymentId, amountPaise, refundId: p.refundId, note: p.note })
+    ctx.adapter.refund(ctx, { gatewayOrderId: p.gatewayOrderId, paymentId: p.paymentId, amountPaise, refundId: p.refundId, note: p.note, viaApi: p.viaApi })
+  );
+};
+
+/**
+ * What happened to a refund? Use it after a refund call, and after one whose outcome is unknown (timeout).
+ * @param {object} p  { product, gateway, mode, gatewayOrderId, paymentId, refundId (ours), gatewayRefundId? }
+ * @returns {{status: "processed"|"pending"|"failed"|"not_found"|"unknown", gatewayRefundId?}}
+ *          "not_found" = the gateway has no such refund. "unknown" = this gateway cannot tell.
+ */
+export const fetchRefund = async (p) => {
+  const ctx = contextFor(p.product, { gateway: p.gateway, mode: p.mode });
+  if (!ctx.adapter.fetchRefund) return { status: "unknown" };
+  return wrap(ctx, "fetchRefund", () =>
+    ctx.adapter.fetchRefund(ctx, { gatewayOrderId: p.gatewayOrderId, paymentId: p.paymentId, refundId: p.refundId, gatewayRefundId: p.gatewayRefundId })
   );
 };
 

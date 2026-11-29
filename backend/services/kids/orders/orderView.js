@@ -1,0 +1,206 @@
+/* What a buyer sees of an order, and handing out its files. Storage keys and gateway internals stay on the server. */
+import KidsOrder from "../../../models/kids/KidsOrder.js";
+import { createDownloadUrl } from "../../storage/s3.js";
+import { publicAsset } from "../catalog/media.js";
+import { KidsError } from "../errors.js";
+import { activeAccess } from "./checkout.js";
+import { orderReviews } from "../reviews.js";
+import { feeFor, isCancellable, owedPaise, refundedPaise } from "./cancellation.js";
+import { buyerBlock } from "./cartCancel.js";
+import { canPayFee, lineIdOf, lineOptions } from "./returns.js";
+import { activeQuantity, itemDocs, itemId, itemsTitle, kindOf } from "./itemRef.js";
+
+const past = (date) => Boolean(date && date <= new Date());
+
+const deliveryView = (d) =>
+  d?.status
+    ? {
+        status: d.status,
+        address: d.address || null,
+        canEditAddress: ["awaiting_address", "placed", "packed"].includes(d.status),
+        placedAt: d.placedAt || null,
+        shippedAt: d.shippedAt || null,
+        deliveredAt: d.deliveredAt || null,
+        courier: d.courier || null,
+        trackingNumber: d.trackingNumber || null,
+        trackingUrl: d.trackingUrl || null,
+      }
+    : null;
+
+/* The buyer sees progress, not the gateway's problems. */
+const refundView = (order) => {
+  const r = order.refund;
+  if (!r?.status) return null;
+  const owed = owedPaise(order);
+  const sent = refundedPaise(order);
+  return {
+    status: owed ? (r.status === "processing" ? "processing" : "pending") : sent ? "refunded" : "none",
+    amountPaise: owed + sent, // everything this order pays back
+    refundedPaise: sent,
+    pendingPaise: owed,
+    refundedAt: r.refundedAt || null,
+    // Gateway references the buyer can quote to their bank, newest first.
+    references: [r, ...[...(order.refundHistory || [])].reverse()].filter((x) => ["processing", "refunded"].includes(x.status) && x.gatewayRefundId).map((x) => x.gatewayRefundId),
+    reference: ["processing", "refunded"].includes(r.status) ? r.gatewayRefundId || null : null,
+  };
+};
+
+const cancellationView = (c) => (c?.at ? { at: c.at, by: c.by, paid: c.stage !== "unpaid", feePaise: c.feePaise, refundPaise: c.refundPaise } : null);
+
+const accessState = (order) => {
+  if (order.status !== "paid") return null;
+  if (order.access.revokedAt) return "removed";
+  return past(order.access.expiresAt) ? "expired" : "active";
+};
+
+export const orderTitle = itemsTitle;
+
+/* Refunds and replacements: what can still be asked for, and every request so far. */
+const returnViews = (order) => ({
+  returns: (order.returns || []).map((r) => ({
+    id: r.id, type: r.type, requestedType: r.requestedType || null, status: r.status, at: r.at, reason: r.reason, comment: r.comment || "",
+    lines: r.lines.map((l) => ({ title: l.title, quantity: l.quantity })),
+    message: r.messageToBuyer || "",
+    shipment: r.shipment?.courier ? { courier: r.shipment.courier, trackingNumber: r.shipment.trackingNumber, trackingUrl: r.shipment.trackingUrl || "" } : null,
+    result: r.result ? { refundPaise: r.result.refundPaise, feePaise: r.result.feePaise, itemsPaise: r.result.itemsPaise } : null,
+    fee: r.fee?.amountPaise ? { amountPaise: r.fee.amountPaise, status: r.fee.status } : null,
+    canPay: canPayFee(r),
+    canWithdraw: ["requested", "approved"].includes(r.status) && r.fee?.status !== "paid",
+  })),
+  returnPolicyText: order.returnRules?.policyText || "",
+});
+
+/* Cart orders: what is kept, what can still be cancelled, and each cancellation so far. */
+const cartView = (order) => {
+  if (!order.cart) return {};
+  const rules = order.cart.rules;
+  const blocked = order.status === "paid" ? buyerBlock(order) : null;
+  return {
+    isCart: true,
+    cart: { subtotalPaise: order.cart.subtotalPaise, discountPaise: order.cart.discountPaise, shippingPaise: order.cart.shippingPaise },
+    cancelPolicy: {
+      allowPartial: rules.allowPartial, allowAfterShipping: rules.allowAfterShipping, buyerCanCancel: rules.buyerCanCancel,
+      shippedFeePaise: rules.shippedFeePaise, blocked,
+      requireReason: Boolean(rules.requireReason),
+      freeUntil: rules.freeCancelHours > 0 && order.payment.paidAt ? new Date(order.payment.paidAt.getTime() + rules.freeCancelHours * 3600_000) : null,
+    },
+    cancellations: (order.cancellations || []).map((c) => ({
+      id: c.id, at: c.at, by: c.by, lines: c.lines.map((l) => ({ title: l.title, quantity: l.quantity })),
+      feePaise: c.feePaise, refundPaise: c.refundPaise,
+    })),
+  };
+};
+
+/* account = the signed-in buyer; leave it out when the order was opened with its key. */
+export const buyerView = async (order, { account } = {}) => {
+  const reviewFor = await orderReviews(order, { account });
+  const byId = await itemDocs(order.items, "media.cover slug status deletedAt");
+  const state = accessState(order);
+  const kindPhysical = order.kind === "physical";
+
+  const items = await Promise.all(order.items.map(async (item) => {
+    const doc = byId.get(String(itemId(item)));
+    const open = state === "active" && !past(item.expiresAt);
+    const quantity = item.quantity || 1;
+    const left = activeQuantity(item);
+    return {
+      title: item.title,
+      kind: kindOf(item),
+      includes: item.bundle ? item.parts.map((x) => x.title) : null,
+      slug: doc && doc.status === "published" && !doc.deletedAt ? doc.slug : null,
+      bookSlug: item.slug, // names the item when reviewing it
+      // A line that was fully cancelled can't be reviewed.
+      // A set isn't rated as one thing: its books are rated from their own pages.
+      ...(left && !item.bundle ? reviewFor(itemId(item)) : { review: null, canReview: false }),
+      lineId: item.lineId || null,
+      quantity,
+      cancelledQuantity: item.cancelledQuantity || 0,
+      activeQuantity: left,
+      canCancel: Boolean(order.cart && left && (order.delivery?.stockShort || order.duplicateOf || item.cancellable !== false)),
+      nonCancellable: item.cancellable === false,
+      returnedQuantity: item.returnedQuantity || 0,
+      returnPolicy: item.returnPolicy?.returnDays || item.returnPolicy?.replacementDays
+        ? { returnDays: item.returnPolicy.returnDays || 0, replacementDays: item.returnPolicy.replacementDays || 0, returnFeeType: item.returnPolicy.returnFeeType, returnFeeValue: item.returnPolicy.returnFeeValue || 0, replacementFeePaise: item.returnPolicy.replacementFeePaise || 0 }
+        : null,
+      returnOptions: kindPhysical ? lineOptions(order, item) : null,
+      returnLineId: lineIdOf(item),
+      unitPricePaise: item.pricePaise,
+      cover: doc ? await publicAsset(doc.media.cover) : null,
+      access: state === "active" && !open ? "expired" : state,
+      expiresAt: item.expiresAt || null,
+      files: open
+        ? item.files.map((f) => {
+            const used = order.downloadCounts.get(f.fileId) || 0;
+            return {
+              id: f.fileId, name: f.title || f.fileName, fileName: f.fileName, contentType: f.contentType, size: f.size,
+              downloadsLeft: item.maxDownloads ? Math.max(0, item.maxDownloads - used) : null, // null = unlimited
+            };
+          })
+        : [],
+    };
+  }));
+
+  return {
+    kind: order.kind || "digital",
+    // Printed orders: delivery progress, and the checkout contact to prefill the address form.
+    ...(order.kind === "physical"
+      ? {
+          shippingPaise: order.shippingPaise,
+          discountPaise: order.coupon?.discountPaise || 0,
+          delivery: deliveryView(order.delivery),
+          canCancel: isCancellable(order),
+          cancellationFeePaise: order.cart ? 0 : order.status === "paid" ? feeFor(order) : order.items.reduce((t, i) => t + (i.cancellationFeePaise || 0) * (i.quantity || 1), 0),
+          ...cartView(order),
+          ...returnViews(order),
+          cancellation: cancellationView(order.cancellation),
+          refund: refundView(order),
+          customer: { name: order.customer.name, email: order.customer.email, countryCode: order.customer.countryCode, phone: order.customer.phone },
+        }
+      : {}),
+    orderId: order.orderId,
+    status: order.status,
+    amountPaise: order.amountPaise,
+    subtotalPaise: order.subtotalPaise ?? order.amountPaise,
+    couponCode: order.coupon?.code || null,
+    createdAt: order.createdAt,
+    paidAt: order.payment.paidAt || null,
+    title: orderTitle(order),
+    isBundle: Boolean(order.bundle?.id),
+    bundleSlug: order.bundle?.slug || null,
+    slug: items[0].slug,
+    cover: items[0].cover,
+    access: state,
+    expiresAt: order.access.expiresAt,
+    emailStatus: order.email.status === "sent" ? "sent" : ["pending", "queued", "sending"].includes(order.email.status) ? "on_the_way" : null,
+    items,
+    files: items.flatMap((i) => i.files),
+  };
+};
+
+/* A short-lived link to one bought file; counts one download. The caller has already proved the order is theirs. */
+export const fileLink = async (order, fileId) => {
+  const item = order.items.find((i) => i.files.some((f) => f.fileId === fileId));
+  const file = item?.files.find((f) => f.fileId === fileId);
+  if (order.status !== "paid" || !file) throw new KidsError(404, "NOT_FOUND", "File not found.");
+
+  const state = accessState(order);
+  if (state === "removed") throw new KidsError(403, "ACCESS_REMOVED", "Access to this purchase was removed. Please contact support.");
+  if (state === "expired" || past(item.expiresAt)) throw new KidsError(403, "ACCESS_EXPIRED", "Your access to this book has ended.");
+
+  // Sign first: if storage fails, no download is used up.
+  const link = await createDownloadUrl(file.key, { filename: file.fileName || "book", ttl: 300, sensitive: true });
+
+  // Count atomically, so many quick taps can't go past the limit.
+  const limit = item.maxDownloads;
+  const counter = `downloadCounts.${fileId}`;
+  const counted = await KidsOrder.updateOne(
+    { _id: order._id, ...activeAccess(), ...(limit ? { $and: [{ $or: [{ [counter]: { $exists: false } }, { [counter]: { $lt: limit } }] }] } : {}) },
+    { $inc: { [counter]: 1 } }
+  );
+  if (!counted.modifiedCount) {
+    throw new KidsError(403, "DOWNLOAD_LIMIT", "You've used all downloads for this file. Please contact support if you need more.");
+  }
+
+  const used = (order.downloadCounts.get(fileId) || 0) + 1;
+  return { url: link.url, expiresIn: link.expiresIn, downloadsLeft: limit ? Math.max(0, limit - used) : null };
+};

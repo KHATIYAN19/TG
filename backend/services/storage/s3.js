@@ -4,7 +4,10 @@ import path from "node:path";
 import fs from "node:fs";
 import { pipeline } from "node:stream/promises";
 
-import { S3Client, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import {
+  S3Client, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand, PutObjectCommand,
+  CreateMultipartUploadCommand, UploadPartCommand, ListPartsCommand, CompleteMultipartUploadCommand, AbortMultipartUploadCommand,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getSignedUrl as getCfSignedUrl } from "@aws-sdk/cloudfront-signer";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
@@ -66,6 +69,7 @@ export const UPLOAD_PURPOSES = {
 export class StorageError extends Error {
   constructor(message, status = 400, code = "STORAGE_ERROR") {
     super(message);
+    this.name = "StorageError";
     this.status = status;
     this.code = code;
   }
@@ -206,22 +210,27 @@ const cdnUrl = (key, now, life) => {
  */
 export const createUploadTarget = async ({ userId, purpose, contentType, size, filename }) => {
   const rule = validateUploadRequest({ purpose, contentType, size });
-  const { s3, cfg } = client();
   const key = buildKey({ userId, purpose, contentType, filename });
+  return createPostTarget({ key, contentType, maxBytes: rule.maxBytes });
+};
+
+/* The presigned POST itself, for callers that choose their own key and limits (kids catalogue). */
+export const createPostTarget = async ({ key, contentType, maxBytes, cacheControl = CACHE_CONTROL }) => {
+  const { s3, cfg } = client();
 
   const { url, fields } = await createPresignedPost(s3, {
     Bucket: cfg.bucket,
     Key: key,
     Expires: cfg.uploadTtl,
-    Fields: { "Content-Type": contentType, "Cache-Control": CACHE_CONTROL },
+    Fields: { "Content-Type": contentType, "Cache-Control": cacheControl },
     Conditions: [
-      ["content-length-range", 1, rule.maxBytes],
+      ["content-length-range", 1, maxBytes],
       ["eq", "$Content-Type", contentType],
-      ["eq", "$Cache-Control", CACHE_CONTROL],
+      ["eq", "$Cache-Control", cacheControl],
     ],
   });
 
-  return { key, url, fields, method: "POST", expiresIn: cfg.uploadTtl, maxBytes: rule.maxBytes };
+  return { key, url, fields, method: "POST", expiresIn: cfg.uploadTtl, maxBytes };
 };
 
 /** Confirms the object really exists (and returns its real size/type). */
@@ -298,4 +307,68 @@ export const uploadBuffer = async (key, buffer, contentType) => {
   const { s3, cfg } = client();
   await s3.send(new PutObjectCommand({ Bucket: cfg.bucket, Key: key, Body: buffer, ContentType: contentType, CacheControl: CACHE_CONTROL }));
   return buffer.length;
+};
+
+/* ---------- multipart (chunked) upload: for big files. The browser PUTs each part straight to S3 ----------
+   IAM also needs s3:AbortMultipartUpload and s3:ListMultipartUploadParts; bucket CORS must allow PUT. */
+
+/* A client of its own: by default the SDK adds a checksum of the (empty, unsigned) body to presigned part URLs,
+   which makes every browser PUT fail. */
+let partSigner = null;
+const partClient = () => {
+  const { cfg } = client();
+  const signature = `${cfg.accessKeyId}|${cfg.region}`;
+  if (!partSigner || partSigner.signature !== signature) {
+    partSigner = {
+      signature,
+      s3: new S3Client({
+        region: cfg.region,
+        credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey, sessionToken: cfg.sessionToken },
+        requestChecksumCalculation: "WHEN_REQUIRED",
+      }),
+    };
+  }
+  return { s3: partSigner.s3, cfg };
+};
+
+export const createMultipartUpload = async (key, contentType) => {
+  const { s3, cfg } = client();
+  const out = await s3.send(new CreateMultipartUploadCommand({ Bucket: cfg.bucket, Key: key, ContentType: contentType, CacheControl: "private, no-store" }));
+  return out.UploadId;
+};
+
+export const presignParts = async (key, uploadId, partNumbers, expiresIn = 3600) => {
+  const { s3, cfg } = partClient();
+  return Promise.all(
+    partNumbers.map(async (partNumber) => ({
+      partNumber,
+      url: await getSignedUrl(s3, new UploadPartCommand({ Bucket: cfg.bucket, Key: key, UploadId: uploadId, PartNumber: partNumber }), { expiresIn }),
+    }))
+  );
+};
+
+/** What S3 actually holds. Used to resume, and to finish without trusting the browser. */
+export const listParts = async (key, uploadId) => {
+  const { s3, cfg } = client();
+  const parts = [];
+  let marker;
+  do {
+    const out = await s3.send(new ListPartsCommand({ Bucket: cfg.bucket, Key: key, UploadId: uploadId, PartNumberMarker: marker }));
+    for (const p of out.Parts || []) parts.push({ partNumber: p.PartNumber, size: p.Size, etag: p.ETag });
+    marker = out.IsTruncated ? out.NextPartNumberMarker : undefined;
+  } while (marker);
+  return parts;
+};
+
+export const completeMultipartUpload = async (key, uploadId, parts) => {
+  const { s3, cfg } = client();
+  await s3.send(new CompleteMultipartUploadCommand({
+    Bucket: cfg.bucket, Key: key, UploadId: uploadId,
+    MultipartUpload: { Parts: parts.map((p) => ({ PartNumber: p.partNumber, ETag: p.etag })) },
+  }));
+};
+
+export const abortMultipartUpload = async (key, uploadId) => {
+  const { s3, cfg } = client();
+  await s3.send(new AbortMultipartUploadCommand({ Bucket: cfg.bucket, Key: key, UploadId: uploadId }));
 };

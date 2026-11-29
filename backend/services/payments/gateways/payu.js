@@ -9,6 +9,25 @@ const eq = (a, b) => {
   return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y);
 };
 
+/* PayU's server-to-server commands. The hash covers key | command | var1 | salt. */
+const postService = async (c, command, var1, extra = []) => {
+  const params = new URLSearchParams({ key: c.key, command, var1: String(var1), hash: sha512(`${c.key}|${command}|${var1}|${c.salt}`) });
+  extra.forEach((value, i) => params.set(`var${i + 2}`, value));
+  const res = await fetch(c.verifyUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: params.toString(),
+    signal: AbortSignal.timeout(20000),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new PaymentError(502, "The payment provider could not be reached.", "GATEWAY_ERROR", `HTTP ${res.status}`);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new PaymentError(502, "Invalid response from the payment provider.", "GATEWAY_ERROR");
+  }
+};
+
 export default {
   id: "payu",
   label: "PayU",
@@ -62,8 +81,29 @@ export default {
     return { gatewayOrderId: txnid || null, signatureValid: eq(hash, sha512(s)) };
   },
 
-  async refund() {
-    throw new PaymentError(501, "Refunds for PayU are handled from the PayU dashboard.", "REFUND_UNSUPPORTED");
+  /*
+    PayU refunds through its API only when the product asks for it (`viaApi: true`). Others keep the old
+    behaviour: handled from the PayU dashboard. `refundId` is PayU's unique token, so sending the same
+    refund twice is refused by PayU instead of paying twice.
+  */
+  async refund({ credentials: c }, { paymentId, amountPaise, refundId, viaApi }) {
+    if (!viaApi) throw new PaymentError(501, "Refunds for PayU are handled from the PayU dashboard.", "REFUND_UNSUPPORTED");
+    if (!paymentId) throw new PaymentError(400, "This payment has no gateway payment id to refund.", "NOT_REFUNDABLE");
+    const data = await postService(c, "cancel_refund_transaction", paymentId, [String(refundId).slice(0, 23), (amountPaise / 100).toFixed(2)]);
+    if (Number(data?.status) !== 1) {
+      throw new PaymentError(400, "PayU did not accept the refund.", "GATEWAY_ERROR", String(data?.msg || "refund refused"));
+    }
+    return { refundId: String(data.request_id || data.mihpayid || refundId), status: "pending" };
+  },
+
+  async fetchRefund({ credentials: c }, { gatewayRefundId }) {
+    // PayU can only be asked about a refund it already gave an id for.
+    if (!gatewayRefundId) return { status: "unknown" };
+    const data = await postService(c, "check_action_status", gatewayRefundId);
+    const rows = Object.values(data?.transaction_details?.[gatewayRefundId] || {});
+    const status = String(rows[0]?.status || "").toLowerCase();
+    if (!status) return { status: "unknown" };
+    return { status: status === "success" ? "processed" : status === "failure" ? "failed" : "pending", gatewayRefundId };
   },
 
   describeError: (e) => e?.message || "unknown error",
