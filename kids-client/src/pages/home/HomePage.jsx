@@ -1,0 +1,238 @@
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { ArrowRight, Books, CheckCircle, ShieldCheck, Star, Truck, UserCircle } from "@phosphor-icons/react";
+
+import { storeApi } from "../../api/store.js";
+import { useAuth } from "../../auth/AuthContext.jsx";
+import ShopOffers from "../../components/shop/Offers.jsx";
+import ProductCard from "../../components/shop/ProductCard.jsx";
+import BookTile from "../../components/store/BookTile.jsx";
+import BundleCard, { CardList } from "../../components/store/BundleCard.jsx";
+import SmartImage from "../../components/store/SmartImage.jsx";
+import { TileSkeletons } from "../../components/store/Tile.jsx";
+import Button from "../../components/ui/Button.jsx";
+import { SectionHeading } from "../../components/ui/PageHero.jsx";
+import { PRODUCT } from "../../config/product.js";
+import { rupees } from "../../lib/money.js";
+import { AGES, KINDS } from "./content.js";
+
+/* Loads once; a failure just leaves that shelf out. */
+const useData = (load, key = "") => {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    let current = true;
+    setData(null);
+    load().then((r) => current && setData(r), () => current && setData({ failed: true }));
+    return () => { current = false; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return data;
+};
+
+/* Real products from the shop as the hero picture. */
+function Collage({ products }) {
+  const shown = products.filter((p) => p.cover).slice(0, 4);
+  const place = ["-rotate-3 float", "rotate-3 translate-y-6 float-late", "rotate-2 -translate-y-2 float-late", "-rotate-2 translate-y-4 float"];
+  return (
+    <ul className="mx-auto grid w-full max-w-md grid-cols-2 gap-4 sm:gap-5">
+      {(shown.length ? shown : [null, null, null, null]).map((p, i) => (
+        <li key={p?.slug || i} className={place[i]}>
+          {p ? (
+            <Link to={`/shop/${p.slug}`} className="block overflow-hidden rounded-3xl border-[5px] border-surface bg-surface shadow-soft transition hover:scale-[1.03]">
+              <SmartImage image={p.cover} eager sizes="220px" className="aspect-square w-full object-cover" />
+              <span className="flex items-center justify-between gap-2 px-3 py-2">
+                <span className="truncate text-sm font-extrabold">{p.title}</span>
+                <span className="shrink-0 font-display font-bold text-cta">{rupees(p.pricePaise)}</span>
+              </span>
+            </Link>
+          ) : <div className="aspect-square animate-pulse rounded-3xl bg-surface/70" />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Hero({ products, info }) {
+  const free = info?.delivery.freeAbovePaise;
+  return (
+    <section className="overflow-hidden bg-gradient-to-br from-grape-soft via-bg to-sun-soft">
+      <div className="container-page grid items-center gap-10 py-10 sm:py-14 lg:grid-cols-[1.05fr_1fr] lg:py-20">
+        <div className="text-center lg:text-left">
+          <p className="inline-flex items-center gap-2 rounded-full bg-surface px-4 py-2 text-sm font-extrabold text-primary shadow-card">
+            <Star size={16} weight="fill" className="text-sun" aria-hidden="true" /> Books, games and toys for ages 0–12
+          </p>
+          <h1 className="mt-5 text-[2.6rem] font-bold leading-[1.05] sm:text-6xl">
+            Play, read and <span className="text-primary">grow</span> <span className="text-cta">together</span>
+          </h1>
+          <p className="mx-auto mt-5 max-w-xl text-lg text-muted lg:mx-0">Flash cards, board games, puzzles, learning kits and storybooks. Put them in one cart and pay once.</p>
+          <div className="mt-7 flex flex-wrap justify-center gap-3 lg:justify-start">
+            <Button to="/shop" variant="buy" size="lg">Shop toys & games <ArrowRight size={20} weight="bold" aria-hidden="true" /></Button>
+            <Button to="/books" variant="outline" size="lg"><Books size={22} weight="duotone" aria-hidden="true" /> Browse books</Button>
+          </div>
+          <ul className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm font-extrabold lg:justify-start">
+            {[free > 0 ? `Free delivery above ${rupees(free)}` : "Delivery across India", "No account needed", "Secure payment"].map((t) => (
+              <li key={t} className="flex items-center gap-1.5"><CheckCircle size={18} weight="fill" className="text-cta" aria-hidden="true" /> {t}</li>
+            ))}
+          </ul>
+        </div>
+        <Collage products={products} />
+      </div>
+    </section>
+  );
+}
+
+function Categories({ types }) {
+  const tiles = [
+    ...types.map((t) => ({ to: `/shop?type=${t}`, ...(KINDS[t] || KINDS.other) })),
+    { to: "/books", label: "Books", Icon: Books, tone: "bg-mint-soft" },
+  ];
+  return (
+    <section className="container-page pt-12">
+      <SectionHeading eyebrow="Explore" title="Shop by category" />
+      <ul className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:justify-center sm:overflow-visible sm:px-0">
+        {tiles.map(({ to, label, Icon, tone }) => (
+          <li key={to} className="w-28 shrink-0 sm:min-w-[7.5rem] sm:flex-1 sm:basis-[7.5rem] sm:max-w-[11rem]">
+            <Link to={to} className={`group flex h-full flex-col items-center gap-3 rounded-3xl px-3 py-5 text-center transition hover:-translate-y-1 hover:shadow-soft ${tone}`}>
+              <span className="grid h-16 w-16 place-items-center rounded-full bg-surface text-primary shadow-card transition group-hover:rotate-6"><Icon size={34} weight="duotone" aria-hidden="true" /></span>
+              <span className="font-display font-semibold leading-tight">{label}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const SHELVES = [["recommended", "Our picks"], ["newest", "New arrivals"], ["rating", "Top rated"]];
+
+function ProductShelf() {
+  const [sort, setSort] = useState("recommended");
+  const data = useData(() => storeApi.products({ sort, limit: "8" }), sort);
+  if (data?.failed || (data && !data.products.length)) return null;
+  return (
+    <section className="container-page pt-16">
+      <SectionHeading eyebrow="Learn by playing" title="Toys, games and flash cards" action="See all toys" to="/shop" />
+      <div role="group" aria-label="Show" className="no-scrollbar mb-5 flex gap-2 overflow-x-auto">
+        {SHELVES.map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={sort === id} onClick={() => setSort(id)} className={`min-h-11 shrink-0 rounded-full px-5 font-display font-semibold ${sort === id ? "bg-primary text-on-primary" : "border border-line bg-surface hover:border-primary"}`}>{label}</button>
+        ))}
+      </div>
+      <ul className="tile-grid md:max-xl:[&>li:nth-child(n+7)]:hidden">{data ? data.products.map((p, i) => <ProductCard key={p.slug} product={p} eager={i < 4} />) : <TileSkeletons count={4} />}</ul>
+    </section>
+  );
+}
+
+/* One book gets a wide spotlight; several make a shelf. */
+function BookShelf() {
+  const data = useData(() => storeApi.books({ sort: "recommended", limit: "4" }));
+  const books = data?.books || [];
+  if (!books.length) return null;
+  const one = books.length === 1 ? books[0] : null;
+  return (
+    <section className="container-page pt-16">
+      <SectionHeading eyebrow="Story time" title="Books they'll love" action="All books" to="/books" />
+      {one ? (
+        <div className="grid items-center gap-6 overflow-hidden rounded-[2rem] bg-sky-soft p-5 sm:p-8 md:grid-cols-[minmax(0,18rem)_1fr] md:gap-10">
+          <Link to={`/books/${one.slug}`} className="mx-auto block w-full max-w-72 overflow-hidden rounded-2xl bg-surface shadow-soft">
+            {one.cover && <SmartImage image={one.cover} sizes="288px" className="aspect-[3/4] w-full object-cover" />}
+          </Link>
+          <div className="text-center md:text-left">
+            <h3 className="text-3xl font-bold">{one.title}</h3>
+            {one.authors.length > 0 && <p className="mt-1 text-muted">By {one.authors.join(", ")}</p>}
+            {one.shortDescription && <p className="mx-auto mt-3 max-w-xl text-lg md:mx-0">{one.shortDescription}</p>}
+            <p className="mt-4 flex flex-wrap justify-center gap-2 md:justify-start">
+              {one.physical && <span className="rounded-full bg-surface px-4 py-2 font-extrabold">Printed book {rupees(one.physical.pricePaise)}</span>}
+            </p>
+            <Button to={`/books/${one.slug}`} variant="buy" size="lg" className="mt-5">Look inside <ArrowRight size={20} weight="bold" aria-hidden="true" /></Button>
+          </div>
+        </div>
+      ) : <ul className="tile-grid">{books.map((b) => <BookTile key={b.slug} book={b} />)}</ul>}
+    </section>
+  );
+}
+
+function Ages() {
+  return (
+    <section id="ages" className="container-page scroll-mt-24 pt-16">
+      <SectionHeading eyebrow="Just right" title="Shop by age" />
+      <ul className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+        {AGES.map(({ range, band, label, Icon, tone }) => (
+          <li key={band} className={`flex flex-col items-center rounded-3xl p-5 text-center ${tone}`}>
+            <Icon size={48} weight="duotone" className="text-primary" aria-hidden="true" />
+            <p className="mt-2 font-display text-3xl font-bold">{range}</p>
+            <p className="text-sm font-extrabold text-muted">{label}</p>
+            <div className="mt-4 grid w-full gap-2">
+              <Link to={`/shop?ages=${band}`} className="rounded-full bg-surface py-2.5 text-sm font-extrabold text-primary shadow-card hover:bg-primary hover:text-on-primary">Toys & games</Link>
+              <Link to={`/books?ages=${band}`} className="text-sm font-extrabold text-primary hover:underline">Books</Link>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const PROMISES = [
+  { Icon: Truck, title: "Follow every order", text: "Track your parcel, and manage cancellations, returns and replacements from My orders.", tone: "bg-sky-soft" },
+  { Icon: ShieldCheck, title: "Clear rules before you pay", text: "Each item shows its cancellation fee and what you can return or replace.", tone: "bg-mint-soft" },
+  { Icon: UserCircle, title: "Grown-ups in charge", text: "Accounts are for adults. Signing up never asks for your child's name, age or photo.", tone: "bg-grape-soft" },
+];
+
+export default function HomePage() {
+  const { status } = useAuth();
+  const { hash, key } = useLocation();
+  const info = useData(() => storeApi.shop());
+  const featured = useData(() => storeApi.products({ limit: "8" }));
+  const bundles = useData(() => storeApi.bundles());
+
+  useEffect(() => { document.title = `${PRODUCT.name} | Books, games and toys for kids`; }, []);
+  // The router doesn't scroll to #sections by itself.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+    else window.scrollTo(0, 0);
+  }, [hash, key]);
+
+  const shop = info && !info.failed ? info : null;
+  const list = bundles?.bundles || [];
+
+  return (
+    <div className="-mb-16 pb-16">
+      <Hero products={featured?.products || []} info={shop} />
+      <Categories types={featured?.filters?.types || []} />
+      <ProductShelf />
+      {shop && (
+        <section className="container-page pt-16">
+          <SectionHeading eyebrow="Save more" title="Today's offers" text="Add the code in your cart." action="Go to cart" to="/cart" />
+          <ShopOffers info={shop} />
+        </section>
+      )}
+      <BookShelf />
+      <Ages />
+      {list.length > 0 && (
+        <section className="container-page pt-16">
+          <SectionHeading eyebrow="Better together" title="Book bundles" action="See in Books" to="/books#bundles" />
+          <CardList>{list.slice(0, 3).map((b) => <BundleCard key={b.slug} bundle={b} />)}</CardList>
+        </section>
+      )}
+      <section className="container-page pt-16">
+        <ul className="grid gap-4 md:grid-cols-3">
+          {PROMISES.map(({ Icon, title, text, tone }) => (
+            <li key={title} className={`rounded-3xl p-6 ${tone}`}>
+              <span className="grid h-14 w-14 place-items-center rounded-2xl bg-surface text-primary shadow-card"><Icon size={30} weight="duotone" aria-hidden="true" /></span>
+              <h3 className="mt-4 text-xl font-semibold">{title}</h3>
+              <p className="mt-1 text-muted">{text}</p>
+            </li>
+          ))}
+        </ul>
+        {status === "guest" && (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-primary px-6 py-7 text-on-primary sm:px-10">
+            <div>
+              <h2 className="text-2xl font-bold">Keep every order in one place</h2>
+              <p className="mt-1 text-on-primary/85">Create a parent account to follow your orders, returns and refunds.</p>
+            </div>
+            <Button to="/signup" variant="sun" size="lg">Create account</Button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

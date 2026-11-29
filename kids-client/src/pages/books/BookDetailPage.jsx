@@ -1,0 +1,176 @@
+import { useCallback, useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import { BookOpen, CheckCircle, ShieldCheck, Warning } from "@phosphor-icons/react";
+
+import { ageText, storeApi } from "../../api/store.js";
+import Alert from "../../components/ui/Alert.jsx";
+import Button from "../../components/ui/Button.jsx";
+import Spinner from "../../components/ui/Spinner.jsx";
+import AddToCart from "../../components/shop/AddToCart.jsx";
+import DetailTabs, { CheckList, FactSheet } from "../../components/ui/DetailTabs.jsx";
+import { Crumbs, EmptyState } from "../../components/ui/PageHero.jsx";
+import { PRODUCT } from "../../config/product.js";
+import { humanize } from "../../lib/text.js";
+import ReviewsSection from "../../components/reviews/ReviewsSection.jsx";
+import BuyBar from "../../components/store/BuyBar.jsx";
+import Recommendations from "../../components/store/Recommendations.jsx";
+import { RatingLine } from "../../components/store/Stars.jsx";
+import { rupees } from "../../lib/money.js";
+import BuyBox from "./BuyBox.jsx";
+import MediaGallery from "./MediaGallery.jsx";
+
+const Tags = ({ label, items }) =>
+  items.length ? (
+    <div>
+      <p className="mb-2 font-display font-semibold">{label}</p>
+      <ul className="flex flex-wrap gap-2">{items.map((t) => <li key={t} className="rounded-full bg-grape-soft px-4 py-2 text-sm font-extrabold">{t}</li>)}</ul>
+    </div>
+  ) : null;
+
+function Content({ book }) {
+  const [rating, setRating] = useState(book.rating);
+  const p = book.physical;
+  const a = book.audience;
+  const size = p?.dimensions ? `${p.dimensions.lengthMm} × ${p.dimensions.widthMm} × ${p.dimensions.heightMm} mm` : "";
+  const list = (v) => v.join(", ");
+  const date = book.publicationDate ? new Date(book.publicationDate).toLocaleDateString("en-IN", { dateStyle: "long", timeZone: "UTC" }) : "";
+  const quick = [["Age", ageText(book).replace(/^Ages? /, "")], ["Pages", book.pageCount], ["Language", list(book.languages)]].filter(([, v]) => v);
+
+  return (
+    <>
+      <Crumbs items={[["Books", "/books"], [book.title]]} />
+      <div className="grid gap-6 lg:grid-cols-2 lg:gap-10">
+        <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+          <MediaGallery images={book.images} videos={book.videos} />
+        </div>
+
+        <div className="min-w-0 space-y-5">
+          <header>
+            <p className="flex flex-wrap gap-2 text-xs font-extrabold uppercase tracking-wide">
+              {book.badge && <span className="rounded-full bg-primary px-3 py-1.5 text-on-primary">{book.badge}</span>}
+              {book.isNewArrival && <span className="rounded-full bg-sun px-3 py-1.5 text-on-accent">New</span>}
+              <span className="rounded-full bg-grape-soft px-3 py-1.5">{humanize(book.bookType)} book</span>
+            </p>
+            <h1 className="mt-3 break-words text-3xl font-bold leading-tight sm:text-4xl">{book.title}</h1>
+            {book.subtitle && <p className="mt-1 text-xl text-muted">{book.subtitle}</p>}
+            {book.authors.length > 0 && <p className="mt-2">By <strong>{list(book.authors)}</strong>{book.illustrators.length > 0 && <> · Pictures by <strong>{list(book.illustrators)}</strong></>}</p>}
+            {rating?.count > 0 && (
+              <a href="#reviews" aria-label="See ratings and reviews" className="mt-2 block w-fit" onClick={(e) => { e.preventDefault(); document.getElementById("reviews")?.scrollIntoView(); }}>
+                <RatingLine rating={rating} large />
+              </a>
+            )}
+            {book.shortDescription && <p className="mt-3 text-lg text-muted">{book.shortDescription}</p>}
+          </header>
+
+          {quick.length > 0 && (
+            <dl className="flex flex-wrap gap-3">
+              {quick.map(([label, v]) => (
+                <div key={label} className="min-w-28 flex-1 rounded-2xl bg-sky-soft px-4 py-3 text-center">
+                  <dt className="text-xs font-extrabold uppercase tracking-wide text-muted">{label}</dt>
+                  <dd className="font-display text-xl font-bold">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+
+          <BuyBox book={book} />
+        </div>
+      </div>
+
+      <div className="mt-12">
+        <DetailTabs tabs={[
+          {
+            id: "about", label: "About", content: (
+              <div className="space-y-6">
+                <p className="max-w-3xl whitespace-pre-line break-words text-lg leading-8">{book.description}</p>
+                {book.highlights.length > 0 && <ul className="grid gap-3 sm:grid-cols-2">{book.highlights.map((h) => <li key={h} className="flex gap-2 rounded-2xl bg-mint-soft p-4 font-bold"><CheckCircle size={22} weight="fill" className="shrink-0 text-cta" aria-hidden="true" /> {h}</li>)}</ul>}
+                <Tags label="Helps build" items={a.skills} />
+                <Tags label="Themes" items={a.themes} />
+                {/^https:\/\//.test(book.videoUrl) && <a href={book.videoUrl} target="_blank" rel="noopener noreferrer" className="link inline-block">Watch the video (new tab)</a>}
+              </div>
+            ),
+          },
+          book.tableOfContents.length > 0 && { id: "inside", label: "Inside", content: <CheckList items={book.tableOfContents} /> },
+          {
+            id: "details", label: "Details", content: <FactSheet rows={[
+              ["Age", ageText(book)], ["Reading level", a.readingLevel !== "not_applicable" && humanize(a.readingLevel)], ["Grades", list(a.gradeLevels)],
+              ["Reading time", a.readingTimeMinutes && `About ${a.readingTimeMinutes} minutes`],
+              ["Categories", list(book.categories)], ["Language", list(book.languages)], ["Pages", book.pageCount], ["Translators", list(book.translators)],
+              ["Publisher", [book.publisher, book.imprint].filter(Boolean).join(", ")], ["Edition", book.edition], ["Published", date],
+              ["ISBN-13", book.isbn13], ["ISBN-10", book.isbn10], ["Binding", p && humanize(p.binding)], ["Paper", p?.paperType],
+              ["Printing", p && (p.isColorPrint ? "Colour" : "Black and white")], ["Size", size], ["Weight", p?.weightGrams && `${p.weightGrams} g`],
+              ["Country of origin", book.countryOfOrigin], ["Printer / packer", book.manufacturer],
+            ]} />,
+          },
+          (book.safety.warnings || book.safety.hasSmallParts || book.safety.contentNotes) && {
+            id: "safety", label: "For parents", content: (
+              <div className="max-w-3xl space-y-3">
+                {book.safety.hasSmallParts && <p className="flex gap-3 rounded-2xl bg-danger-soft p-4 font-extrabold text-danger"><Warning size={24} weight="fill" className="shrink-0" aria-hidden="true" /> Contains small parts. Choking hazard.</p>}
+                {book.safety.warnings && <p className="flex gap-3 rounded-2xl bg-sun-soft p-4"><Warning size={24} weight="duotone" className="shrink-0" aria-hidden="true" /> {book.safety.warnings}</p>}
+                {book.safety.contentNotes && <p className="flex gap-3 rounded-2xl bg-mint-soft p-4"><ShieldCheck size={24} weight="duotone" className="shrink-0" aria-hidden="true" /> {book.safety.contentNotes}</p>}
+              </div>
+            ),
+          },
+        ]} />
+      </div>
+
+      <ReviewsSection slug={book.slug} rating={book.rating} showReviews={book.showReviews} reviewsShown={book.reviewsShown} onRating={setRating} />
+      <Recommendations like={book.slug} className="mt-14" />
+
+      {book.physical?.canBuy && (
+        <BuyBar>
+          <p className="min-w-0 leading-tight">
+            <span className="block font-display text-2xl font-bold">{rupees(book.physical.pricePaise)}</span>
+            <span className="text-xs text-muted">Printed book</span>
+          </p>
+          <div className="flex-1"><AddToCart compact kind="book" slug={book.slug} title={book.title} max={book.physical.maxPerOrder} /></div>
+        </BuyBar>
+      )}
+    </>
+  );
+}
+
+export default function BookDetailPage() {
+  const { slug } = useParams();
+  const [state, setState] = useState({ loading: true });
+
+  const load = useCallback(() => {
+    let current = true;
+    setState({ loading: true });
+    storeApi.book(slug).then(
+      (r) => current && setState({ book: r.book }),
+      (error) => current && setState({ error })
+    );
+    return () => { current = false; };
+  }, [slug]);
+
+  useEffect(() => { window.scrollTo(0, 0); return load(); }, [load]);
+
+  // Tab title and search description follow the book.
+  const { book } = state;
+  useEffect(() => {
+    if (!book) return undefined;
+    document.title = `${book.seo.metaTitle || book.title} | ${PRODUCT.name}`;
+    const tag = document.querySelector('meta[name="description"]');
+    const before = tag?.getAttribute("content");
+    tag?.setAttribute("content", book.seo.metaDescription || book.shortDescription || book.title);
+    return () => tag?.setAttribute("content", before);
+  }, [book]);
+
+  return (
+    <div className="container-page py-5">
+      {state.loading && <Spinner full label="Loading the book" />}
+      {state.error?.status === 404 && (
+        <div className="py-10"><EmptyState Icon={BookOpen} title="We couldn't find that book" text="It may have been moved or is no longer on sale."><Button to="/books">Browse books</Button></EmptyState></div>
+      )}
+      {state.error && state.error.status !== 404 && (
+        <div className="mx-auto max-w-md space-y-3 py-10">
+          <Alert retryAfter={state.error.retryAfter}>{state.error.message}</Alert>
+          <Button type="button" block onClick={load}>Try again</Button>
+        </div>
+      )}
+      {/* Keyed so the chosen format and gallery position start fresh for each book. */}
+      {book && book.slug === slug.toLowerCase() && <Content key={book.slug} book={book} />}
+    </div>
+  );
+}

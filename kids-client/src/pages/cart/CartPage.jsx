@@ -1,0 +1,137 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight, LockSimple, Minus, Package, Plus, ShoppingBag, Trash } from "@phosphor-icons/react";
+
+import { CartOffers, CartTotals, DeliveryProgress } from "../../components/shop/CartSummary.jsx";
+import { cartPolicies, PolicyGrid } from "../../components/shop/Policies.jsx";
+import Alert from "../../components/ui/Alert.jsx";
+import Button from "../../components/ui/Button.jsx";
+import PageHero, { EmptyState, SectionHeading } from "../../components/ui/PageHero.jsx";
+import Spinner from "../../components/ui/Spinner.jsx";
+import { PRODUCT } from "../../config/product.js";
+import { useCartQuote } from "../../hooks/useCartQuote.js";
+import { cart } from "../../lib/cart.js";
+import { rupees } from "../../lib/money.js";
+import { feeRuleText, returnPolicyLine } from "../../lib/policy.js";
+
+const Chip = ({ tone, children }) => <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${tone}`}>{children}</span>;
+
+function Line({ line, wanted }) {
+  const name = line.title || line.slug;
+  const step = "grid h-10 w-10 place-items-center text-primary hover:bg-grape-soft disabled:opacity-35";
+  const quantity = wanted?.quantity ?? line.quantity;
+  const offersReturn = line.returnPolicy?.returnDays > 0 || line.returnPolicy?.replacementDays > 0;
+  return (
+    <li className="card p-4 sm:p-5">
+      <div className="flex gap-4">
+        <Link to={line.path || "/cart"} tabIndex={-1} aria-hidden="true" className="grid h-24 w-24 shrink-0 grid-cols-1 grid-rows-1 place-items-center overflow-hidden rounded-2xl bg-sky-soft sm:h-32 sm:w-32">
+          {line.cover?.url
+            ? <img src={line.cover.variants?.[0]?.url || line.cover.url} alt="" className="h-full w-full object-contain p-1.5" />
+            : <Package size={32} weight="duotone" className="text-primary" />}
+        </Link>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-extrabold uppercase tracking-wide text-muted">{line.kind === "book" ? "Printed book" : line.kind === "bundle" ? "Book bundle" : "Toy or game"}</p>
+          <h2 className="break-words text-lg font-semibold leading-snug">{line.path ? <Link to={line.path} className="hover:text-primary">{name}</Link> : name}</h2>
+          {line.includes && <p className="text-sm text-muted">Includes {line.includes.join(", ")}</p>}
+          {!line.problem && (
+            <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+              <span className="font-display text-xl font-bold">{rupees(line.totalPaise)}</span>
+              {quantity > 1 && <span className="text-sm text-muted">{rupees(line.unitPricePaise)} each</span>}
+            </p>
+          )}
+          {line.problem && (
+            <div className="mt-2 space-y-2">
+              <p role="alert" className="font-extrabold text-danger">{line.problem.message}</p>
+              {line.problem.maxQuantity && <Button type="button" size="sm" variant="outline" onClick={() => cart.setQuantity(line, line.problem.maxQuantity)}>Change to {line.problem.maxQuantity}</Button>}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {!line.problem && (
+        <p className="mt-3 flex flex-wrap gap-2">
+          {line.cancellable ? <Chip tone="bg-sun-soft">{feeRuleText(line.feeRule)}</Chip> : <Chip tone="bg-coral-soft">Not cancellable</Chip>}
+          <Chip tone={offersReturn ? "bg-mint-soft" : "bg-surface-2"}>{returnPolicyLine(line.returnPolicy)}</Chip>
+        </p>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+        <div role="group" aria-label={`Quantity of ${name}`} className="flex items-center overflow-hidden rounded-full border border-line">
+          <button type="button" className={step} aria-label={`One less of ${name}`} disabled={quantity <= 1} onClick={() => cart.setQuantity(line, quantity - 1)}><Minus size={16} weight="bold" aria-hidden="true" /></button>
+          <output aria-live="polite" className="w-10 text-center font-display text-lg font-bold">{quantity}</output>
+          <button type="button" className={step} aria-label={`One more of ${name}`} disabled={Boolean(line.maxPerOrder) && quantity >= line.maxPerOrder} onClick={() => cart.setQuantity(line, quantity + 1)}><Plus size={16} weight="bold" aria-hidden="true" /></button>
+        </div>
+        <button type="button" className="flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-extrabold text-danger hover:bg-danger-soft" aria-label={`Remove ${name}`} onClick={() => cart.remove(line)}><Trash size={18} aria-hidden="true" /> Remove</button>
+      </div>
+    </li>
+  );
+}
+
+export default function CartPage() {
+  const { quote, loading, error, reload, items, couponCode } = useCartQuote();
+  const [code, setCode] = useState("");
+  useEffect(() => { document.title = `Your cart | ${PRODUCT.name}`; window.scrollTo(0, 0); }, []);
+
+  if (!items.length) {
+    return (
+      <div className="container-page py-12">
+        <EmptyState Icon={ShoppingBag} title="Your cart is empty" text="Add toys, flash cards, books and bundles, then pay once.">
+          <Button to="/shop" variant="buy">Shop toys & games</Button>
+          <Button to="/books" variant="outline">Shop books</Button>
+        </EmptyState>
+      </div>
+    );
+  }
+  if (!quote) {
+    return error
+      ? <div className="container-page max-w-md space-y-3 py-10"><Alert retryAfter={error.retryAfter}>{error.message}</Alert><Button type="button" block onClick={reload}>Try again</Button></div>
+      : <Spinner full label="Pricing your cart" />;
+  }
+
+  const wanted = (line) => items.find((i) => i.kind === line.kind && i.slug === line.slug);
+  // A line just removed is hidden while the new price is on its way.
+  const lines = quote.lines.filter(wanted);
+  const count = items.reduce((t, i) => t + i.quantity, 0);
+
+  return (
+    <>
+      <PageHero title="Your cart" text={`${count} item${count === 1 ? "" : "s"}, one payment`} tone="mint" Icon={ShoppingBag} crumbs={[["Cart"]]} />
+      <div className="container-page py-8">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="min-w-0 space-y-4">
+            <DeliveryProgress quote={quote} />
+            <ul className="space-y-4">{lines.map((l) => <Line key={`${l.kind}:${l.slug}`} line={l} wanted={wanted(l)} />)}</ul>
+            <Button to="/shop" variant="ghost" size="sm">+ Add more items</Button>
+            <div className="pt-4"><CartOffers quote={quote} busy={loading} /></div>
+          </div>
+
+          <aside className="card space-y-4 p-5 lg:sticky lg:top-24">
+            <h2 className="text-xl font-semibold">Order summary</h2>
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (code.trim()) { cart.setCoupon(code.trim().toUpperCase()); setCode(""); } }}>
+              <input className="field min-w-0 flex-1 uppercase placeholder:normal-case" aria-label="Coupon code" placeholder="Coupon code" maxLength={30} autoCapitalize="characters" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value.replace(/\s/g, ""))} />
+              <Button variant="outline" className="!px-5" disabled={!code.trim() || loading}>Apply</Button>
+            </form>
+            {couponCode && quote.couponError && !loading && (
+              <p role="alert" className="text-sm font-bold text-danger">{couponCode}: {quote.couponError} <button type="button" className="underline" onClick={() => cart.setCoupon("")}>Remove</button></p>
+            )}
+            {quote.couponCode && !quote.offers.some((o) => o.code === quote.couponCode) && (
+              <p role="status" className="text-sm font-bold text-success">{quote.couponCode} applied. <button type="button" className="underline" onClick={() => cart.setCoupon("")}>Remove</button></p>
+            )}
+            <CartTotals quote={quote} />
+            {error && <Alert retryAfter={error.retryAfter}>{error.message}</Alert>}
+            {quote.blocked && !loading && <p className="text-sm font-bold text-danger">{quote.blocked}</p>}
+            {quote.ready && !loading && !error
+              ? <Button to="/cart/checkout" variant="buy" size="lg" block>Checkout <ArrowRight size={20} weight="bold" aria-hidden="true" /></Button>
+              : <Button type="button" variant="buy" size="lg" block disabled busy={loading}>Checkout</Button>}
+            <p className="flex items-center justify-center gap-1.5 text-sm text-muted"><LockSimple size={16} weight="fill" aria-hidden="true" /> Secure payment. Address comes after.</p>
+          </aside>
+        </div>
+
+        <section className="mt-14">
+          <SectionHeading eyebrow="Good to know" title="Cancellations, returns and offers" text="These rules are saved with your order, so they stay the same for it." />
+          <PolicyGrid items={cartPolicies(quote.cancellation)} columns="sm:grid-cols-2 xl:grid-cols-3" />
+        </section>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,51 @@
+@import "./theme.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body { @apply min-h-dvh bg-bg font-body text-base text-ink antialiased; }
+  h1, h2, h3 { @apply font-display; text-wrap: balance; }
+  :focus-visible { outline: 3px solid rgb(var(--primary)); outline-offset: 2px; }
+}
+
+@layer components {
+  .container-page { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
+  .card { @apply rounded-3xl border border-line bg-surface shadow-card; }
+  /* 16px text stops iOS zooming into fields; 48px height is a comfortable tap target. */
+  .field { @apply h-12 w-full rounded-2xl border border-field-line bg-surface px-4 text-base text-ink placeholder:text-muted/70; }
+  .field:focus { outline: none; border-color: rgb(var(--primary)); box-shadow: 0 0 0 3px rgb(var(--primary) / 0.16); }
+  .field[aria-invalid="true"] { @apply border-2 border-danger; }
+  select.field { @apply pr-9; }
+  .link { @apply font-bold text-primary underline-offset-4 hover:underline; }
+  /* Products and books always sit in this grid, so every shelf lines up. */
+  .tile-grid { @apply grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 xl:grid-cols-4; }
+  .eyebrow { @apply text-xs font-extrabold uppercase tracking-[0.14em] text-primary; }
+}
+
+/* A coupon: a dashed ticket with a bite out of each side. */
+.ticket { position: relative; }
+.ticket::before, .ticket::after {
+  content: ""; position: absolute; top: 50%; width: 1.1rem; height: 1.1rem; border-radius: 999px;
+  background: var(--ticket-hole, rgb(var(--bg))); transform: translateY(-50%);
+}
+.ticket::before { left: -0.6rem; }
+.ticket::after { right: -0.6rem; }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+
+@keyframes float { 50% { transform: translateY(-10px); } }
+.float { animation: float 6s ease-in-out infinite; }
+.float-late { animation: float 7s ease-in-out -3s infinite; }
+@keyframes pop { from { transform: translateY(0.5rem); opacity: 0; } }
+.pop { animation: pop 0.18s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .float, .float-late, .pop { animation: none; }
+}

@@ -1,0 +1,129 @@
+/*
+  Store admin, version 2. The full specification is in kids-client/ADMIN_DESIGN.md.
+  Everything is scoped to .admin, so the shop's colours, fonts and shapes are untouched. Light only.
+*/
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+.admin {
+  --bg: 245 246 250;
+  --surface: 255 255 255;
+  --surface-2: 248 249 252;
+  --header: 255 255 255;
+  --line: 230 232 240;
+  --edge: 230 232 240;
+  --field-line: 205 210 222;
+  --ink: 17 24 39;
+  --muted: 91 100 120;
+  --primary: 79 70 229;
+  --primary-hover: 67 56 202;
+  --on-primary: 255 255 255;
+  --cta: 79 70 229;
+  --sun: 245 158 11;          /* rating stars */
+  --coral: 217 45 32;
+  --mint: 18 183 106;
+  --sky: 46 144 250;
+  --grape: 105 56 239;
+  --sun-soft: 255 246 233;
+  --coral-soft: 254 243 242;
+  --mint-soft: 236 253 243;
+  --sky-soft: 238 242 255;    /* accent soft: selection */
+  --grape-soft: 244 243 255;
+  --success: 6 118 71;
+  --danger: 180 35 24;
+  --danger-soft: 254 243 242;
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-float: 0 12px 32px -8px rgb(16 24 40 / 0.22);
+
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  background: rgb(var(--bg));
+  color: rgb(var(--ink));
+  -webkit-font-smoothing: antialiased;
+}
+.admin h1, .admin h2, .admin h3, .admin .font-display { font-family: inherit; letter-spacing: -0.011em; }
+.admin :focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
+.admin .link { font-weight: 600; }
+.admin .num { font-variant-numeric: tabular-nums; }
+
+/* ---------- surfaces ---------- */
+.admin .card { border-radius: 0.75rem; border: 1px solid rgb(var(--line)); background: rgb(var(--surface)); box-shadow: var(--shadow-card); }
+
+/* ---------- form controls ---------- */
+.admin .field {
+  height: 2.5rem; width: 100%; border: 1px solid rgb(var(--field-line)); border-radius: 0.5rem;
+  padding: 0 0.75rem; font-size: 0.875rem; background-color: rgb(var(--surface)); color: rgb(var(--ink));
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.04); transition: border-color 0.15s, box-shadow 0.15s;
+}
+.admin .field::placeholder { color: rgb(var(--muted) / 0.75); }
+.admin .field:hover:not(:disabled):not([readonly]) { border-color: rgb(165 172 190); }
+.admin .field:focus { outline: none; border-color: rgb(var(--primary)); box-shadow: 0 0 0 3px rgb(var(--primary) / 0.18); }
+.admin textarea.field { height: auto; padding-top: 0.625rem; padding-bottom: 0.625rem; line-height: 1.4rem; }
+.admin .field[readonly], .admin .field:disabled { background-color: rgb(var(--surface-2)); color: rgb(var(--muted)); }
+.admin select.field {
+  appearance: none; padding-right: 2.25rem; cursor: pointer; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235B6478' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.625rem center;
+}
+.admin input[type="checkbox"], .admin input[type="radio"] { width: 1rem; height: 1rem; accent-color: rgb(var(--primary)); cursor: pointer; }
+@media (max-width: 640px) { .admin .field { font-size: 1rem; } }
+
+/* Empty fields in the product form: red until filled. Required is strong; optional is light. */
+.admin .field[data-empty="optional"] { border-color: rgb(249 112 102); }
+.admin .field[data-empty="required"] { border: 1.5px solid rgb(217 45 32); box-shadow: 0 0 0 3px rgb(217 45 32 / 0.12); }
+.admin .field[data-empty]:focus { box-shadow: 0 0 0 3px rgb(217 45 32 / 0.2); }
+.admin .field[aria-invalid="true"] { border: 1.5px solid rgb(var(--danger)); }
+.admin .drop[data-empty="optional"] { border-color: rgb(249 112 102); }
+.admin .drop[data-empty="required"] { border-color: rgb(217 45 32); background: rgb(254 243 242); }
+
+/* ---------- badges: always a dot and a word ---------- */
+.admin .badge { display: inline-flex; align-items: center; gap: 0.375rem; white-space: nowrap; border-radius: 999px; padding: 0.125rem 0.625rem 0.125rem 0.5rem; font-size: 0.75rem; font-weight: 600; line-height: 1.125rem; }
+.admin .badge::before { content: ""; width: 0.375rem; height: 0.375rem; border-radius: 999px; background: currentColor; }
+.admin .badge[data-plain]::before { content: none; }
+.admin .badge[data-plain] { padding-left: 0.625rem; }
+.admin [data-tone="gray"] { background: #f2f4f7; color: #344054; }
+.admin [data-tone="green"] { background: #ecfdf3; color: #067647; }
+.admin [data-tone="amber"] { background: #fff6e9; color: #93370d; }
+.admin [data-tone="red"] { background: #fef3f2; color: #b42318; }
+.admin [data-tone="blue"] { background: #eff8ff; color: #175cd3; }
+.admin [data-tone="purple"] { background: #f4f3ff; color: #5925dc; }
+.admin [data-tone="accent"] { background: #eef2ff; color: #4338ca; }
+
+/* ---------- tables ---------- */
+.admin .table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; }
+.admin .table th { padding: 0.625rem 1rem; font-size: 0.75rem; font-weight: 600; color: rgb(var(--muted)); background: rgb(var(--surface-2)); border-bottom: 1px solid rgb(var(--line)); white-space: nowrap; }
+.admin .table td { padding: 0.75rem 1rem; border-bottom: 1px solid rgb(var(--line)); vertical-align: middle; height: 3rem; }
+.admin .table tbody tr:last-child td { border-bottom: 0; }
+.admin .table tbody tr { transition: background-color 0.12s; }
+.admin .table tbody tr:hover { background: rgb(var(--surface-2)); }
+.admin .table tbody tr[data-link] { cursor: pointer; }
+.admin .table tbody tr[data-selected="true"] { background: rgb(var(--sky-soft)); }
+@media (max-width: 767px) {
+  .admin .table thead { display: none; }
+  .admin .table, .admin .table tbody, .admin .table tr, .admin .table td { display: block; width: 100%; height: auto; }
+  .admin .table tr { border-bottom: 1px solid rgb(var(--line)); padding: 0.75rem 0; }
+  .admin .table tr:last-child { border-bottom: 0; }
+  .admin .table td { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border: 0; padding: 0.25rem 1rem; text-align: right; }
+  .admin .table td::before { content: attr(data-label); flex: none; font-size: 0.75rem; font-weight: 600; color: rgb(var(--muted)); text-align: left; }
+  .admin .table td:not([data-label])::before { content: none; }
+}
+
+/* ---------- sidebar ---------- */
+.admin .sidebar { background: #0f1629; color: #b6bed2; }
+.admin .sidebar :focus-visible { outline-color: #a5b4fc; }
+.admin .nav-item { display: flex; align-items: center; gap: 0.75rem; height: 2.5rem; padding: 0 0.75rem; border-radius: 0.5rem; font-weight: 500; transition: background-color 0.12s, color 0.12s; }
+.admin .nav-item:hover { background: #1a2238; color: #fff; }
+.admin .nav-item[aria-current="page"] { background: #232c48; color: #fff; font-weight: 600; }
+.admin .nav-item[aria-current="page"] svg { color: #a5b4fc; }
+.admin .nav-count { margin-left: auto; min-width: 1.375rem; border-radius: 999px; background: #4f46e5; color: #fff; padding: 0 0.375rem; text-align: center; font-size: 0.6875rem; font-weight: 700; line-height: 1.25rem; }
+
+/* ---------- drawer, toast, skeleton ---------- */
+.admin dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(36rem, 100%); max-width: 100%; border-radius: 1rem 0 0 1rem; animation: admin-slide 0.2s ease-out; }
+@media (max-width: 640px) { .admin dialog.drawer { border-radius: 0; } }
+.admin .toast { animation: admin-rise 0.2s ease-out; box-shadow: var(--shadow-float); }
+.admin .skeleton { display: block; border-radius: 0.375rem; background: linear-gradient(90deg, #eceef4 25%, #f5f6fa 50%, #eceef4 75%); background-size: 200% 100%; animation: admin-shimmer 1.4s linear infinite; }
+@keyframes admin-slide { from { transform: translateX(1.5rem); opacity: 0.4; } }
+@keyframes admin-rise { from { transform: translateY(0.5rem); opacity: 0; } }
+@keyframes admin-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .admin dialog.drawer, .admin .toast, .admin .skeleton { animation: none; } }

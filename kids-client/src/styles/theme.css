@@ -1,0 +1,60 @@
+/*
+  GLOBAL COLORS: the ONLY file with color values. Change a color here and the whole shop follows.
+  Values are "R G B" so Tailwind can add opacity (bg-primary/20). The admin has its own (admin/ui/admin.css).
+
+  thedoodle, light only: plum for the brand, deep green for buying, warm cream
+  backgrounds, sunny yellow for highlights, and soft tints to group things.
+
+  After editing, run:  npm run check:colors
+*/
+:root {
+  color-scheme: light;
+
+  /* surfaces */
+  --bg: 255 251 243;          /* warm cream page */
+  --surface: 255 255 255;     /* cards */
+  --surface-2: 250 244 232;
+  --header: 255 255 255;
+  --band: 245 240 232;
+  --line: 238 229 213;
+  --edge: 238 229 213;
+  --field-line: 146 134 150;
+
+  /* text */
+  --ink: 40 24 48;
+  --muted: 98 84 106;
+
+  /* brand plum: links, headings, selection, focus */
+  --primary: 117 38 112;
+  --primary-hover: 94 28 90;
+  --on-primary: 255 255 255;
+
+  /* deep green: add to cart, buy, pay */
+  --cta: 10 112 86;
+  --cta-hover: 7 90 69;
+  --on-cta: 255 255 255;
+
+  --footer: 52 22 56;         /* deepest plum */
+  --orange: 252 155 13;
+  --sale: 194 30 62;          /* discounts */
+
+  /* playful accents: fills and art. Text on them uses --on-accent */
+  --sun: 251 198 38;
+  --coral: 255 130 120;
+  --mint: 108 205 139;
+  --sky: 108 170 255;
+  --grape: 186 142 242;
+  --on-accent: 40 24 48;
+
+  /* soft tints: card backgrounds. Text on them uses --ink */
+  --sun-soft: 255 242 201;
+  --coral-soft: 255 231 228;
+  --mint-soft: 222 244 232;
+  --sky-soft: 227 239 255;
+  --grape-soft: 242 232 250;
+
+  /* feedback */
+  --success: 10 112 86;
+  --danger: 180 35 24;
+  --danger-soft: 253 232 230;
+}
