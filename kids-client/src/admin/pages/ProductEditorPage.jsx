@@ -8,7 +8,8 @@ import { rupees, toPaise } from "../../lib/money.js";
 import { humanize } from "../../lib/text.js";
 import { useCatalogMeta } from "../AdminLayout.jsx";
 import { StatusPill, StockPill } from "../components/Badges.jsx";
-import { ErrorNote, HistoryDialog, StockDialog } from "../components/dialogs.jsx";
+import { DeleteDialog, ErrorNote, HistoryDialog, StockDialog } from "../components/dialogs.jsx";
+import { InternalLinkButton, InternalLinkField } from "../components/InternalLink.jsx";
 import { Card, Grid, MoneyField, NumberField, Select, Switch, TagInput, TextArea, TextField } from "../components/fields.jsx";
 import ReturnFields from "../components/ReturnFields.jsx";
 import { Gallery, IconButton, ImageSlot, UploadTracker } from "../components/uploads.jsx";
@@ -156,8 +157,10 @@ function Editor({ id }) {
         <PageHeader back="/admin/products" backLabel="Physical products" title={id ? product.title : "Add a product"} badges={<StatusPill status={trashed ? "trash" : product?.status || "draft"} />}
           actions={id && (
             <>
+              <InternalLinkButton link={product.internalLink} />
               {live && <Button to={`/shop/${product.slug}`} variant="outline" size="sm" target="_blank">View in shop</Button>}
               <Button type="button" variant="outline" size="sm" onClick={() => setDialog("history")}><ClockCounterClockwise size={14} aria-hidden="true" /> History</Button>
+              <Button type="button" variant="dangerOutline" size="sm" disabled={uploading > 0} onClick={() => setDialog("delete")}><Trash size={14} aria-hidden="true" /> Delete</Button>
             </>
           )} />
         {failure && <ErrorNote error={failure} />}
@@ -278,6 +281,7 @@ function Editor({ id }) {
                 <TextField label="Web address (slug)" optional autoCapitalize="none" maxLength={90} placeholder="made from the title" value={form.slug} onChange={set("slug")} error={err("slug")} />
                 <TextField label="Search title" optional maxLength={70} value={form.seo.metaTitle} onChange={set("seo.metaTitle")} />
                 <TextArea label="Search description" rows={2} max={170} value={form.seo.metaDescription} onChange={set("seo.metaDescription")} />
+                <InternalLinkField value={form.internalLink} onChange={set("internalLink")} error={err("internalLink")} />
                 <TextArea label="Private notes (admins only)" rows={2} max={2000} value={form.internalNotes} onChange={set("internalNotes")} />
               </Card>
             </fieldset>
@@ -310,6 +314,8 @@ function Editor({ id }) {
         </div>
       )}
 
+      {dialog === "delete" && <DeleteDialog book={product} remove={adminApi.deleteProduct} onClose={() => setDialog(null)}
+        onDone={() => { leaving.current = true; navigate("/admin/products", { replace: true }); }} />}
       {dialog === "history" && <HistoryDialog book={product} history={adminApi.productHistory} onClose={() => setDialog(null)} />}
       {dialog === "stock" && (
         <StockDialog book={product} current={product.stock} save={adminApi.setProductStock} onClose={() => setDialog(null)}

@@ -9,6 +9,7 @@ import { humanize } from "../../lib/text.js";
 import { useCatalogMeta } from "../AdminLayout.jsx";
 import { StatusPill, StockPill } from "../components/Badges.jsx";
 import { ConfirmDialog, DeleteDialog, ErrorNote, StockDialog } from "../components/dialogs.jsx";
+import { InternalLinkTag } from "../components/InternalLink.jsx";
 import { adminApi } from "../lib/api.js";
 import Button from "../ui/Button.jsx";
 import { Empty, Menu, MenuDivider, MenuItem, PageHeader, Pagination, SearchInput, SelectionBar, TableSkeleton, Tabs, Thumb, useRowLink } from "../ui/index.jsx";
@@ -98,6 +99,7 @@ export default function ProductsPage() {
                         <span className="min-w-0 text-left">
                           <Link to={`/admin/products/${p.id}`} className="block break-words font-semibold hover:text-primary">{p.isFeatured && <Star size={13} weight="fill" className="mr-1 inline text-primary" aria-label="Featured" />}{p.title}</Link>
                           <span className="block text-xs text-muted">{[humanize(p.productType), p.sku, `${p.imageCount + (p.cover ? 1 : 0)} photos`, p.videoCount ? `${p.videoCount} video` : null].filter(Boolean).join(" · ")}</span>
+                          <InternalLinkTag link={p.internalLink} title={p.title} />
                         </span>
                       </span>
                     </td>
@@ -111,7 +113,7 @@ export default function ProductsPage() {
                         {p.deletedAt ? (
                           <>
                             <MenuItem Icon={ArrowUUpLeft} onClick={() => act(() => adminApi.productAction(p.id, "restore"))}>Restore</MenuItem>
-                            <MenuItem Icon={Trash} danger onClick={() => setDialog({ type: "delete", product: p })}>Delete for good</MenuItem>
+                            <MenuItem Icon={Trash} danger onClick={() => setDialog({ type: "delete", product: p })}>Delete permanently</MenuItem>
                           </>
                         ) : (
                           <>
@@ -124,6 +126,7 @@ export default function ProductsPage() {
                             {p.status !== "archived" && <MenuItem Icon={Archive} onClick={() => act(() => adminApi.productAction(p.id, "archive"))}>Archive</MenuItem>}
                             <MenuDivider />
                             <MenuItem Icon={Trash} danger onClick={() => setDialog({ type: "trash", product: p })}>Move to trash</MenuItem>
+                            <MenuItem Icon={Trash} danger onClick={() => setDialog({ type: "delete", product: p })}>Delete permanently</MenuItem>
                           </>
                         )}
                       </Menu>

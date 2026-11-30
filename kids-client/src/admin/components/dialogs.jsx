@@ -36,8 +36,17 @@ export function ErrorNote({ error }) {
 export function DeleteDialog({ book, onDone, onClose, remove = adminApi.deleteBook }) {
   const [typed, setTyped] = useState("");
   const { busy, failure, run } = useSubmit();
+  // Orders and downloads point at a sold one, so the server keeps it. Say so before anyone types.
+  if ((book.unitsSold ?? book.stats?.unitsSold) > 0) {
+    return (
+      <Modal title="Can't delete this" onClose={onClose}>
+        <p className="text-muted">“{book.title}” has been ordered, so it is kept for those orders. Move it to the trash or archive it to take it out of the store.</p>
+        <Button type="button" variant="outline" block className="mt-5" onClick={onClose}>Close</Button>
+      </Modal>
+    );
+  }
   return (
-    <Modal title="Delete for good?" onClose={onClose}>
+    <Modal title="Delete permanently?" onClose={onClose}>
       <form
         className="space-y-4"
         onSubmit={(e) => { e.preventDefault(); run(async () => { await remove(book.id, typed.trim()); await onDone(); onClose(); }); }}
@@ -46,7 +55,7 @@ export function DeleteDialog({ book, onDone, onClose, remove = adminApi.deleteBo
         <p className="text-sm">Type <code className="break-all rounded bg-surface-2 px-1.5 py-0.5 font-bold">{book.slug}</code> to confirm.</p>
         {failure && <ErrorNote error={failure} />}
         <TextField label="Confirmation" autoCapitalize="none" autoComplete="off" spellCheck={false} value={typed} onChange={setTyped} />
-        <Button block busy={busy} disabled={typed.trim() !== book.slug}>Delete for good</Button>
+        <Button variant="danger" block busy={busy} disabled={typed.trim() !== book.slug}>Delete permanently</Button>
       </form>
     </Modal>
   );

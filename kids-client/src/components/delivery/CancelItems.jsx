@@ -12,10 +12,12 @@ import Modal from "../ui/Modal.jsx";
 /* Cancel some items (or all) of a paid cart order. Nothing happens until the figures have been seen. */
 function CancelDialog({ order, orderKey, onDone, onClose }) {
   const items = order.items.filter((i) => i.canCancel);
+  // Units in a parcel that has arrived can't be cancelled, so a line may be only partly open.
+  const most = (i) => i.cancellableQuantity ?? i.activeQuantity;
   const locked = order.items.filter((i) => !i.canCancel && i.activeQuantity > 0);
   const { requireReason, freeUntil } = order.cancelPolicy;
   const wholeOnly = !order.cancelPolicy.allowPartial;
-  const [picked, setPicked] = useState(() => (wholeOnly || (items.length === 1 && items[0].activeQuantity === 1) ? Object.fromEntries(items.map((i) => [i.lineId, i.activeQuantity])) : {}));
+  const [picked, setPicked] = useState(() => (wholeOnly || (items.length === 1 && most(items[0]) === 1) ? Object.fromEntries(items.map((i) => [i.lineId, most(i)])) : {}));
   const [quote, setQuote] = useState(null);
   const [quoteError, setQuoteError] = useState("");
   const [round, setRound] = useState(0); // asks for the figures again after they changed
@@ -27,7 +29,7 @@ function CancelDialog({ order, orderKey, onDone, onClose }) {
 
   const lines = Object.entries(picked).filter(([, q]) => q > 0).map(([lineId, quantity]) => ({ lineId, quantity }));
   const key = JSON.stringify(lines);
-  const everything = items.every((i) => picked[i.lineId] === i.activeQuantity);
+  const everything = items.every((i) => picked[i.lineId] === most(i));
 
   useEffect(() => {
     const mine = ++request.current;
@@ -71,7 +73,7 @@ function CancelDialog({ order, orderKey, onDone, onClose }) {
         <p className="text-sm text-muted">{wholeOnly ? "This order can only be cancelled as a whole." : "Choose how many of each item to cancel."}</p>
         {!wholeOnly && (
           <>
-            <button type="button" className="link text-sm" onClick={() => { setChanged(""); setPicked(everything ? {} : Object.fromEntries(items.map((i) => [i.lineId, i.activeQuantity]))); }}>
+            <button type="button" className="link text-sm" onClick={() => { setChanged(""); setPicked(everything ? {} : Object.fromEntries(items.map((i) => [i.lineId, most(i)]))); }}>
               {everything ? "Clear selection" : "Select everything"}
             </button>
             <ul className="space-y-2">
@@ -79,11 +81,11 @@ function CancelDialog({ order, orderKey, onDone, onClose }) {
                 const n = picked[item.lineId] || 0;
                 return (
                   <li key={item.lineId} className={`flex items-center gap-3 rounded-2xl border-2 p-3 ${n ? "border-primary bg-grape-soft" : "border-line"}`}>
-                    <span className="min-w-0 flex-1 break-words text-sm font-bold">{item.title}<span className="block font-medium text-muted">{item.activeQuantity} on this order</span></span>
+                    <span className="min-w-0 flex-1 break-words text-sm font-bold">{item.title}<span className="block font-medium text-muted">{most(item) < item.activeQuantity ? `${most(item)} of ${item.activeQuantity} can be cancelled` : `${item.activeQuantity} on this order`}</span></span>
                     <span className="flex items-center gap-1.5">
                       <button type="button" className={step} aria-label={`Cancel one less of ${item.title}`} disabled={busy || n <= 0} onClick={() => choose(item.lineId, n - 1)}><Minus size={16} weight="bold" aria-hidden="true" /></button>
                       <output aria-live="polite" className="w-6 text-center font-extrabold">{n}</output>
-                      <button type="button" className={step} aria-label={`Cancel one more of ${item.title}`} disabled={busy || n >= item.activeQuantity} onClick={() => choose(item.lineId, n + 1)}><Plus size={16} weight="bold" aria-hidden="true" /></button>
+                      <button type="button" className={step} aria-label={`Cancel one more of ${item.title}`} disabled={busy || n >= most(item)} onClick={() => choose(item.lineId, n + 1)}><Plus size={16} weight="bold" aria-hidden="true" /></button>
                     </span>
                   </li>
                 );

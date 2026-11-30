@@ -8,6 +8,8 @@ import { BUSINESS, POLICY_UPDATED } from "../../config/legal.js";
 import { PRODUCT, SUPPORT_EMAIL } from "../../config/product.js";
 import { rupees } from "../../lib/money.js";
 import { POLICIES, policyPath } from "./content.js";
+import { policySeo } from "../../seo/head.js";
+import { useSeo } from "../../seo/useSeo.js";
 
 /* The support address inside a sentence becomes a link. */
 const Words = ({ children }) =>
@@ -72,13 +74,7 @@ export default function PolicyPage({ slug }) {
   const policy = POLICIES.find((p) => p.slug === slug);
   const { hash } = useLocation();
 
-  useEffect(() => {
-    document.title = `${policy.title} | ${PRODUCT.name}`;
-    const tag = document.querySelector('meta[name="description"]');
-    const before = tag?.getAttribute("content");
-    tag?.setAttribute("content", policy.summary);
-    return () => tag?.setAttribute("content", before);
-  }, [policy]);
+  useSeo(policySeo(slug));
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
     else window.scrollTo(0, 0);

@@ -12,6 +12,8 @@ const call = (path, method = "GET", body) => api(`/admin${path}`, { method, body
 /* A call that changes something, with a toast for how it went. */
 const change = (path, method, body, done, id) => notify(call(path, method, body), done, id);
 
+const parcelPath = (id, parcel) => `/orders/${encodeURIComponent(id)}/parcels${parcel ? `/${parcel}` : ""}`;
+
 const ACTION_DONE = { publish: "Published.", unpublish: "Moved back to draft.", archive: "Archived.", restore: "Restored as a draft.", duplicate: "Copy saved as a draft.", trash: "Moved to the trash." };
 const bulkDone = (text) => (r) => (r.done ? `${r.done} ${text}` : "");
 
@@ -71,6 +73,14 @@ export const adminApi = {
   checkRefund: (id) => change(`/orders/${id}/refund/check`, "POST"),
   setDelivery: (id, body) => change(`/orders/${id}/delivery`, "PATCH", body,
     { cancelled: "Order cancelled.", shipped: "Marked shipped. The buyer is being emailed." }[body.status] || "Delivery updated."),
+  fulfilment: (params) => call(`/fulfilment${query(params)}`),
+  fulfilmentOptions: (pickups) => call(`/fulfilment/options${query({ pickups: pickups ? "1" : "" })}`),
+  addParcel: (id, body) => change(parcelPath(id), "POST", body, said("Parcel added.")),
+  editParcel: (id, parcel, body) => change(parcelPath(id, parcel), "PATCH", body, said("Parcel saved.")),
+  removeParcel: (id, parcel) => change(parcelPath(id, parcel), "DELETE", undefined, said("Parcel removed.")),
+  parcelPreview: (id) => call(`${parcelPath(id)}/preview`),
+  parcelAction: (id, parcel, action, body, method = "POST") => change(`${parcelPath(id, parcel)}/${action}`, method, body, said("Saved.")),
+  courierRates: (id, parcel) => call(`${parcelPath(id, parcel)}/courier/rates`),
   setAccess: (id, body) => change(`/orders/${id}/access`, "PATCH", body, body.action === "revoke" ? "Access removed." : "Access restored."),
   resetDownloads: (id) => change(`/orders/${id}/reset-downloads`, "POST", undefined, "Download counts reset."),
   bundles: () => call("/bundles?limit=50&sort=newest"),
@@ -83,6 +93,7 @@ export const adminApi = {
   coupons: () => call("/coupons"),
   createCoupon: (body) => change("/coupons", "POST", body, "Coupon created."),
   updateCoupon: (id, body) => change(`/coupons/${id}`, "PATCH", body, "Coupon updated."),
+  deleteCoupon: (id) => change(`/coupons/${id}`, "DELETE", undefined, said("Coupon deleted for good.")),
   reviews: (params) => call(`/reviews${query(params)}`),
   bookRatings: () => call("/reviews/books"),
   updateReview: (id, body) => change(`/reviews/${id}`, "PATCH", body,

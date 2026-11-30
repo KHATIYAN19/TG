@@ -7,11 +7,15 @@ import BottomNav from "./BottomNav.jsx";
 import Header from "./Header.jsx";
 import Logo from "./Logo.jsx";
 import { POLICIES, policyPath } from "../../pages/legal/content.js";
+import { useNoIndex } from "../../seo/useSeo.js";
 
 const COLUMNS = [
-  { title: "Shop", links: [["Toys & games", "/shop"], ["Books", "/books"], ["Book bundles", "/books#bundles"]] },
+  { title: "Shop", links: [["Toys & games", "/shop"], ["Books", "/books"], ["Book bundles", "/books#bundles"], ["Help & FAQs", "/faq"]] },
   { title: "By age", links: AGES.map(({ range, band }) => [`${range} years`, `/shop?ages=${band}`]) },
 ];
+
+/* Pages about one visitor, or with no content of their own: kept out of search (also in vercel.json). */
+const PRIVATE = /^\/(cart|checkout|payment|search|library|profile)(\/|$)/;
 
 const accountLinks = (signedIn) => ({
   title: "Your account",
@@ -21,6 +25,7 @@ const accountLinks = (signedIn) => ({
 export default function SiteLayout() {
   const { pathname } = useLocation();
   const { status } = useAuth();
+  useNoIndex(PRIVATE.test(pathname));
   // Checkout keeps only its own pay button at the bottom of a phone screen.
   const paying = ["/checkout", "/cart/checkout"].includes(pathname);
   return (

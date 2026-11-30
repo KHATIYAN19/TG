@@ -1,0 +1,12 @@
+# Search engines and AI assistants may read the whole store. Pages about one visitor are left out.
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /cart
+Disallow: /checkout
+Disallow: /payment/
+Disallow: /library
+Disallow: /profile
+Disallow: /search
+
+Sitemap: https://thedoodle.in/sitemap.xml

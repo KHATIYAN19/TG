@@ -10,6 +10,7 @@ import Checkbox from "../../components/ui/Checkbox.jsx";
 import Button from "../ui/Button.jsx";
 import { Badge } from "../ui/index.jsx";
 import { StockPill } from "../components/Badges.jsx";
+import { InternalLinkField } from "../components/InternalLink.jsx";
 import { Card, Grid, MoneyField, NumberField, Select, Switch, TagInput, TextArea, TextField } from "../components/fields.jsx";
 import { DigitalFiles, Gallery, ImageSlot, PreviewSlot } from "../components/uploads.jsx";
 import ReturnFields from "../components/ReturnFields.jsx";
@@ -39,17 +40,17 @@ export function Basics({ form, set, err, meta }) {
       </Card>
       <Card icon={UsersThree} title="People and publishing">
         <Grid>
-          <TagInput required label="Authors" max={10} values={form.authors} onChange={set("authors")} error={err("authors")} />
+          <TagInput label="Authors" max={10} values={form.authors} onChange={set("authors")} error={err("authors")} />
           <TagInput label="Illustrators" max={10} values={form.illustrators} onChange={set("illustrators")} />
           <TagInput label="Translators" max={10} values={form.translators} onChange={set("translators")} />
-          <TagInput required label="Languages" max={10} values={form.languages} onChange={set("languages")} suggestions={[...new Set([...meta.inUse.languages, "English", "Hindi"])]} error={err("languages")} />
+          <TagInput label="Languages" max={10} values={form.languages} onChange={set("languages")} suggestions={[...new Set([...meta.inUse.languages, "English", "Hindi"])]} error={err("languages")} />
           {text("publisher", "Publisher", { maxLength: 120 })}
           {text("imprint", "Imprint", { maxLength: 120, optional: true })}
           {text("edition", "Edition", { maxLength: 60, optional: true })}
           {text("publicationDate", "Publication date", { type: "date", optional: true })}
           {text("isbn13", "ISBN-13", { optional: true, inputMode: "numeric", placeholder: "978…" })}
           {text("isbn10", "ISBN-10", { optional: true })}
-          <NumberField label="Number of pages" required={form.formats.physical.enabled} value={form.pageCount} onChange={set("pageCount")} error={err("pageCount")} />
+          <NumberField label="Number of pages" optional value={form.pageCount} onChange={set("pageCount")} error={err("pageCount")} />
         </Grid>
       </Card>
     </div>
@@ -316,6 +317,7 @@ export function Store({ form, set, err, book }) {
         <TextArea label="Search description" max={170} rows={2} value={form.seo.metaDescription} onChange={set("seo.metaDescription")} error={err("seo.metaDescription")} />
       </Card>
       <Card icon={NotePencil} title="Private notes" text="Only admins see these.">
+        <InternalLinkField value={form.internalLink} onChange={set("internalLink")} error={err("internalLink")} />
         <TextArea label="Internal notes" max={2000} value={form.internalNotes} onChange={set("internalNotes")} />
       </Card>
     </div>

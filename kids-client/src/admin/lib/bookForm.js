@@ -4,6 +4,7 @@
   An edit sends ONLY what changed (changesBetween), so it can't wipe or overwrite anything else.
 */
 import { toPaise, toRupeeText } from "../../lib/money.js";
+import { INTERNAL_LINK_ERROR, isInternalLink } from "./internalLink.js";
 
 const s = (v) => (v === undefined || v === null ? "" : String(v));
 const list = (v) => [...(v || [])];
@@ -72,6 +73,7 @@ export const formFromBook = (book = {}) => {
     },
     seo: { metaTitle: s(book.seo?.metaTitle), metaDescription: s(book.seo?.metaDescription) },
     internalNotes: s(book.internalNotes),
+    internalLink: s(book.internalLink),
   };
 };
 
@@ -139,6 +141,7 @@ export const toPayload = (f) => {
     merchandising: { ...f.merchandising, badge: trimmed(f.merchandising.badge), position: numberOr(f.merchandising.position, 9999), reviewsShown: numberOr(f.merchandising.reviewsShown, 5) },
     seo: { ...f.seo },
     internalNotes: trimmed(f.internalNotes),
+    internalLink: trimmed(f.internalLink),
   };
 };
 
@@ -176,6 +179,7 @@ export const formProblems = (f) => {
   const d = f.formats.digital;
 
   if (f.title.trim().length < 2) out.title = "Enter a title";
+  if (!isInternalLink(f.internalLink)) out.internalLink = INTERNAL_LINK_ERROR;
   money("formats.physical.mrpPaise", p.mrp);
   money("formats.physical.pricePaise", p.price);
   money("formats.physical.shippingChargePaise", p.shippingCharge);
@@ -211,8 +215,6 @@ export const requirements = (f) => {
   const rows = [
     ["title", "Title", f.title.trim().length >= 2],
     ["description", "Description (30+ characters)", f.description.trim().length >= 30],
-    ["authors", "Author", f.authors.length > 0],
-    ["languages", "Language", f.languages.length > 0],
     ["categories", "Category", f.categories.length > 0],
     ["audience.ageMin", "Age range", has(f.audience.ageMin) && has(f.audience.ageMax)],
     ["media.cover", "Cover image", Boolean(f.media.cover)],
@@ -224,7 +226,6 @@ export const requirements = (f) => {
       ["formats.physical.pricePaise", "Printed price", paid(p.price)],
       ["formats.physical.sku", "SKU", has(p.sku)],
       ["formats.physical.weightGrams", "Weight", Number(p.weightGrams) > 0],
-      ["pageCount", "Page count", Number(f.pageCount) > 0],
       ["compliance.countryOfOrigin", "Country of origin", has(f.compliance.countryOfOrigin)],
       ["compliance.manufacturer", "Printer or packer", has(f.compliance.manufacturer)],
     );
@@ -268,6 +269,6 @@ export const sectionOf = (path) => {
   if (path.startsWith("media")) return "media";
   if (path.startsWith("formats")) return "formats";
   if (path.startsWith("compliance") || path.startsWith("safety")) return "legal";
-  if (path.startsWith("merchandising") || path.startsWith("seo") || path === "internalNotes" || path === "slug") return "store";
+  if (path.startsWith("merchandising") || path.startsWith("seo") || path === "internalNotes" || path === "internalLink" || path === "slug") return "store";
   return "basics";
 };

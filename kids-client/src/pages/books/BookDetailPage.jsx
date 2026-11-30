@@ -9,7 +9,6 @@ import Spinner from "../../components/ui/Spinner.jsx";
 import AddToCart from "../../components/shop/AddToCart.jsx";
 import DetailTabs, { CheckList, FactSheet } from "../../components/ui/DetailTabs.jsx";
 import { Crumbs, EmptyState } from "../../components/ui/PageHero.jsx";
-import { PRODUCT } from "../../config/product.js";
 import { humanize } from "../../lib/text.js";
 import ReviewsSection from "../../components/reviews/ReviewsSection.jsx";
 import BuyBar from "../../components/store/BuyBar.jsx";
@@ -18,6 +17,10 @@ import { RatingLine } from "../../components/store/Stars.jsx";
 import { rupees } from "../../lib/money.js";
 import BuyBox from "./BuyBox.jsx";
 import MediaGallery from "./MediaGallery.jsx";
+import Faq from "../../components/seo/Faq.jsx";
+import { bookFaq } from "../../seo/faq.js";
+import { bookSeo, notFoundSeo } from "../../seo/head.js";
+import { useSeo } from "../../seo/useSeo.js";
 
 const Tags = ({ label, items }) =>
   items.length ? (
@@ -57,7 +60,13 @@ function Content({ book }) {
             </p>
             <h1 className="mt-3 break-words text-3xl font-bold leading-tight sm:text-4xl">{book.title}</h1>
             {book.subtitle && <p className="mt-1 text-xl text-muted">{book.subtitle}</p>}
-            {book.authors.length > 0 && <p className="mt-2">By <strong>{list(book.authors)}</strong>{book.illustrators.length > 0 && <> · Pictures by <strong>{list(book.illustrators)}</strong></>}</p>}
+            {(book.authors.length > 0 || book.illustrators.length > 0) && (
+              <p className="mt-2">
+                {book.authors.length > 0 && <>By <strong>{list(book.authors)}</strong></>}
+                {book.authors.length > 0 && book.illustrators.length > 0 && " · "}
+                {book.illustrators.length > 0 && <>Pictures by <strong>{list(book.illustrators)}</strong></>}
+              </p>
+            )}
             {rating?.count > 0 && (
               <a href="#reviews" aria-label="See ratings and reviews" className="mt-2 block w-fit" onClick={(e) => { e.preventDefault(); document.getElementById("reviews")?.scrollIntoView(); }}>
                 <RatingLine rating={rating} large />
@@ -118,6 +127,11 @@ function Content({ book }) {
         ]} />
       </div>
 
+      <section aria-label="Quick answers" className="mt-12 max-w-3xl">
+        <h2 className="mb-4 text-2xl font-bold">Quick answers</h2>
+        <Faq items={bookFaq(book)} />
+      </section>
+
       <ReviewsSection slug={book.slug} rating={book.rating} showReviews={book.showReviews} reviewsShown={book.reviewsShown} onRating={setRating} />
       <Recommendations like={book.slug} format={format === "printable" ? "digital" : "physical"} className="mt-14" />
 
@@ -159,16 +173,9 @@ export default function BookDetailPage() {
 
   useEffect(() => { window.scrollTo(0, 0); return load(); }, [load]);
 
-  // Tab title and search description follow the book.
   const { book } = state;
-  useEffect(() => {
-    if (!book) return undefined;
-    document.title = `${book.seo.metaTitle || book.title} | ${PRODUCT.name}`;
-    const tag = document.querySelector('meta[name="description"]');
-    const before = tag?.getAttribute("content");
-    tag?.setAttribute("content", book.seo.metaDescription || book.shortDescription || book.title);
-    return () => tag?.setAttribute("content", before);
-  }, [book]);
+  const shown = book && book.slug === slug.toLowerCase() ? book : null;
+  useSeo(shown ? bookSeo(shown) : state.error?.status === 404 ? notFoundSeo() : null);
 
   return (
     <div className="container-page py-5">

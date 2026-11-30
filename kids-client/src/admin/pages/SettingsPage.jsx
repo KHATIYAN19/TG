@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowsClockwise, ArrowUUpLeft, CreditCard, EnvelopeSimple, ShoppingCart, Storefront } from "@phosphor-icons/react";
+import { ArrowsClockwise, ArrowUUpLeft, CreditCard, EnvelopeSimple, Package, ShoppingCart, Storefront } from "@phosphor-icons/react";
 
 import { PRODUCT } from "../../config/product.js";
 import { useSubmit } from "../../hooks/useSubmit.js";
@@ -8,12 +8,13 @@ import { humanize, Select, Switch, TextField } from "../components/fields.jsx";
 import { adminApi } from "../lib/api.js";
 import { CancellationSettings, CartSettings, ReturnSettings, cartForm, cartPayload, cartProblems } from "../settings/CartSettings.jsx";
 import { Group, Row } from "../settings/layout.jsx";
+import ParcelSettings, { parcelForm, parcelPayload, parcelProblems } from "../settings/ParcelSettings.jsx";
 import Button from "../ui/Button.jsx";
 import { Badge, PageHeader, Spinner } from "../ui/index.jsx";
 
-const toForm = (s) => ({ digitalSalesEnabled: s.digitalSalesEnabled, physicalSalesEnabled: s.physicalSalesEnabled, email: { ...s.email }, ...cartForm(s) });
+const toForm = (s) => ({ digitalSalesEnabled: s.digitalSalesEnabled, physicalSalesEnabled: s.physicalSalesEnabled, email: { ...s.email }, ...cartForm(s), ...parcelForm(s) });
 
-const SECTIONS = [["selling", "Selling", Storefront], ["cart", "Cart & delivery", ShoppingCart], ["cancellation", "Cancellation", ArrowUUpLeft], ["returns", "Returns", ArrowsClockwise], ["email", "Email", EnvelopeSimple], ["payments", "Payments", CreditCard]];
+const SECTIONS = [["selling", "Selling", Storefront], ["cart", "Cart & delivery", ShoppingCart], ["cancellation", "Cancellation", ArrowUUpLeft], ["returns", "Returns", ArrowsClockwise], ["parcels", "Parcels", Package], ["email", "Email", EnvelopeSimple], ["payments", "Payments", CreditCard]];
 
 export default function SettingsPage() {
   const [saved, setSaved] = useState(null);
@@ -41,11 +42,11 @@ export default function SettingsPage() {
     run(async () => {
       const r = await adminApi.saveSettings({
         digitalSalesEnabled: form.digitalSalesEnabled, physicalSalesEnabled: form.physicalSalesEnabled,
-        email: { ...e, supportEmail: e.supportEmail.trim() }, ...cartPayload(form),
+        email: { ...e, supportEmail: e.supportEmail.trim() }, ...cartPayload(form), ...parcelPayload(form),
       });
       setSaved(r.settings);
       setForm(toForm(r.settings));
-    }, cartProblems(form));
+    }, { ...cartProblems(form), ...parcelProblems(form) });
   };
 
   return (
@@ -79,6 +80,7 @@ export default function SettingsPage() {
           <CartSettings form={form} set={set} errors={errors} />
           <CancellationSettings form={form} set={set} errors={errors} />
           <ReturnSettings form={form} set={set} errors={errors} />
+          <ParcelSettings form={form} set={set} errors={errors} />
 
           <Group icon={EnvelopeSimple} id="email" title="Email" text="Printed orders are always emailed. These settings cover download orders.">
             <Row title="After a download purchase" text="Sent once payment is confirmed. To email an earlier order, open it and press Send email.">

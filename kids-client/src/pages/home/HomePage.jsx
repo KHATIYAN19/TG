@@ -13,9 +13,12 @@ import SmartImage from "../../components/store/SmartImage.jsx";
 import { TileSkeletons } from "../../components/store/Tile.jsx";
 import Button from "../../components/ui/Button.jsx";
 import { SectionHeading } from "../../components/ui/PageHero.jsx";
-import { PRODUCT } from "../../config/product.js";
 import { rupees } from "../../lib/money.js";
 import { AGES, KINDS } from "./content.js";
+import Faq from "../../components/seo/Faq.jsx";
+import { homeFaq } from "../../seo/faq.js";
+import { homeSeo } from "../../seo/head.js";
+import { useSeo } from "../../seo/useSeo.js";
 
 /* Loads once; a failure just leaves that shelf out. */
 const useData = (load, key = "") => {
@@ -29,20 +32,38 @@ const useData = (load, key = "") => {
   return data;
 };
 
-/* Real products from the shop as the hero picture. */
-function Collage({ products }) {
-  const shown = products.filter((p) => p.cover).slice(0, 4);
+/* One hero card, from a toy or a book. A book shows its printed price, or the printable one if that's all there is. */
+const toyCard = (p) => ({ key: `toy-${p.slug}`, to: `/shop/${p.slug}`, title: p.title, cover: p.cover, price: rupees(p.pricePaise) });
+const bookCard = (b) => {
+  const shown = b.physical || b.digital;
+  return {
+    key: `book-${b.slug}`, to: `/books/${b.slug}${b.physical ? "" : "?format=printable"}`, title: b.title, cover: b.cover, book: true,
+    price: shown ? (shown.isFree ? "Free" : rupees(shown.pricePaise)) : "",
+  };
+};
+
+/* Up to four things on sale, toys and books taking turns. Either one alone fills the space. */
+const heroPicks = (products, books) => {
+  const [toys, reads] = [products.filter((p) => p.cover).map(toyCard), books.filter((b) => b.cover).map(bookCard)];
+  return Array.from({ length: 4 }, (_, i) => [toys[i], reads[i]]).flat().filter(Boolean).slice(0, 4);
+};
+
+/* Real things from the store as the hero picture. null = still loading. */
+function Collage({ picks }) {
   const place = ["-rotate-3 float", "rotate-3 translate-y-6 float-late", "rotate-2 -translate-y-2 float-late", "-rotate-2 translate-y-4 float"];
+  const single = picks?.length === 1;
   return (
-    <ul className="mx-auto grid w-full max-w-md grid-cols-2 gap-4 sm:gap-5">
-      {(shown.length ? shown : [null, null, null, null]).map((p, i) => (
-        <li key={p?.slug || i} className={place[i]}>
+    <ul className={`mx-auto grid w-full gap-4 sm:gap-5 ${single ? "max-w-xs grid-cols-1" : "max-w-md grid-cols-2"}`}>
+      {(picks || [null, null, null, null]).map((p, i) => (
+        // An odd one out sits in the middle of its row.
+        <li key={p?.key || i} className={`min-w-0 ${place[i]} ${!single && picks?.length === 3 && i === 2 ? "col-span-2 w-1/2 justify-self-center" : ""}`}>
           {p ? (
-            <Link to={`/shop/${p.slug}`} className="block overflow-hidden rounded-3xl border-[5px] border-surface bg-surface shadow-soft transition hover:scale-[1.03]">
-              <SmartImage image={p.cover} eager sizes="220px" className="aspect-square w-full object-cover" />
+            <Link to={p.to} className="block overflow-hidden rounded-3xl border-[5px] border-surface bg-surface shadow-soft transition hover:scale-[1.03]">
+              {/* Book covers are tall: show the whole cover instead of cutting it to a square. */}
+              <SmartImage image={p.cover} eager sizes="220px" className={`aspect-square w-full ${p.book ? "bg-sky-soft object-contain py-2" : "object-cover"}`} />
               <span className="flex items-center justify-between gap-2 px-3 py-2">
                 <span className="truncate text-sm font-extrabold">{p.title}</span>
-                <span className="shrink-0 font-display font-bold text-cta">{rupees(p.pricePaise)}</span>
+                <span className="shrink-0 font-display font-bold text-cta">{p.price}</span>
               </span>
             </Link>
           ) : <div className="aspect-square animate-pulse rounded-3xl bg-surface/70" />}
@@ -52,30 +73,32 @@ function Collage({ products }) {
   );
 }
 
-function Hero({ products, info }) {
+function Hero({ picks, info }) {
   const free = info?.delivery.freeAbovePaise;
+  // With nothing to show, the words take the whole width instead of leaving half the hero blank.
+  const wordsOnly = picks?.length === 0;
   return (
     <section className="overflow-hidden bg-gradient-to-br from-grape-soft via-bg to-sun-soft">
-      <div className="container-page grid items-center gap-10 py-10 sm:py-14 lg:grid-cols-[1.05fr_1fr] lg:py-20">
-        <div className="text-center lg:text-left">
+      <div className={`container-page grid items-center gap-10 py-10 sm:py-14 lg:py-20 ${wordsOnly ? "" : "lg:grid-cols-[1.05fr_1fr]"}`}>
+        <div className={`text-center ${wordsOnly ? "" : "lg:text-left"}`}>
           <p className="inline-flex items-center gap-2 rounded-full bg-surface px-4 py-2 text-sm font-extrabold text-primary shadow-card">
             <Star size={16} weight="fill" className="text-sun" aria-hidden="true" /> Books, games and toys for ages 0–12
           </p>
           <h1 className="mt-5 text-[2.6rem] font-bold leading-[1.05] sm:text-6xl">
             Play, read and <span className="text-primary">grow</span> <span className="text-cta">together</span>
           </h1>
-          <p className="mx-auto mt-5 max-w-xl text-lg text-muted lg:mx-0">Flash cards, board games, puzzles, learning kits and storybooks. Put them in one cart and pay once.</p>
-          <div className="mt-7 flex flex-wrap justify-center gap-3 lg:justify-start">
+          <p className={`mx-auto mt-5 max-w-xl text-lg text-muted ${wordsOnly ? "" : "lg:mx-0"}`}>Flash cards, board games, puzzles, learning kits and storybooks. Put them in one cart and pay once.</p>
+          <div className={`mt-7 flex flex-wrap justify-center gap-3 ${wordsOnly ? "" : "lg:justify-start"}`}>
             <Button to="/shop" variant="buy" size="lg">Shop toys & games <ArrowRight size={20} weight="bold" aria-hidden="true" /></Button>
             <Button to="/books" variant="outline" size="lg"><Books size={22} weight="duotone" aria-hidden="true" /> Browse books</Button>
           </div>
-          <ul className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm font-extrabold lg:justify-start">
+          <ul className={`mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm font-extrabold ${wordsOnly ? "" : "lg:justify-start"}`}>
             {[free > 0 ? `Free delivery above ${rupees(free)}` : "Delivery across India", "No account needed", "Secure payment"].map((t) => (
               <li key={t} className="flex items-center gap-1.5"><CheckCircle size={18} weight="fill" className="text-cta" aria-hidden="true" /> {t}</li>
             ))}
           </ul>
         </div>
-        <Collage products={products} />
+        {!wordsOnly && <Collage picks={picks} />}
       </div>
     </section>
   );
@@ -123,8 +146,7 @@ function ProductShelf() {
 }
 
 /* One book gets a wide spotlight; several make a shelf. */
-function BookShelf() {
-  const data = useData(() => storeApi.books({ sort: "recommended", limit: "4" }));
+function BookShelf({ data }) {
   const books = data?.books || [];
   if (!books.length) return null;
   const one = books.length === 1 ? books[0] : null;
@@ -198,8 +220,8 @@ export default function HomePage() {
   const info = useData(() => storeApi.shop());
   const featured = useData(() => storeApi.products({ limit: "8" }));
   const bundles = useData(() => storeApi.bundles());
+  const reads = useData(() => storeApi.books({ sort: "recommended", limit: "4" }));
 
-  useEffect(() => { document.title = `${PRODUCT.name} | Books, games and toys for kids`; }, []);
   // The router doesn't scroll to #sections by itself.
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
@@ -207,11 +229,13 @@ export default function HomePage() {
   }, [hash, key]);
 
   const shop = info && !info.failed ? info : null;
+  useSeo(homeSeo({ shop }));
   const list = bundles?.bundles || [];
+  const picks = featured && reads ? heroPicks(featured.products || [], reads.books || []) : null;
 
   return (
     <div className="-mb-16 pb-16">
-      <Hero products={featured?.products || []} info={shop} />
+      <Hero picks={picks} info={shop} />
       <Categories types={featured?.filters?.types || []} />
       <ProductShelf />
       {shop && (
@@ -220,7 +244,7 @@ export default function HomePage() {
           <ShopOffers info={shop} />
         </section>
       )}
-      <BookShelf />
+      <BookShelf data={reads} />
       <PrintableShelf />
       <Ages />
       {list.length > 0 && (
@@ -229,6 +253,10 @@ export default function HomePage() {
           <CardList>{list.slice(0, 3).map((b) => <BundleCard key={b.slug} bundle={b} />)}</CardList>
         </section>
       )}
+      <section className="container-page pt-16">
+        <SectionHeading eyebrow="Good to know" title="Questions parents ask" action="All questions" to="/faq" />
+        <div className="max-w-3xl"><Faq items={homeFaq(shop)} /></div>
+      </section>
       <section className="container-page pt-16">
         <ul className="grid gap-4 md:grid-cols-3">
           {PROMISES.map(({ Icon, title, text, tone }) => (

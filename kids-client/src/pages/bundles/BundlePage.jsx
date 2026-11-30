@@ -13,8 +13,9 @@ import Alert from "../../components/ui/Alert.jsx";
 import Button from "../../components/ui/Button.jsx";
 import { Crumbs, EmptyState, SectionHeading } from "../../components/ui/PageHero.jsx";
 import Spinner from "../../components/ui/Spinner.jsx";
-import { PRODUCT } from "../../config/product.js";
 import { rupees } from "../../lib/money.js";
+import { bundleSeo, notFoundSeo } from "../../seo/head.js";
+import { useSeo } from "../../seo/useSeo.js";
 
 function Content({ bundle }) {
   const own = bundle.books.filter((b) => b.soldAlone && b.physical);
@@ -102,7 +103,7 @@ export default function BundlePage() {
     return () => { current = false; };
   }, [slug]);
   useEffect(() => { window.scrollTo(0, 0); return load(); }, [load]);
-  useEffect(() => { if (state.bundle) document.title = `${state.bundle.title} | ${PRODUCT.name}`; }, [state.bundle]);
+  useSeo(state.bundle?.slug === slug.toLowerCase() ? bundleSeo(state.bundle) : state.error?.status === 404 ? notFoundSeo() : null);
 
   return (
     <div className="container-page py-5">

@@ -17,6 +17,7 @@ import ProductPage from "./pages/shop/ProductPage.jsx";
 import ShopPage from "./pages/shop/ShopPage.jsx";
 import CheckoutPage from "./pages/checkout/CheckoutPage.jsx";
 import HomePage from "./pages/home/HomePage.jsx";
+import FaqPage from "./pages/FaqPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import PolicyPage from "./pages/legal/PolicyPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
@@ -38,6 +39,7 @@ const router = createBrowserRouter(
         <Route path="bundles/:slug" element={<BundlePage />} />
         <Route path="checkout" element={<CheckoutPage />} />
         <Route path="search" element={<SearchPage />} />
+        <Route path="faq" element={<FaqPage />} />
         <Route path="shop" element={<ShopPage />} />
         <Route path="shop/:slug" element={<ProductPage />} />
         <Route path="cart" element={<CartPage />} />
@@ -65,6 +67,7 @@ const router = createBrowserRouter(
           <Route path="products/:id" lazy={page(() => import("./admin/pages/ProductEditorPage.jsx"))} />
           <Route path="orders" lazy={page(() => import("./admin/pages/OrdersPage.jsx"))} />
           <Route path="orders/:orderId" lazy={page(() => import("./admin/pages/OrderPage.jsx"))} />
+          <Route path="fulfilment" lazy={page(() => import("./admin/pages/FulfilmentPage.jsx"))} />
           <Route path="returns" lazy={page(() => import("./admin/pages/ReturnsPage.jsx"))} />
           <Route path="payments" lazy={page(() => import("./admin/pages/PaymentsPage.jsx"))} />
           <Route path="users" lazy={page(() => import("./admin/pages/UsersPage.jsx"))} />

@@ -9,9 +9,10 @@ import BundleCard, { CardList } from "../../components/store/BundleCard.jsx";
 import PrintableBanner from "../../components/store/PrintableBanner.jsx";
 import Catalog, { useCatalog } from "../../components/store/Catalog.jsx";
 import { SectionHeading } from "../../components/ui/PageHero.jsx";
-import { PRODUCT } from "../../config/product.js";
 import { humanize } from "../../lib/text.js";
 import { AGES } from "../home/content.js";
+import { booksSeo } from "../../seo/head.js";
+import { useSeo } from "../../seo/useSeo.js";
 
 const FORMATS = [["", "All books", Books], ["physical", "Printed books", BookOpen], ["digital", "Printable books", Printer]];
 
@@ -36,10 +37,10 @@ export default function StorePage() {
   const [options, setOptions] = useState({ categories: [], languages: [], bookTypes: [] });
   const [bundles, setBundles] = useState([]);
   useEffect(() => {
-    document.title = `Books and book bundles | ${PRODUCT.name}`;
     storeApi.filters().then(setOptions, () => {});
     storeApi.bundles().then((r) => setBundles(r.bundles), () => {});
   }, []);
+  useSeo(booksSeo({ books: catalog.result?.books || [], bundles }));
   // A link to #bundles: the section exists only once the bundles have arrived.
   const ready = bundles.length > 0;
   useEffect(() => { if (ready && hash === "#bundles") document.getElementById("bundles")?.scrollIntoView(); }, [ready, hash, key]);

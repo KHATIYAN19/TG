@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useBlocker, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Baby, BookOpen, CaretRight, CheckCircle, ClockCounterClockwise, CurrencyInr, Images, Receipt, Storefront, WarningCircle } from "@phosphor-icons/react";
+import { Baby, BookOpen, CaretRight, CheckCircle, ClockCounterClockwise, CurrencyInr, Images, Receipt, Storefront, Trash, WarningCircle } from "@phosphor-icons/react";
 
 import { PRODUCT } from "../../config/product.js";
 import { useCatalogMeta } from "../AdminLayout.jsx";
 import { StatusPill } from "../components/Badges.jsx";
-import { ConfirmDialog, ErrorNote, HistoryDialog, StockDialog } from "../components/dialogs.jsx";
+import { ConfirmDialog, DeleteDialog, ErrorNote, HistoryDialog, StockDialog } from "../components/dialogs.jsx";
 import { FieldHighlight, Switch } from "../components/fields.jsx";
+import { InternalLinkButton } from "../components/InternalLink.jsx";
 import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
 import Modal from "../ui/Modal.jsx";
@@ -255,7 +256,13 @@ function Editor({ id }) {
     <UploadTracker.Provider value={track}>
       <div className="space-y-3 pb-24">
         <PageHeader back="/admin/books" backLabel="Products" title={id ? book.title : "Add a product"} badges={<StatusPill status={status} />}
-          actions={id && <Button type="button" variant="outline" size="sm" onClick={() => setDialog("history")}><ClockCounterClockwise size={14} aria-hidden="true" /> History</Button>} />
+          actions={id && (
+            <>
+              <InternalLinkButton link={book.internalLink} />
+              <Button type="button" variant="outline" size="sm" onClick={() => setDialog("history")}><ClockCounterClockwise size={14} aria-hidden="true" /> History</Button>
+              <Button type="button" variant="dangerOutline" size="sm" disabled={uploading > 0} onClick={() => setDialog("delete")}><Trash size={14} aria-hidden="true" /> Delete</Button>
+            </>
+          )} />
 
         {failure && <ErrorNote error={failure} />}
         {failure?.code === "VERSION_CONFLICT" && <Button type="button" variant="outline" block onClick={load}>Load the latest version (your unsaved changes will be lost)</Button>}
@@ -365,6 +372,7 @@ function Editor({ id }) {
         </div>
       )}
 
+      {dialog === "delete" && <DeleteDialog book={book} onClose={() => setDialog(null)} onDone={() => { leaving.current = true; navigate("/admin/books", { replace: true }); }} />}
       {dialog === "history" && <HistoryDialog book={book} onClose={() => setDialog(null)} />}
       {dialog === "unpublish" && <ConfirmDialog title="Unpublish this book?" text="It leaves the store and becomes a draft." confirmLabel="Unpublish" onConfirm={() => act("unpublish")} onClose={() => setDialog(null)} />}
       {dialog === "stock" && (

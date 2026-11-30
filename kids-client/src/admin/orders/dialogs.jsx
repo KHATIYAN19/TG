@@ -92,8 +92,10 @@ export function EditDelivery({ order, onSaved, onClose }) {
   return (
     <Modal drawer title="Edit delivery" text={order.orderId} onClose={onClose}>
       <form noValidate onSubmit={submit} className="space-y-4">
-        <Select label="Delivery step" value={stage} onChange={setStage} options={stages}
-          hint="Any step can be chosen, forwards or back. To cancel an order, use Cancel order." />
+        {order.edit.managedByParcels
+          ? <Alert tone="info">This order is sent in parcels, so its step and tracking are changed on the parcels. Here you can change the address.</Alert>
+          : <Select label="Delivery step" value={stage} onChange={setStage} options={stages}
+              hint="Any step can be chosen, forwards or back. To cancel an order, use Cancel order." />}
         {cancelled && !order.edit.canReopen && <Alert tone="warning">A refund has been sent or may be on its way, so this order stays cancelled.</Alert>}
         {cancelled && stage !== "cancelled" && <Alert tone="warning">This undoes the cancellation: the refund due is removed and the copies leave stock again.</Alert>}
 
@@ -114,14 +116,14 @@ export function EditDelivery({ order, onSaved, onClose }) {
           </Grid>
         </fieldset>
 
-        <fieldset className="space-y-3">
+        {!order.edit.managedByParcels && <fieldset className="space-y-3">
           <legend className="mb-2 font-bold">Courier</legend>
           <Grid>
             <TextField label="Courier name" maxLength={60} {...tracking("courier")} />
             <TextField label="Tracking number" maxLength={60} {...tracking("trackingNumber")} />
           </Grid>
           <TextField label="Tracking link" optional type="url" placeholder="https://" maxLength={300} {...tracking("trackingUrl")} />
-        </fieldset>
+        </fieldset>}
 
         <Switch label="Email the buyer the updated order" checked={notify} onChange={setNotify} />
         {errors.address && <Alert>{errors.address}</Alert>}
@@ -160,6 +162,7 @@ export function StepDialog({ order, step, onSaved, onClose }) {
         {cancel ? (
           <>
             <p>No money moves yet: after cancelling, press “Initiate refund”.{d.status === "shipped" ? " Stock is not added back for a parcel already sent." : " The copies go back into stock."}</p>
+            {order.fulfilment.parcels.some((p) => !p.void && p.status !== "cancelled") && <Alert tone="warning">Shiprocket bookings are cancelled automatically. Supplier orders are not: you'll be asked to cancel each one with the supplier.</Alert>}
             {order.feeIfChargedPaise > 0 && <Switch label={`Keep the ${rupees(order.feeIfChargedPaise)} cancellation fee`} hint="Only if the buyer asked you to cancel." checked={chargeFee} onChange={setChargeFee} />}
             <Alert tone="info">{order.isCart ? "New refund for everything still on the order: " : "Refund to the buyer: "}<strong>{rupees((order.isCart ? order.cart.subtotalPaise - order.cart.discountPaise + (d.status === "shipped" && chargeFee ? 0 : order.cart.shippingPaise) : order.amountPaise) - (chargeFee ? order.feeIfChargedPaise : 0))}</strong></Alert>
             <TextField label="Reason" maxLength={200} value={form.note} onChange={set("note")} error={errors.note} />

@@ -2,7 +2,7 @@
   The facts and promises printed on the policy pages. Check each one before launch.
   Business details are left out of the pages until they are filled in: they are never made up.
 */
-const env = (key) => String(import.meta.env[key] || "").trim();
+const env = (key) => String(import.meta.env?.[key] || "").trim();
 
 export const POLICY_UPDATED = "29 November 2026"; // change whenever a policy's meaning changes
 

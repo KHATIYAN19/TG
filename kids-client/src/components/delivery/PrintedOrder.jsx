@@ -15,6 +15,7 @@ import AddressForm from "./AddressForm.jsx";
 import CancelItems from "./CancelItems.jsx";
 import CancelOrder from "./CancelOrder.jsx";
 import { CartCancellations, CartLines } from "./CartItems.jsx";
+import Parcels from "./Parcels.jsx";
 import { Address, Amount, Box, Meta, money, OrderId, Thumbs } from "./OrderParts.jsx";
 import { day, STAGES, stageOf, statusLine } from "./orderStatus.js";
 import PayNowButton from "./PayNowButton.jsx";
@@ -140,6 +141,8 @@ export default function PrintedOrder({ order: given, orderKey, onChange, onPaid,
           <Button type="button" variant="buy" size="lg" block onClick={() => setEditing(true)}><MapPin size={22} weight="fill" aria-hidden="true" /> Add delivery address</Button>
         )}
 
+        {!cancelled && !removed && delivery?.parcels?.length > 0 && <Parcels delivery={delivery} />}
+
         {!cancelled && delivery?.courier && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line p-4">
             <p className="flex min-w-0 items-center gap-3"><Truck size={26} weight="duotone" className="shrink-0 text-primary" aria-hidden="true" />
@@ -199,6 +202,7 @@ export default function PrintedOrder({ order: given, orderKey, onChange, onPaid,
               )}>
                 <Address a={delivery.address} />
                 {!delivery.canEditAddress && delivery.status === "shipped" && <p className="mt-1 text-xs text-muted">The parcel has been sent, so the address can't be changed now.</p>}
+                {!delivery.canEditAddress && delivery.parcels?.length > 0 && ["placed", "packed"].includes(delivery.status) && <p className="mt-1 text-xs text-muted">Your parcel is being prepared. To change the address, please contact support.</p>}
               </Box>
             )}
           </div>

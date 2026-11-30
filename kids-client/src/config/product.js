@@ -1,5 +1,5 @@
 /* The one support address shown to buyers. Change it here, or set VITE_SUPPORT_EMAIL (backend: KIDS_SUPPORT_EMAIL). */
-export const SUPPORT_EMAIL = import.meta.env.VITE_SUPPORT_EMAIL?.trim() || "help@thedoodle.in";
+export const SUPPORT_EMAIL = import.meta.env?.VITE_SUPPORT_EMAIL?.trim() || "help@thedoodle.in";
 
 /*
   The brand, in one place. Every screen reads it from here.

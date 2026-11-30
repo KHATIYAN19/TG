@@ -1,5 +1,6 @@
 /* The product edit form <-> the API. The form keeps numbers and money as the text being typed. */
 import { toPaise, toRupeeText } from "../../lib/money.js";
+import { INTERNAL_LINK_ERROR, isInternalLink } from "./internalLink.js";
 
 const s = (v) => (v === undefined || v === null ? "" : String(v));
 const list = (v) => [...(v || [])];
@@ -50,6 +51,7 @@ export const formFromProduct = (p = {}) => {
     },
     seo: { metaTitle: s(p.seo?.metaTitle), metaDescription: s(p.seo?.metaDescription) },
     internalNotes: s(p.internalNotes),
+    internalLink: s(p.internalLink),
   };
 };
 
@@ -59,6 +61,7 @@ const MONEY = [["mrp", "mrpPaise"], ["price", "pricePaise"]];
 export const productProblems = (f) => {
   const out = {};
   if (f.title.trim().length < 2) out.title = "Enter a title";
+  if (!isInternalLink(f.internalLink)) out.internalLink = INTERNAL_LINK_ERROR;
   for (const [field, path] of MONEY) if (toPaise(f[field]) === null) out[path] = "Enter an amount like 299 or 299.50";
   const whole = (v) => String(v).trim() === "" || /^\d+$/.test(String(v).trim());
   for (const [path, v] of [["stock", f.stock], ["lowStockAt", f.lowStockAt], ["maxPerOrder", f.maxPerOrder], ["dispatchDays", f.dispatchDays], ["weightGrams", f.weightGrams],
@@ -121,5 +124,6 @@ export const toProductPayload = (f, { create } = {}) => {
     },
     seo: { metaTitle: f.seo.metaTitle.trim(), metaDescription: f.seo.metaDescription.trim() },
     internalNotes: f.internalNotes.trim(),
+    internalLink: f.internalLink.trim(),
   };
 };

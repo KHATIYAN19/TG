@@ -7,6 +7,7 @@ import { useCatalogMeta } from "../AdminLayout.jsx";
 import { StatusPill, StockPill } from "../components/Badges.jsx";
 import { ConfirmDialog, DeleteDialog, ErrorNote, HistoryDialog, StockDialog } from "../components/dialogs.jsx";
 import { humanize, Select } from "../components/fields.jsx";
+import { InternalLinkTag } from "../components/InternalLink.jsx";
 import { adminApi } from "../lib/api.js";
 import { rupees } from "../../lib/money.js";
 import Button from "../ui/Button.jsx";
@@ -71,8 +72,9 @@ function BookRow({ book, selected, onSelect, onAction, working, row }) {
           <Thumb cover={book.cover} size="lg" />
           <span className="min-w-0">
             {trashed ? <strong className="block break-words text-[15px]">{book.title}</strong> : <Link to={`/admin/books/${book.id}`} className="block break-words text-[15px] font-semibold hover:text-primary">{book.title}</Link>}
-            <span className="block text-[13px] text-muted">{book.authors.join(", ") || "No author yet"}</span>
+            {book.authors.length > 0 && <span className="block text-[13px] text-muted">{book.authors.join(", ")}</span>}
             <span className="block text-xs text-muted">{[humanize(book.bookType), ages, `${book.unitsSold} sold`].filter(Boolean).join(" · ")}</span>
+            <InternalLinkTag link={book.internalLink} title={book.title} />
           </span>
         </span>
       </td>
@@ -110,6 +112,7 @@ function BookRow({ book, selected, onSelect, onAction, working, row }) {
                 {book.status !== "archived" && <MenuItem Icon={Archive} onClick={() => onAction("askArchive", book)}>Archive</MenuItem>}
                 <MenuDivider />
                 <MenuItem Icon={Trash} danger onClick={() => onAction("askTrash", book)}>Move to trash</MenuItem>
+                <MenuItem Icon={Trash} danger onClick={() => onAction("delete", book)}>Delete permanently</MenuItem>
               </Menu>
             </>
           )}

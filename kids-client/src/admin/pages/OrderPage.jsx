@@ -10,6 +10,7 @@ import { rupees } from "../../lib/money.js";
 import { humanize } from "../../lib/text.js";
 import { ConfirmDialog, ErrorNote } from "../components/dialogs.jsx";
 import { TextArea } from "../components/fields.jsx";
+import ParcelsPanel from "../fulfilment/ParcelsPanel.jsx";
 import { adminApi } from "../lib/api.js";
 import Activity from "../orders/Activity.jsx";
 import CancelItemsDialog from "../orders/CancelItemsDialog.jsx";
@@ -86,6 +87,7 @@ export default function OrderPage() {
   const paid = order.status === "paid";
   const address = delivery?.address;
   const steps = delivery?.nextSteps || [];
+  const managed = order.edit.managedByParcels;
   const next = steps.find((s) => s !== "cancelled" && !(s === "shipped" && delivery.status === "shipped"));
 
   const move = (step) => (step === "shipped" || step === "cancelled" ? setDialog({ step }) : act(step, () => adminApi.setDelivery(orderId, { status: step })));
@@ -109,7 +111,7 @@ export default function OrderPage() {
         actions={<>
           {primary}
           <Menu label="More actions" text="More">
-            {delivery?.status === "shipped" && <MenuItem Icon={Truck} onClick={() => setDialog({ step: "shipped" })}>Edit tracking and email buyer</MenuItem>}
+            {!managed && delivery?.status === "shipped" && <MenuItem Icon={Truck} onClick={() => setDialog({ step: "shipped" })}>Edit tracking and email buyer</MenuItem>}
             {order.edit.stages.length > 0 && <MenuItem Icon={PencilSimple} onClick={() => setDialog("delivery")}>Edit delivery</MenuItem>}
             <MenuItem Icon={User} onClick={() => setDialog("buyer")}>Edit buyer details</MenuItem>
             {paid && <MenuItem Icon={EnvelopeSimple} onClick={resend}>{email.status === "sent" ? "Send email again" : "Send email"}</MenuItem>}
@@ -164,6 +166,8 @@ export default function OrderPage() {
             </dl>
           </Panel>
 
+          {printed && paid && delivery && order.fulfilment.lines.length > 0 && <ParcelsPanel order={order} onSaved={saved} />}
+
           <Cancellations order={order} />
 
           {order.returns.length > 0 && (
@@ -192,7 +196,7 @@ export default function OrderPage() {
                       </address>
                     ) : <p className="text-muted">The buyer hasn't added an address yet.</p>}
                   </div>
-                  <div className="rounded-xl border border-line p-4">
+                  {!order.fulfilment.parcels.length && <div className="rounded-xl border border-line p-4">
                     <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">Courier</h3>
                     {delivery.courier ? (
                       <Facts rows={[
@@ -201,8 +205,8 @@ export default function OrderPage() {
                         ["Shipped", delivery.shippedAt && dateTime(delivery.shippedAt)],
                         ["Delivered", delivery.deliveredAt && dateTime(delivery.deliveredAt)],
                       ]} />
-                    ) : <p className="text-muted">Not shipped yet. Courier and tracking number are added when you mark it shipped.</p>}
-                  </div>
+                    ) : <p className="text-muted">Not shipped yet. Add a parcel above, or use “Mark shipped” to type the courier and tracking number.</p>}
+                  </div>}
                 </div>
               )}
             </Panel>

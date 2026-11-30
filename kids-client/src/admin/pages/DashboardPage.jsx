@@ -25,6 +25,7 @@ const greeting = () => {
 };
 
 const ATTENTION = [
+  ["parcelProblems", "Parcels need action", "/admin/fulfilment", Truck, "red"],
   ["toPack", "Orders to pack", "/admin/orders?view=pack", Package, "accent"],
   ["toShip", "Packed, to ship", "/admin/orders?view=packed", Truck, "blue"],
   ["awaitingAddress", "Waiting for an address", "/admin/orders?view=address", MapPinLine, "amber"],

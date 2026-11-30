@@ -1,13 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowSquareOut, ArrowsClockwise, Books, PuzzlePiece, CaretDown, ChatCircleText, CreditCard, Gear, List, MagnifyingGlass, Package, Receipt, SignOut, SquaresFour, Tag, Users, X,
+  ArrowSquareOut, ArrowsClockwise, Books, PuzzlePiece, CaretDown, ChatCircleText, CreditCard, Gear, List, MagnifyingGlass, Package, Receipt, SignOut, SquaresFour, Tag, Truck, Users, X,
 } from "@phosphor-icons/react";
 
 import { useAuth } from "../auth/AuthContext.jsx";
 import Mark from "../components/brand/Mark.jsx";
 import Wordmark from "../components/brand/Wordmark.jsx";
 import { PRODUCT } from "../config/product.js";
+import { useNoIndex } from "../seo/useSeo.js";
 import { ErrorNote } from "./components/dialogs.jsx";
 import { adminApi } from "./lib/api.js";
 import Button from "./ui/Button.jsx";
@@ -19,6 +20,7 @@ const GROUPS = [
   [null, [{ to: "/admin/dashboard", label: "Dashboard", Icon: SquaresFour }]],
   ["Sales", [
     { to: "/admin/orders", label: "Orders", Icon: Receipt, count: ["toPack"], hint: "to pack" },
+    { to: "/admin/fulfilment", label: "Fulfilment", Icon: Truck, count: ["parcelProblems"], hint: "orders with a parcel needing action" },
     { to: "/admin/returns", label: "Returns", Icon: ArrowsClockwise, count: ["returnsToReview"], hint: "waiting for your answer" },
     { to: "/admin/payments", label: "Payments", Icon: CreditCard, count: ["refundsDue"], hint: "refunds due" },
   ]],
@@ -133,6 +135,7 @@ function Account() {
 }
 
 export default function AdminLayout() {
+  useNoIndex();
   const [meta, setMeta] = useState(null);
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(false);

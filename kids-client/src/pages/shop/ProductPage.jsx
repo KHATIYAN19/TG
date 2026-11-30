@@ -16,12 +16,15 @@ import Button from "../../components/ui/Button.jsx";
 import DetailTabs, { CheckList, FactSheet } from "../../components/ui/DetailTabs.jsx";
 import { Crumbs, EmptyState, SectionHeading } from "../../components/ui/PageHero.jsx";
 import Spinner from "../../components/ui/Spinner.jsx";
-import { PRODUCT } from "../../config/product.js";
 import { useInCart } from "../../lib/cart.js";
 import { rupees } from "../../lib/money.js";
 import { humanize } from "../../lib/text.js";
 import { KINDS } from "../home/content.js";
 import MediaGallery from "../books/MediaGallery.jsx";
+import Faq from "../../components/seo/Faq.jsx";
+import { productFaq } from "../../seo/faq.js";
+import { notFoundSeo, productSeo } from "../../seo/head.js";
+import { useSeo } from "../../seo/useSeo.js";
 
 const STOCK = {
   in_stock: ["In stock", "bg-mint-soft text-success"],
@@ -146,6 +149,11 @@ function Content({ product, related, info }) {
         ]} />
       </div>
 
+      <section aria-label="Quick answers" className="mt-12 max-w-3xl">
+        <h2 className="mb-4 text-2xl font-bold">Quick answers</h2>
+        <Faq items={productFaq(product)} />
+      </section>
+
       <ReviewsSection kind="product" slug={product.slug} rating={product.rating} showReviews={product.showReviews} reviewsShown={product.reviewsShown} onRating={setRating} />
 
       {related.length > 0 && (
@@ -183,7 +191,7 @@ export default function ProductPage() {
   useEffect(() => { window.scrollTo(0, 0); return load(); }, [load]);
   useEffect(() => { storeApi.shop().then(setInfo, () => {}); }, []);
   const { product } = state;
-  useEffect(() => { if (product) document.title = `${product.seo.metaTitle || product.title} | ${PRODUCT.name}`; }, [product]);
+  useSeo(product && product.slug === slug.toLowerCase() ? productSeo(product) : state.error?.status === 404 ? notFoundSeo() : null);
 
   return (
     <div className="container-page py-5">

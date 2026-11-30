@@ -23,5 +23,4 @@ export const storeApi = {
   product: (slug) => get(`/products/${encodeURIComponent(slug)}`),
 };
 
-export const ageText = ({ ageMin, ageMax }) =>
-  ageMin === null || ageMax === null ? "" : ageMin === ageMax ? `Age ${ageMin}` : `Ages ${ageMin}–${ageMax}`;
+export { ageText } from "../lib/ages.js";

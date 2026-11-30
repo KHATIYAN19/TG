@@ -4,10 +4,11 @@ import { PuzzlePiece, Tag, Truck } from "@phosphor-icons/react";
 import { storeApi } from "../../api/store.js";
 import ProductCard from "../../components/shop/ProductCard.jsx";
 import Catalog, { useCatalog } from "../../components/store/Catalog.jsx";
-import { PRODUCT } from "../../config/product.js";
 import { rupees } from "../../lib/money.js";
 import { humanize } from "../../lib/text.js";
 import { AGES, KINDS } from "../home/content.js";
+import { shopSeo } from "../../seo/head.js";
+import { useSeo } from "../../seo/useSeo.js";
 
 const SORTS = [["recommended", "Recommended"], ["newest", "Newest"], ["rating", "Top rated"], ["price_low", "Price: low to high"], ["price_high", "Price: high to low"]];
 
@@ -29,7 +30,8 @@ function OfferStrip({ info }) {
 export default function ShopPage() {
   const catalog = useCatalog(storeApi.products);
   const [info, setInfo] = useState(null);
-  useEffect(() => { document.title = `Toys, games and flash cards | ${PRODUCT.name}`; storeApi.shop().then(setInfo, () => {}); }, []);
+  useEffect(() => { storeApi.shop().then(setInfo, () => {}); }, []);
+  useSeo(shopSeo({ products: catalog.result?.products || [] }));
   const filters = catalog.result?.filters || { types: [], categories: [] };
 
   return (

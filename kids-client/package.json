@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/postbuild-seo.mjs",
     "preview": "vite preview",
     "brand": "node scripts/make-brand.mjs",
     "check:colors": "node scripts/check-contrast.mjs"
