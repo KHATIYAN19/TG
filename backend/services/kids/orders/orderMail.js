@@ -90,7 +90,7 @@ export const sendOrderEmail = async (orderId) => {
         attachments.push({ filename: nameOf(file), content: await getObjectBuffer(file.key, maxBytes), contentType: file.contentType });
       }
       const message = purchaseEmail({
-        order, supportEmail,
+        order, supportEmail, settings,
         attached: group.map(nameOf),
         later: index === mails.length - 1 ? tooBig.map(nameOf) : [],
         part: order.email.mailsSent + index + 1,

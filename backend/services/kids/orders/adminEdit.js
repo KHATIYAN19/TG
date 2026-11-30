@@ -8,6 +8,10 @@ import KidsDeletionLog from "../../../models/kids/KidsDeletionLog.js";
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import KidsUser from "../../../models/kids/KidsUser.js";
 import { KidsError } from "../errors.js";
+import { flagAddressChange } from "../fulfilment/parcels.js";
+import { assertSafe, hiddenWords } from "../fulfilment/privacy.js";
+import { afterUnitsCancelled } from "../fulfilment/reconcile.js";
+import { hasLiveParcels, stillOutThere } from "../fulfilment/rules.js";
 import { confirmOrder } from "./checkout.js";
 import { requestOrderEmail } from "./orderMail.js";
 import { activeQuantity, holdingsOf, itemId, itemModel } from "./itemRef.js";
@@ -55,6 +59,10 @@ export const editOrder = async (given, edit, admin) => {
   if (wantsStage && order.returns?.length) throw new KidsError(409, "INVALID_STATE", "This order has refund or replacement requests, so its delivery step can't change.");
   const wantsDelivery = wantsStage || edit.address || edit.courier !== undefined || edit.trackingNumber !== undefined || edit.trackingUrl !== undefined;
   let reopened = false;
+  if (hasLiveParcels(order) && (wantsStage || [edit.courier, edit.trackingNumber, edit.trackingUrl].some((v) => v !== undefined))) {
+    throw new KidsError(409, "MANAGED_BY_PARCELS", "This order is sent in parcels. Change the delivery step and tracking on the parcels.");
+  }
+  assertSafe({ courier: edit.courier, trackingUrl: edit.trackingUrl }, hiddenWords());
   if (wantsDelivery) {
     if (!physical || order.status !== "paid" || !delivery) throw new KidsError(409, "INVALID_STATE", "Only a paid printed order has delivery details.");
     const cancelled = delivery.status === "cancelled";
@@ -123,7 +131,7 @@ export const editOrder = async (given, edit, admin) => {
     for (const key of Object.keys(unset)) if (key in set) delete unset[key];
     // Only if nobody (buyer, gateway, another admin) moved the order or its refund in between.
     const saved = await KidsOrder.findOneAndUpdate(
-      { _id: order._id, status: order.status, "delivery.status": delivery?.status ?? null, "refund.status": order.refund?.status ?? null },
+      { _id: order._id, status: order.status, "delivery.status": delivery?.status ?? null, "refund.status": order.refund?.status ?? null, shipmentVersion: order.shipmentVersion || { $in: [0, null] } },
       {
         $set: set,
         ...(Object.keys(unset).length ? { $unset: unset } : {}),
@@ -134,6 +142,8 @@ export const editOrder = async (given, edit, admin) => {
     if (!saved) throw new KidsError(409, "VERSION_CONFLICT", "This order just changed. Reload it and make your change again.");
     // Reopened: take the copies out of stock again, unless they never came back.
     if (reopened && saved.items.every((i) => holdingsOf(i).every((h) => !h.taken))) await takeStock(saved);
+    if (reopened && saved.shipments?.length) await afterUnitsCancelled(saved);
+    if (set["delivery.address"] && saved.shipments?.length) await flagAddressChange(saved, admin);
   }
 
   const result = await KidsOrder.findById(order._id);
@@ -165,6 +175,10 @@ export const deleteOrder = async (given, { admin, acknowledgeRefundOwed }) => {
   const feeOwed = (order.returns || []).some((r) => r.fee?.status === "refund_due");
   if ((["requested", "failed"].includes(order.refund?.status) || order.refundQueuedPaise > 0 || feeOwed) && !acknowledgeRefundOwed) {
     throw new KidsError(409, "REFUND_OWED", "This buyer is still owed a refund. Confirm that you want to delete it anyway.");
+  }
+
+  if ((order.shipments || []).some(stillOutThere)) {
+    throw new KidsError(409, "PARCEL_OPEN", "A parcel of this order is still ordered or on its way. Cancel the parcel first, so nothing is sent for a deleted order.");
   }
 
   // The delete itself checks again that no refund started meanwhile.

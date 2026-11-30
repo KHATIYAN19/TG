@@ -25,6 +25,7 @@ const summary = async (p) => ({
   pricePaise: p.pricePaise, mrpPaise: p.mrpPaise, sku: p.sku || null, stock: p.stock, stockState: stockState(p),
   cancellation: { allowed: p.cancellation.allowed, feeType: p.cancellation.feeType, feeValue: p.cancellation.feeValue },
   isFeatured: p.merchandising.isFeatured, position: p.merchandising.position, unitsSold: p.stats.unitsSold,
+  internalLink: p.internalLink || "",
   updatedAt: p.updatedAt, deletedAt: p.deletedAt,
 });
 

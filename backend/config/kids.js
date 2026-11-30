@@ -72,10 +72,16 @@ export const kidsGoogleClientId = () => String(process.env.KIDS_GOOGLE_CLIENT_ID
 export const KIDS_GATEWAYS = Object.freeze(["razorpay", "cashfree"]);
 
 /*
-  Who the store's emails are from. The name is always the brand. The address changes only when
-  KIDS_MAIL_FROM is set, because the mail provider accepts only addresses on a domain verified with it.
+  Who the store's emails are from: always the brand, on the store's own domain, never the platform's default
+  sender. The mail provider must have this domain verified. KIDS_MAIL_FROM changes the address.
 */
-export const kidsMailFrom = () => ({ name: KIDS.name, address: String(process.env.KIDS_MAIL_FROM || "").trim() || undefined });
+export const kidsMailFrom = () => ({ name: KIDS.name, address: String(process.env.KIDS_MAIL_FROM || "").trim() || `no-reply@${KIDS_DOMAIN}` });
+
+/*
+  The logo at the top of every email. Always the live public file: an inbox can't open a localhost or
+  preview address, and would show a broken-picture box. KIDS_EMAIL_LOGO_URL changes it.
+*/
+export const kidsEmailLogoUrl = () => String(process.env.KIDS_EMAIL_LOGO_URL || "").trim() || `https://${KIDS_DOMAIN}/email-logo.png`;
 
 /* Where buyers can write. KIDS_SUPPORT_EMAIL changes it (website: VITE_SUPPORT_EMAIL). */
 export const kidsSupportEmail = () => String(process.env.KIDS_SUPPORT_EMAIL || "").trim() || `help@${KIDS_DOMAIN}`;

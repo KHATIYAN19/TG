@@ -180,9 +180,13 @@ Example for `POST /books`. Replace the `key` values with real ones from step 1.
   },
   "merchandising": { "badge": "New", "isFeatured": false, "isNewArrival": true, "soldIndividually": true, "position": 1, "relatedBooks": [] },
   "seo": { "metaTitle": "Moon Adventures picture book", "metaDescription": "A bedtime picture book for ages 3 to 6." },
-  "internalNotes": "Only admins see this."
+  "internalNotes": "Only admins see this.",
+  "internalLink": "https://docs.google.com/spreadsheets/d/SHEET"
 }
 ```
+
+`internalNotes` and `internalLink` are admin only; the public store never returns them. `internalLink` is empty or an
+`https://` address (2000 characters at most). Physical products (`/products`) have both fields too.
 
 `stock` is accepted only on create. Later, use the stock endpoint.
 
@@ -197,7 +201,9 @@ Switching a format off keeps its details, so it can be switched back on.
 
 | Always | Physical on | Digital on |
 |---|---|---|
-| description (30+), author, language, category, age range, cover, at least one format | price, MRP, SKU, weight, page count, country of origin, printer/packer | at least one file, and a price or `isFree` |
+| description (30+), category, age range, cover, at least one format | price, MRP, SKU, weight, country of origin, printer/packer | at least one file, and a price or `isFree` |
+
+Author, language and page count are optional. The store pages leave out whichever is empty.
 
 A published book must stay complete: an edit that would break this gets `422 NOT_READY`.
 
@@ -216,7 +222,7 @@ A published book must stay complete: an edit that would break this gets `422 NOT
 | POST | `/books/:id/duplicate` | Draft copy without files, ISBN, SKU or stock |
 | DELETE | `/books/:id` | Move to trash |
 | POST | `/books/:id/restore` | Back from trash, as a draft |
-| DELETE | `/books/:id/permanent` | `{ confirmSlug }`. Trash only, never if sold |
+| DELETE | `/books/:id/permanent` | `{ confirmSlug }`. In the trash or not, never if sold |
 | POST | `/books/bulk` | `{ ids, action: publish\|unpublish\|archive\|trash\|restore\|feature\|unfeature }`, result per book |
 | PUT | `/books/reorder` | `{ items: [{ id, position }] }` |
 | GET | `/books/:id/history` | Who changed what, including stock reasons |

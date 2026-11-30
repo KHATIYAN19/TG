@@ -101,7 +101,8 @@ const schema = new Schema(
     },
 
     seo: seoFields(),
-    internalNotes: text(),
+    internalNotes: text(), // admin only
+    internalLink: text(), // admin only: e.g. supplier page, design file or sheet
     ...lifecycleFields(),
   },
   { timestamps: true, optimisticConcurrency: true, collection: `${KIDS.slug}_products` }

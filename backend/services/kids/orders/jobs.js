@@ -1,3 +1,4 @@
+import { checkOpenParcels } from "../fulfilment/booking.js";
 import { checkOpenRefunds } from "./cancellation.js";
 import { checkOpenOrders } from "./checkout.js";
 import { sendWaitingEmails } from "./orderMail.js";
@@ -11,6 +12,7 @@ export const startKidsOrderJobs = () => {
       .then(() => checkOpenOrders())
       .then(() => checkOpenRefunds())
       .then(() => checkOpenReturnFees())
+      .then(() => checkOpenParcels())
       .then(() => sendWaitingEmails())
       .catch((error) => console.error("[kids orders] jobs:", error.message));
   setTimeout(run, 45_000).unref();

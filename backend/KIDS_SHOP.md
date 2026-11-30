@@ -130,5 +130,5 @@ and `SAMPLE10`. `npm run kids:shop-sample -- --remove` takes them out (ordered o
 
 ## Not built
 
-Cash on delivery, courier integration, product variants (size or colour), 
-one parcel split into several shipments, a cart saved to the account (it stays on the device).
+Cash on delivery, product variants (size or colour), a cart saved to the account (it stays on the device).
+Sending an order in several parcels is in `KIDS_FULFILMENT.md`.

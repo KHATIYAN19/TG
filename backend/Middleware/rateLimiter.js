@@ -35,6 +35,14 @@ const globalLimiter = createRateLimiter(
   "1 m"
 );
 
+// Kids store (shop and its admin): more headroom, counted apart from the rest of the site. An admin screen
+// makes several calls, and a team on one office network shares one IP.
+const kidsStoreLimiter = createRateLimiter(
+  "kids-store",
+  150,
+  "1 m"
+);
+
 // Login: 10 attempts per 15 minutes.
 const loginRateLimit = createRateLimiter(
   "login",
@@ -187,7 +195,7 @@ const createMiddleware = (
    GLOBAL RATE LIMITER
 ===================================================== */
 
-export const globalRateLimiter = createMiddleware(
+const siteRateLimiter = createMiddleware(
   globalLimiter,
   {
     failClosed: false,
@@ -231,6 +239,17 @@ export const globalRateLimiter = createMiddleware(
     },
   }
 );
+
+const storeRateLimiter = createMiddleware(
+  kidsStoreLimiter,
+  {
+    failClosed: false,
+  }
+);
+
+// Every request gets one of the two.
+export const globalRateLimiter = (req, res, next) =>
+  (req.path.startsWith("/api/kids/") ? storeRateLimiter : siteRateLimiter)(req, res, next);
 
 /* =====================================================
    LOGIN RATE LIMITER

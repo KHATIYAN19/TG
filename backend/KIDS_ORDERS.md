@@ -30,6 +30,7 @@ the order always uses the account email.
 | GET | `/store/books/:slug/reviews` | public: average, count, stars, reviews |
 | GET, POST | `/reviews/mine?slug=`, `/reviews` | signed in |
 | GET, POST, PATCH | `/admin/coupons`, `/admin/reviews` (hide or show) | admin |
+| DELETE | `/admin/coupons/:id` (permanent; orders keep their discount) | admin |
 
 - **Order key:** an HMAC of the order number. It opens only that order. The browser keeps it, and the email link
   carries it after `#`. Changing `KIDS_JWT_SECRET` (or `JWT_SECRET`) breaks the links already emailed.
@@ -86,8 +87,8 @@ Nothing is emailed before payment, so an unpaid buyer has to come back on their 
 - **Stock** is checked at checkout and taken at payment. If the last copy went in between, the order is flagged
   (`stockShort`): restock, or cancel and refund. See cancelling below.
 - **Delivery** is within India only (10-digit mobile, 6-digit PIN). The PIN is not matched against city or state.
-- **Not built:** cash on delivery (the book's COD switch does nothing), courier integration, returns after delivery,
-  reminders to unpaid buyers.
+- **Parcels** (supplier orders, Shiprocket, own courier): see `KIDS_FULFILMENT.md`.
+- **Not built:** cash on delivery (the book's COD switch does nothing), reminders to unpaid buyers.
 - **Emails** are always sent for printed orders: payment received (with the address link), order placed, shipped,
   cancelled, refund started or completed.
 - **Reviews** open once the order is marked delivered.

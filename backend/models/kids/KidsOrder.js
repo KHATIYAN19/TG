@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 
 import { KIDS } from "../../config/kids.js";
+import { PARCEL_SOURCES, PARCEL_STATUSES } from "../../config/kidsFulfilment.js";
 
 const { Schema } = mongoose;
 
@@ -74,6 +75,51 @@ const deliverySchema = new Schema(
     note: String, // why it was cancelled (shown to admins only)
     stockShort: { type: Boolean, default: false }, // paid after the last copy went: restock or refund
     addressChangedAfterPacking: { type: Boolean, default: false }, // the parcel needs a new label
+    unassigned: Number, // orders sent in parcels: units not in any parcel yet
+  },
+  { _id: false }
+);
+
+/*
+  One parcel of an order (see config/kidsFulfilment.js). Only services/kids/fulfilment changes these.
+  Everything under `supplier`, `sr` and `adminNote` is for staff: buyers get fulfilment/buyerParcels.js.
+*/
+const parcelSchema = new Schema(
+  {
+    id: { type: String, required: true },
+    source: { type: String, enum: PARCEL_SOURCES, required: true },
+    status: { type: String, enum: PARCEL_STATUSES, required: true },
+    void: { type: Boolean, default: false }, // its items were cancelled from the order
+    lines: [{ _id: false, lineId: String, title: String, quantity: Number }],
+    supplier: { type: new Schema({ platform: String, name: String, account: String, orderRef: String, productUrl: String, costPaise: Number, orderedAt: Date }, { _id: false }), default: undefined },
+    sr: {
+      type: new Schema({
+        ref: String, attempt: Number, orderId: String, shipmentId: String, awb: String, courierId: String, courierName: String,
+        pickupLocation: String, package: { weightKg: Number, lengthCm: Number, breadthCm: Number, heightCm: Number },
+        pickupRequestedAt: Date, pickupScheduledFor: String, labelUrl: String, manifestUrl: String, invoiceUrl: String,
+        rawStatus: String, statusAt: Date, checkedAt: Date, lockedUntil: Date, cancelledAt: Date, error: String,
+      }, { _id: false }),
+      default: undefined,
+    },
+    partner: String, // the delivery company the buyer is told
+    trackingNumber: String,
+    trackingUrl: String,
+    showTracking: { type: Boolean, default: false },
+    expectedBy: Date,
+    buyerNote: String,
+    adminNote: String,
+    otp: { type: new Schema({ code: String, visible: Boolean, updatedAt: Date }, { _id: false }), default: undefined },
+    autoUpdate: { type: Boolean, default: true }, // off = courier updates don't move it
+    todo: { type: new Schema({ type: { type: String }, message: String, at: Date, tries: Number }, { _id: false }), default: undefined },
+    events: [{ _id: false, id: String, key: String, at: Date, status: String, text: String, location: String, source: String, visible: Boolean }],
+    address: { type: Schema.Types.Mixed }, // where it was going when made or booked
+    shippedAt: Date,
+    deliveredAt: Date,
+    cancelledAt: Date,
+    cancelReason: String,
+    createdAt: Date,
+    updatedAt: Date,
+    createdByName: String,
   },
   { _id: false }
 );
@@ -188,6 +234,8 @@ const schema = new Schema(
     items: { type: [itemSchema], required: true },
     shippingPaise: { type: Number, default: 0 },
     delivery: { type: deliverySchema, default: undefined }, // printed orders, from the moment they are paid
+    shipments: { type: [parcelSchema], default: undefined },
+    shipmentVersion: { type: Number, default: 0 }, // goes up with every parcel change, so two can't overlap
     // Printed orders only: what the browser needs to reopen payment, and the newer order if this one was restarted.
     checkout: { type: Schema.Types.Mixed, default: undefined },
     replacedBy: { type: String, default: undefined },
@@ -258,6 +306,11 @@ schema.index({ "items.files.key": 1 });
 schema.index({ "customer.email": 1, status: 1 });
 schema.index({ "delivery.status": 1, createdAt: -1 });
 schema.index({ replacedBy: 1 }, { sparse: true });
+schema.index({ "shipments.sr.awb": 1 }, { sparse: true });
+schema.index({ "shipments.sr.orderId": 1 }, { sparse: true });
+schema.index({ "shipments.sr.ref": 1 }, { sparse: true });
+schema.index({ "shipments.supplier.orderRef": 1 }, { sparse: true });
+schema.index({ "shipments.todo.type": 1 }, { sparse: true });
 schema.index({ "returns.status": 1 }, { sparse: true });
 schema.index({ "returns.fee.gatewayOrderId": 1 }, { sparse: true });
 schema.index({ "refund.status": 1, createdAt: -1 });

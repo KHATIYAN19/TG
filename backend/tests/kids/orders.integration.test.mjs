@@ -673,6 +673,19 @@ await t("coupons: the server works out the discount; limits and dates hold", asy
   assert.equal(ok(await quote("ALMOST")).totalPaise, 100, "never below the gateway minimum");
 });
 
+await t("coupons: admin can edit and permanently delete; the code stays fixed", async () => {
+  const { coupon } = ok(await admin.call("POST", "/admin/coupons", { code: "EDITME", type: "fixed", value: 500 }), 201);
+  const edited = ok(await admin.call("PATCH", `/admin/coupons/${coupon.id}`, { type: "percent", value: 10, minOrderPaise: 1000 })).coupon;
+  assert.deepEqual([edited.code, edited.type, edited.value, edited.minOrderPaise], ["EDITME", "percent", 10, 1000]);
+  fails(await admin.call("PATCH", `/admin/coupons/${coupon.id}`, { code: "RENAMED" }), 400, "VALIDATION_ERROR");
+  fails(await admin.call("PATCH", `/admin/coupons/${coupon.id}`, { value: 150 }), 400, "VALIDATION_ERROR");
+  assert.equal((await (await person()).call("DELETE", `/admin/coupons/${coupon.id}`)).status, 403);
+  ok(await admin.call("DELETE", `/admin/coupons/${coupon.id}`));
+  fails(await admin.call("DELETE", `/admin/coupons/${coupon.id}`), 404, "NOT_FOUND");
+  assert.equal(ok(await admin.call("GET", "/admin/coupons")).coupons.some((c) => c.code === "EDITME"), false);
+  ok(await admin.call("POST", "/admin/coupons", { code: "EDITME", type: "fixed", value: 500 }), 201);
+});
+
 await t("a 100% coupon needs no payment, and its limit holds under parallel orders", async () => {
   unlimited();
   const book = await makeBook({ price: 20000 });
@@ -1656,7 +1669,7 @@ await t("product ratings: only after delivery, once, never for cancelled items; 
   assert.deepEqual([shown.rating.count, shown.reviews[0].comment], [1, "Great fun"]);
   const page = ok(await request("GET", `/store/products/${a.slug}`));
   assert.equal(page.product.rating.average, 4);
-  for (const secret of ["sku", "stock", "internalNotes"]) assert.equal(secret in page.product, false, secret);
+  for (const secret of ["sku", "stock", "internalNotes", "internalLink"]) assert.equal(secret in page.product, false, secret);
   assert.ok(ok(await request("GET", "/store/products?sort=rating")).products.length > 0);
 
   const all = ok(await admin.call("GET", "/admin/reviews"));
@@ -2121,14 +2134,14 @@ await t("brand: store emails are sent as thedoodle, with the logo and no Target 
     await payFor(o);
     await until(async () => mails.slice(before).some((m) => m.subject.includes(o.orderId)), "brand mail");
     const mail = mails.slice(before).find((m) => m.subject.includes(o.orderId));
-    assert.match(mail.from, /^thedoodle </);
+    assert.equal(mail.from, "thedoodle <no-reply@thedoodle.in>"); // the store's own address with no setting at all
     assert.match(mail.subject, /\| thedoodle$/);
-    assert.match(mail.html, /email-logo\.png[^>]*alt="thedoodle"/);
-    // The address stays the verified default until KIDS_MAIL_FROM is set; nothing a buyer reads says otherwise.
-    assert.doesNotMatch(`${mail.from.replace(/<.*>/, "")} ${mail.subject} ${mail.html} ${mail.text}`, /target\s*trek/i);
-    process.env.KIDS_MAIL_FROM = "no-reply@thedoodle.in";
+    // The logo is the live public file, even when the site itself runs on localhost.
+    assert.match(mail.html, /<img src="https:\/\/thedoodle\.in\/email-logo\.png"[^>]*alt="thedoodle"/);
+    assert.doesNotMatch(`${mail.from} ${mail.subject} ${mail.html} ${mail.text}`, /target\s*trek/i);
+    process.env.KIDS_MAIL_FROM = "orders@thedoodle.in";
     ok(await admin.call("POST", `/admin/orders/${o.orderId}/resend-email`));
-    await until(async () => mails.slice(before).some((m) => m.from === "thedoodle <no-reply@thedoodle.in>"), "own address");
+    await until(async () => mails.slice(before).some((m) => m.from === "thedoodle <orders@thedoodle.in>"), "changed address");
   } finally {
     delete process.env.KIDS_MAIL_FROM;
     process.env.KIDS_PRODUCT_NAME = keep;
@@ -2346,6 +2359,294 @@ await t("admin: a printable book's refund fee is checked", async () => {
   const saved = ok(await patch({ returnDays: 5, returnFeeType: "flat", returnFeeValue: 1000 }));
   assert.equal(saved.book.formats.digital.returnDays, 5);
 });
+
+/* ================================================================ parcels ================================================================ */
+
+Object.assign(process.env, { SHIPROCKET_EMAIL: "api@example.test", SHIPROCKET_PASSWORD: "pw", SHIPROCKET_WEBHOOK_TOKEN: "hook-token-0123456789", SHIPROCKET_PICKUP_LOCATION: "Home" });
+const ship = { calls: [], next: 100, fail: {}, track: null };
+const fetchBeforeShiprocket = globalThis.fetch;
+globalThis.fetch = async (url, init = {}) => {
+  const target = new URL(String(url));
+  if (target.host !== "apiv2.shiprocket.in") return fetchBeforeShiprocket(url, init);
+  const path = target.pathname.replace("/v1/external", "");
+  const body = init.body ? JSON.parse(init.body) : null;
+  ship.calls.push({ path, body });
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status });
+  if (ship.fail[path]) return json({ message: "Their error" }, ship.fail[path]);
+  if (path === "/auth/login") return json({ token: "t1" });
+  if (path === "/orders/create/adhoc") { ship.next += 1; return json({ order_id: ship.next, shipment_id: ship.next + 5000 }); }
+  if (path.startsWith("/courier/serviceability")) return json({ data: { available_courier_companies: [{ courier_company_id: 2, courier_name: "Xpressbees", rate: 80, etd: "Dec 05" }, { courier_company_id: 1, courier_name: "Delhivery", rate: 62.5 }] } });
+  if (path === "/courier/assign/awb") return json({ awb_assign_status: 1, response: { data: { awb_code: `AWB${body.shipment_id}`, courier_name: "Delhivery", courier_company_id: 1 } } });
+  if (path === "/courier/generate/pickup") return json({ pickup_status: 1, response: { pickup_scheduled_date: "2026-12-01 10:00:00" } });
+  if (path === "/courier/generate/label") return json({ label_url: "https://files.example.test/label.pdf" });
+  if (path.startsWith("/orders/cancel")) return json({ message: "ok" });
+  if (path.startsWith("/courier/track/awb/")) return json({ tracking_data: ship.track });
+  return json({ message: `unexpected ${path}` }, 404);
+};
+const { courierWebhook } = await import("../../controllers/kids/orders/courierWebhook.js");
+app.post("/api/kids/delivery/updates", express.json(), courierWebhook);
+const hook = async (body, token = "hook-token-0123456789") =>
+  (await realFetch(`${BASE}/delivery/updates`, { method: "POST", headers: { "content-type": "application/json", "x-api-key": token }, body: JSON.stringify(body) })).status;
+
+const two = async () => {
+  await storeRules();
+  redisServer.flush();
+  const a = await makeProduct();
+  const b = await makeProduct();
+  const o = await payCart([line(a, 2), line(b)]);
+  ok(await byKey(o, "address", ADDRESS));
+  return { o, a, b };
+};
+const parcels = (o, path = "", body, method = "POST") => admin.call(method, `/admin/orders/${o.orderId}/parcels${path}`, body);
+const add = async (o, body) => ok(await parcels(o, "", body));
+const stage = async (o) => (await dbOrder(o.orderId)).delivery.status;
+const parcelOf = async (o, id) => (await dbOrder(o.orderId)).shipments.find((p) => p.id === id);
+const MEESHO = { source: "supplier", supplier: { platform: "meesho", orderRef: "MSH-9001", account: "98xxxx", costPaise: 12000, productUrl: "https://www.meesho.com/p/1" }, trackingNumber: "VL123456", trackingUrl: "https://www.meesho.com/track/1" };
+
+await t("parcels: one order split between a supplier and Shiprocket; the order step follows them", async () => {
+  const { o } = await two();
+  const first = await add(o, { ...MEESHO, partner: "Delhivery", lines: one("L1", 2), status: "ordered" });
+  assert.equal(await stage(o), "placed");
+  fails(await parcels(o, "", { source: "own", lines: one("L1") }), 400, "VALIDATION_ERROR"); // already in a parcel
+  const second = await add(o, { source: "shiprocket", lines: one("L2") });
+  assert.deepEqual([first.parcelId, second.parcelId], ["S1", "S2"]);
+  assert.equal((await dbOrder(o.orderId)).delivery.unassigned, 0);
+  fails(await admin.call("PATCH", `/admin/orders/${o.orderId}/delivery`, { status: "packed" }), 409, "MANAGED_BY_PARCELS");
+  fails(await admin.call("PATCH", `/admin/orders/${o.orderId}`, { stage: "delivered" }), 409, "MANAGED_BY_PARCELS");
+  fails(await byKey(o, "address", { ...ADDRESS, line1: "Somewhere else" }), 409, "ADDRESS_LOCKED");
+
+  // Shiprocket, step by step.
+  fails(await parcels(o, "/S2/courier/assign", { courierId: "1" }), 409, "INVALID_STATE");
+  ok(await parcels(o, "/S2/courier/book"));
+  const sent = ship.calls.find((c) => c.path === "/orders/create/adhoc").body;
+  assert.equal(sent.order_id, `${o.orderId}-S2`);
+  assert.equal(sent.payment_method, "Prepaid");
+  assert.equal(sent.billing_pincode, "560038");
+  assert.equal(sent.order_items.length, 1);
+  fails(await parcels(o, "/S2/courier/book"), 409, "INVALID_STATE");
+  const rates = ok(await parcels(o, "/S2/courier/rates", undefined, "GET")).couriers;
+  assert.deepEqual(rates.map((c) => c.name), ["Delhivery", "Xpressbees"]);
+  ok(await parcels(o, "/S2/courier/assign", { courierId: "1" }));
+  ok(await parcels(o, "/S2/courier/pickup"));
+  assert.equal(ok(await parcels(o, "/S2/courier/document", { type: "label" })).url, "https://files.example.test/label.pdf");
+  assert.equal((await parcelOf(o, "S2")).status, "packed");
+  assert.equal(await stage(o), "placed"); // the supplier parcel is only ordered
+
+  ok(await parcels(o, "/S1/status", { status: "shipped", notifyBuyer: true }));
+  assert.equal(await stage(o), "shipped");
+  ok(await parcels(o, "/S1/status", { status: "delivered" }));
+  assert.equal(await stage(o), "shipped"); // one parcel still to arrive
+
+  const awb = (await parcelOf(o, "S2")).sr.awb;
+  const update = (current_status, current_timestamp, extra = {}) => ({ awb, courier_name: "Delhivery", current_status, current_timestamp, scans: [], ...extra });
+  assert.equal(await hook(update("IN TRANSIT", "2026-12-01 10:00:00"), "wrong"), 401);
+  assert.equal((await parcelOf(o, "S2")).status, "packed");
+  const scans = [{ date: "2026-12-01 10:00:00", status: "18", "sr-status-label": "IN TRANSIT", activity: "Reached hub", location: "Pune" }, { date: "2026-12-01 09:00:00", "sr-status-label": "PICKED UP", activity: "Picked up by Shiprocket partner", location: "Pune" }];
+  assert.equal(await hook(update("IN TRANSIT", "01 12 2026 10:00:00", { scans })), 200);
+  assert.equal(await hook(update("IN TRANSIT", "01 12 2026 10:00:00", { scans })), 200); // the same message twice
+  let parcel = await parcelOf(o, "S2");
+  assert.equal(parcel.status, "in_transit");
+  assert.equal(parcel.events.filter((e) => e.text === "Reached hub").length, 1);
+  assert.equal(await hook(update("PICKUP SCHEDULED", "2026-11-30 08:00:00")), 200); // late and old
+  assert.equal((await parcelOf(o, "S2")).status, "in_transit");
+  assert.equal(await hook(update("UNDELIVERED", "2026-12-02 10:00:00")), 200);
+  parcel = await parcelOf(o, "S2");
+  assert.deepEqual([parcel.status, parcel.todo.type], ["delivery_failed", "delivery_failed"]);
+  assert.ok(ok(await admin.call("GET", "/admin/fulfilment?view=attention")).rows.some((r) => r.orderId === o.orderId));
+  assert.equal(await hook(update("DELIVERED", "2026-12-03 10:00:00")), 200);
+  parcel = await parcelOf(o, "S2");
+  assert.equal(parcel.status, "delivered");
+  assert.equal(parcel.todo?.type, undefined);
+  assert.equal(await stage(o), "delivered");
+  assert.ok((await dbOrder(o.orderId)).delivery.deliveredAt);
+  assert.equal(await hook(update("IN TRANSIT", "2026-12-04 10:00:00")), 200); // delivered stays delivered
+  assert.equal((await parcelOf(o, "S2")).status, "delivered");
+  assert.equal(await hook({ awb: "NOBODY", current_status: "DELIVERED" }), 200);
+});
+
+await t("parcels: nothing a buyer gets names the supplier or the booking service", async () => {
+  const { o } = await two();
+  fails(await parcels(o, "", { source: "supplier", lines: one("L1", 2), partner: "Mee-sho Express" }), 400, "VALIDATION_ERROR");
+  await add(o, { ...MEESHO, supplier: { ...MEESHO.supplier, name: "Rainbow Traders" }, partner: "Xpressbees", adminNote: "paid by UPI", lines: one("L1", 2), status: "ordered" });
+  fails(await parcels(o, "/S1", { buyerNote: "Coming from rainbow traders" }, "PATCH"), 400, "VALIDATION_ERROR");
+  fails(await parcels(o, "/S1/status", { status: "shipped", text: "Shipped by MEESHO" }), 400, "VALIDATION_ERROR");
+  await add(o, { source: "shiprocket", lines: one("L2") });
+  ok(await parcels(o, "/S2/courier/book"));
+  ok(await parcels(o, "/S2/courier/assign", { courierId: "1" }));
+  mails.length = 0;
+  ok(await parcels(o, "/S1/status", { status: "shipped", notifyBuyer: true }));
+  const awb = (await parcelOf(o, "S2")).sr.awb;
+  assert.equal(await hook({ awb, current_status: "SHIPPED", current_timestamp: "2026-12-01 10:00:00", scans: [{ date: "2026-12-01 10:00:00", "sr-status-label": "SHIPPED", activity: "Handed over via ShipRocket", location: "Delhi" }] }), 200);
+
+  const buyer = await view(o);
+  assert.equal(buyer.delivery.parcels.length, 2);
+  assert.deepEqual([buyer.delivery.parcels[0].partner, buyer.delivery.parcels[0].trackingNumber, buyer.delivery.parcels[0].trackingUrl], ["Xpressbees", null, null]);
+  assert.equal(buyer.delivery.parcels[1].trackingNumber, awb);
+  assert.equal(buyer.delivery.courier, null);
+  await until(() => mails.length >= 1, "parcel email");
+  const seen = JSON.stringify(buyer) + JSON.stringify(mails);
+  for (const secret of [/mee.?sho/i, /shiprocket/i, /rainbow/i, /MSH-9001/, /paid by UPI/, /12000/, /VL123456/]) assert.doesNotMatch(seen, secret);
+
+  // Staff can choose to show the supplier parcel's number, but a link that names the supplier stays hidden.
+  ok(await parcels(o, "/S1", { showTracking: true }, "PATCH"));
+  const shown = (await view(o)).delivery.parcels[0];
+  assert.deepEqual([shown.trackingNumber, shown.trackingUrl], ["VL123456", null]);
+  assert.deepEqual(ok(await parcels(o, "/preview", undefined, "GET")).parcels.map((p) => p.partner), ["Xpressbees", "Delhivery"]);
+});
+
+await t("parcels: the delivery code is shown only when staff say so, never kept in history, gone after delivery", async () => {
+  const { o } = await two();
+  await add(o, { ...MEESHO, lines: [{ lineId: "L1", quantity: 2 }, { lineId: "L2", quantity: 1 }], status: "ordered" });
+  fails(await parcels(o, "/S1/code", { code: "12" }, "PUT"), 400, "VALIDATION_ERROR");
+  ok(await parcels(o, "/S1/code", { code: "482913", visible: false }, "PUT"));
+  assert.equal((await view(o)).delivery.parcels[0].deliveryCode, null);
+  const saved = ok(await parcels(o, "/S1/code", { code: "482913", visible: true }, "PUT"));
+  assert.equal(saved.order.fulfilment.parcels[0].otp.code, "482913");
+  assert.equal((await view(o)).delivery.parcels[0].deliveryCode, "482913");
+  assert.doesNotMatch(JSON.stringify((await dbOrder(o.orderId)).history), /482913/);
+  ok(await parcels(o, "/S1/updates", { text: "Left the warehouse", location: "Surat", visible: true }));
+  const added = (await parcelOf(o, "S1")).events.find((e) => e.text === "Left the warehouse");
+  assert.ok((await view(o)).delivery.parcels[0].updates.some((u) => u.text === "Left the warehouse"));
+  ok(await parcels(o, `/S1/updates/${added.id}`, { visible: false }, "PATCH"));
+  assert.ok(!(await view(o)).delivery.parcels[0].updates.some((u) => u.text === "Left the warehouse"));
+  ok(await parcels(o, "/S1/status", { status: "delivered" }));
+  assert.equal((await view(o)).delivery.parcels[0].deliveryCode, null);
+  assert.equal((await parcelOf(o, "S1")).otp?.code, undefined);
+  assert.equal(await stage(o), "delivered");
+  // Staff can correct a mistake.
+  ok(await parcels(o, "/S1/status", { status: "in_transit" }));
+  assert.equal(await stage(o), "shipped");
+});
+
+await t("parcels: cancelling the order stops every parcel (courier automatically, supplier by hand)", async () => {
+  const { o } = await two();
+  await add(o, { ...MEESHO, lines: one("L1", 2), status: "ordered" });
+  await add(o, { source: "shiprocket", lines: one("L2") });
+  ok(await parcels(o, "/S2/courier/book"));
+  ok(await parcels(o, "/S2/courier/assign", { courierId: "1" }));
+  ship.calls.length = 0;
+  ok(await admin.call("PATCH", `/admin/orders/${o.orderId}/delivery`, { status: "cancelled", note: "Buyer called" }));
+  assert.deepEqual(ship.calls.filter((c) => c.path.startsWith("/orders/cancel")).map((c) => c.path), ["/orders/cancel/shipment/awbs", "/orders/cancel"]);
+  const [meesho, courier] = (await dbOrder(o.orderId)).shipments;
+  assert.deepEqual([courier.status, courier.void], ["cancelled", true]);
+  assert.deepEqual([meesho.status, meesho.void, meesho.todo.type], ["ordered", true, "cancel_supplier"]);
+  assert.equal((await view(o)).delivery.parcels.length, 0);
+  fails(await admin.call("DELETE", `/admin/orders/${o.orderId}`, { confirm: o.orderId, acknowledgeRefundOwed: true }), 409, "PARCEL_OPEN");
+  ok(await parcels(o, "/S1/resolve", { note: "Cancelled on the app" }));
+  assert.equal((await parcelOf(o, "S1")).status, "cancelled");
+  ok(await admin.call("DELETE", `/admin/orders/${o.orderId}`, { confirm: o.orderId, acknowledgeRefundOwed: true }));
+});
+
+await t("parcels: a failed courier cancellation stays visible, is retried, and a buyer's part cancel shrinks parcels", async () => {
+  const { o } = await two();
+  await add(o, { source: "own", lines: one("L1", 2) });
+  await add(o, { source: "shiprocket", lines: one("L2") });
+  ok(await parcels(o, "/S2/courier/book"));
+  ship.fail["/orders/cancel"] = 500;
+  await cartCancel(o, one("L2"));
+  let p = await parcelOf(o, "S2");
+  assert.deepEqual([p.void, p.todo.type], [true, "cancel_courier"]);
+  delete ship.fail["/orders/cancel"];
+  const { checkOpenParcels } = await import("../../services/kids/fulfilment/booking.js");
+  await checkOpenParcels();
+  p = await parcelOf(o, "S2");
+  assert.equal(p.status, "cancelled");
+  assert.equal(p.todo?.type, undefined);
+  await cartCancel(o, one("L1"));
+  const own = await parcelOf(o, "S1"); // nothing ordered yet: the unit is simply taken out
+  assert.deepEqual([own.lines[0].quantity, own.todo?.type], [1, undefined]);
+});
+
+await t("parcels: a buyer can't cancel what has already arrived", async () => {
+  const { o } = await two();
+  await add(o, { source: "own", lines: one("L1", 2), partner: "India Post" });
+  await add(o, { source: "own", lines: one("L2"), partner: "India Post" });
+  ok(await parcels(o, "/S1/status", { status: "delivered" }));
+  const seen = await view(o);
+  assert.deepEqual(seen.items.map((i) => i.cancellableQuantity), [0, 1]);
+  fails(await byKey(o, "cancel-quote", { lines: one("L1") }), 409, "NOT_CANCELLABLE");
+  const quote = ok(await byKey(o, "cancel-quote", {}));
+  assert.deepEqual(quote.lines.map((l) => l.lineId), ["L2"]);
+});
+
+await t("parcels: unclear booking answers, linking, sync, cancelling one parcel and rebooking", async () => {
+  const { o } = await two();
+  await add(o, { source: "shiprocket", lines: [{ lineId: "L1", quantity: 2 }, { lineId: "L2", quantity: 1 }] });
+  ship.fail["/orders/create/adhoc"] = 504;
+  fails(await parcels(o, "/S1/courier/book"), 502, "COURIER_ERROR");
+  assert.equal((await parcelOf(o, "S1")).todo.type, "check_booking");
+  ship.fail["/orders/create/adhoc"] = 422;
+  fails(await parcels(o, "/S1/courier/book"), 502, "COURIER_ERROR");
+  delete ship.fail["/orders/create/adhoc"];
+  ok(await parcels(o, "/S1/courier/link", { shiprocketOrderId: "777001", shipmentId: "888001", awb: "LINKAWB1" }));
+  ship.track = { shipment_track: [{ current_status: "Out For Delivery", courier_name: "Delhivery" }], shipment_track_activities: [{ date: "2026-12-02 09:00:00", activity: "Out for delivery", location: "Bengaluru", "sr-status-label": "OUT FOR DELIVERY" }] };
+  ok(await parcels(o, "/S1/courier/sync"));
+  assert.equal((await parcelOf(o, "S1")).status, "out_for_delivery");
+  // Paused: scans are recorded but hidden, and the step stays put.
+  ok(await parcels(o, "/S1", { autoUpdate: false }, "PATCH"));
+  await hook({ awb: "LINKAWB1", current_status: "DELIVERED", current_timestamp: "2026-12-09 10:00:00" });
+  assert.equal((await parcelOf(o, "S1")).status, "out_for_delivery");
+  ship.fail["/orders/cancel/shipment/awbs"] = 400;
+  fails(await parcels(o, "/S1/cancel", { reason: "Wrong box" }), 502, "COURIER_ERROR");
+  assert.equal((await parcelOf(o, "S1")).status, "out_for_delivery");
+  ok(await parcels(o, "/S1/cancel", { reason: "Cancelled in their dashboard", localOnly: true }));
+  delete ship.fail["/orders/cancel/shipment/awbs"];
+  assert.equal(await stage(o), "placed");
+  assert.ok(ok(await admin.call("GET", "/admin/fulfilment?view=to_order")).rows.some((r) => r.orderId === o.orderId));
+  assert.equal((await add(o, { source: "shiprocket", lines: one("L2") })).parcelId, "S2");
+  ok(await parcels(o, "/S2", undefined, "DELETE"));
+});
+
+await t("parcels: two clicks at once can't put the same unit in two parcels", async () => {
+  const { o } = await two();
+  const results = await Promise.all([1, 2, 3].map(() => parcels(o, "", { source: "own", lines: one("L2") })));
+  assert.equal(results.filter((r) => r.status === 200).length, 1);
+  assert.equal((await dbOrder(o.orderId)).shipments.length, 1);
+  fails(await admin.call("PATCH", `/admin/orders/${o.orderId}/parcels/S9`, {}), 404, "NOT_FOUND");
+});
+
+await t("parcels: an address change by staff is flagged on open parcels, and only admins can touch parcels", async () => {
+  const { o } = await two();
+  await add(o, { ...MEESHO, lines: one("L2"), status: "ordered" });
+  ok(await admin.call("PATCH", `/admin/orders/${o.orderId}`, { address: { ...ADDRESS, line1: "Flat 99, New Towers" } }));
+  assert.equal((await parcelOf(o, "S1")).todo.type, "address_changed");
+  const parent = await person();
+  assert.equal((await parent.call("GET", "/admin/fulfilment")).status, 403);
+  assert.equal((await parent.call("POST", `/admin/orders/${o.orderId}/parcels`, { source: "own", lines: one("L1") })).status, 403);
+  const board = ok(await admin.call("GET", "/admin/fulfilment?view=all&search=MSH-9001"));
+  assert.ok(board.rows.length >= 1);
+  const settings = ok(await admin.call("PATCH", "/admin/settings", { fulfilment: { hiddenWords: ["wholesale"] } })).settings;
+  assert.deepEqual(settings.fulfilment.hiddenWords, ["wholesale"]);
+  fails(await parcels(o, "/S1", { buyerNote: "From the wholesale market" }, "PATCH"), 400, "VALIDATION_ERROR");
+});
+
+await t("parcels: cancelling what was never put in a parcel brings the order step up to date", async () => {
+  const { o } = await two();
+  await add(o, { source: "own", lines: one("L1", 2) });
+  ok(await parcels(o, "/S1/status", { status: "delivered" }));
+  assert.equal(await stage(o), "shipped"); // L2 is not sent yet
+  await cartCancel(o, one("L2"));
+  assert.equal(await stage(o), "delivered");
+  assert.equal((await dbOrder(o.orderId)).delivery.unassigned, 0);
+});
+
+await t("parcels: saving without changes adds nothing, and refresh uses the newest scan in any order", async () => {
+  const { o } = await two();
+  await add(o, { source: "shiprocket", lines: one("L2") });
+  const before = (await dbOrder(o.orderId)).history.length;
+  const p = await parcelOf(o, "S1");
+  ok(await parcels(o, "/S1", { package: { weightKg: p.sr.package.weightKg, lengthCm: p.sr.package.lengthCm, breadthCm: p.sr.package.breadthCm, heightCm: p.sr.package.heightCm }, pickupLocation: "Home" }, "PATCH"));
+  assert.equal((await dbOrder(o.orderId)).history.length, before);
+  ok(await parcels(o, "/S1/courier/book"));
+  ok(await parcels(o, "/S1/courier/assign", { courierId: "1" }));
+  const awb = (await parcelOf(o, "S1")).sr.awb;
+  await hook({ awb, current_status: "PICKED UP", current_timestamp: "2026-12-01 12:00:00" });
+  ship.track = { shipment_track: [{ current_status: "Delivered" }], shipment_track_activities: [{ date: "2026-12-01 08:00:00", activity: "Manifested" }, { date: "2026-12-03 15:00:00", activity: "Delivered to customer" }] };
+  ok(await parcels(o, "/S1/courier/sync"));
+  assert.equal((await parcelOf(o, "S1")).status, "delivered");
+});
+
+globalThis.fetch = fetchBeforeShiprocket;
 
 server.close();
 redisServer.close();

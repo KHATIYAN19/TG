@@ -2,7 +2,7 @@
   draft -> published -> archived, plus the trash. Books and bundles share these steps:
     publish    only when complete            unpublish  back to draft
     archive    retired, kept for records     trash      hidden, can be restored (as a draft)
-    permanent  only from the trash, only if never sold
+    permanent  from anywhere (trash or not), only if never sold, confirmed by typing the slug
 */
 import { KidsError, handle } from "../../../services/kids/errors.js";
 import { assetsOf, deleteUnusedFiles } from "../../../services/kids/catalog/media.js";
@@ -15,9 +15,10 @@ const wrongState = (message) => new KidsError(409, "INVALID_STATE", message);
 /*
   publishProblems(doc)  -> issues that stop publishing
   guardRemoval(doc, action) -> throws if taking it out of the store would break something
+  afterDelete(doc)      -> clears whatever still points at a permanently deleted one
   view(doc)             -> the JSON sent back
 */
-export const createLifecycle = ({ entity, label, Model, publishProblems, guardRemoval = async () => {}, view }) => {
+export const createLifecycle = ({ entity, label, Model, publishProblems, guardRemoval = async () => {}, afterDelete = async () => {}, view }) => {
   const actions = {
     publish: async (doc) => {
       if (doc.status === "published") throw wrongState("It is already published.");
@@ -77,9 +78,8 @@ export const createLifecycle = ({ entity, label, Model, publishProblems, guardRe
     permanentDelete: handle(async (req, res) => {
       const { confirmSlug } = permanentDeleteSchema.parse(req.body);
       const doc = await findOrFail(Model, req.params.id, label, { trashed: true });
-      if (!doc.deletedAt) throw wrongState("Move it to the trash first.");
       if (doc.stats.unitsSold > 0) {
-        throw new KidsError(409, "HAS_SALES", "It has been sold, so its record must be kept. Leave it archived or in the trash.");
+        throw new KidsError(409, "HAS_SALES", "It has been sold, so its record must be kept for those orders. Archive it or move it to the trash instead.");
       }
       if (confirmSlug !== doc.slug) {
         throw new KidsError(400, "CONFIRMATION_MISMATCH", `Type the slug "${doc.slug}" to delete it for good.`);
@@ -89,6 +89,7 @@ export const createLifecycle = ({ entity, label, Model, publishProblems, guardRe
       const keys = assetsOf(doc).map((a) => a.key);
       await Model.deleteOne({ _id: doc._id });
       await record(req, entity, doc._id, "permanent_delete", { title: doc.title, slug: doc.slug });
+      await afterDelete(doc);
       await deleteUnusedFiles(keys);
       res.json({ success: true, message: `${label} deleted for good.` });
     }),

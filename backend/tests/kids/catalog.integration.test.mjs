@@ -206,7 +206,8 @@ await t("a title is enough for a draft; publishing lists exactly what is missing
   assert.equal(book.availability, "none");
   assert.equal(ok(await admin("POST", "/books", { title: "Just a Title" }), 201).book.slug, "just-a-title-2");
   const body = fails(await admin("POST", `/books/${book.id}/publish`), 422, "NOT_READY");
-  for (const p of ["description", "authors", "media.cover", "formats", "audience.ageMin"]) assert.ok(paths(body).includes(p), p);
+  for (const p of ["description", "categories", "media.cover", "formats", "audience.ageMin"]) assert.ok(paths(body).includes(p), p);
+  for (const p of ["authors", "languages", "pageCount"]) assert.ok(!paths(body).includes(p), p);
   assert.equal(ok(await admin("GET", `/books/${book.id}/checklist`)).ready, false);
 });
 
@@ -255,8 +256,14 @@ await t("update: only sent fields change; stale version is refused; a live book 
   fails(await admin("PATCH", `/books/${moon.id}`, { version: moon.version, title: "Stale" }), 409, "VERSION_CONFLICT");
   fails(await admin("PATCH", `/books/${moon.id}`, { title: "No version" }), 400, "VALIDATION_ERROR");
   fails(await admin("PATCH", `/books/${moon.id}`, { version: edited.version, formats: { physical: { stock: 99 } } }), 400, "VALIDATION_ERROR");
-  assert.ok(paths(fails(await admin("PATCH", `/books/${moon.id}`, { version: edited.version, authors: [] }), 422, "NOT_READY")).includes("authors"));
+  assert.ok(paths(fails(await admin("PATCH", `/books/${moon.id}`, { version: edited.version, categories: [] }), 422, "NOT_READY")).includes("categories"));
   assert.deepEqual((await reload(moon.id)).authors, ["Asha Rao"]);
+});
+
+await t("author, language and page count are optional: a live book works without them", async () => {
+  const bare = await makeBook("no-extras", { authors: [], languages: [], pageCount: null });
+  assert.equal(bare.status, "published");
+  assert.deepEqual(bare.publishIssues, []);
 });
 
 await t("format switches: virtual only or physical only; both off or incomplete is blocked when live", async () => {
@@ -391,7 +398,6 @@ await t("trash → restore → permanent delete (typed slug; never if sold; shar
   const ownFile = first.formats.digital.files[0].key;
   const remove = (id, confirmSlug) => admin("DELETE", `/books/${id}/permanent`, { confirmSlug });
 
-  fails(await remove(first.id, first.slug), 409, "INVALID_STATE");
   assert.equal(ok(await admin("DELETE", `/books/${first.id}`)).book.status, "draft");
   assert.equal(ok(await admin("GET", "/books?trash=true")).books.some((b) => b.id === first.id), true);
   assert.equal(ok(await admin("GET", "/books?search=bin")).total, 0);
@@ -409,6 +415,15 @@ await t("trash → restore → permanent delete (typed slug; never if sold; shar
   assert.equal(bucket.has(ownFile), false);
   assert.equal(bucket.has(shared), true, "still used by the second book");
   assert.equal((await reload(second.id)).media.cover.key, shared);
+});
+
+await t("permanent delete works without the trash, and other books forget the deleted one", async () => {
+  const gone = await makeBook("direct");
+  const fan = await makeBook("direct-fan", { merchandising: { relatedBooks: [gone.id] } });
+  fails(await admin("DELETE", `/books/${gone.id}/permanent`, { confirmSlug: "wrong" }), 400, "CONFIRMATION_MISMATCH");
+  ok(await admin("DELETE", `/books/${gone.id}/permanent`, { confirmSlug: gone.slug }));
+  assert.equal((await admin("GET", `/books/${gone.id}`)).status, 404);
+  assert.deepEqual((await reload(fan.id)).merchandising.relatedBooks, []);
 });
 
 await t("bulk actions report each book; bundles have the same lifecycle", async () => {
@@ -672,7 +687,7 @@ await t("store: only live, individually sold books are visible, to anyone", asyn
 });
 
 await t("store: full details, but never paid files, stock counts, SKUs, notes or ids of people", async () => {
-  const secretBook = await makeBook("shop-secret", { internalNotes: "SECRET-NOTE" });
+  const secretBook = await makeBook("shop-secret", { internalNotes: "SECRET-NOTE", internalLink: "https://supplier.example.com/SECRET-LINK" });
   const { book } = ok(await shop(`/books/${secretBook.slug}`));
   assert.equal(book.physical.pricePaise, 29900);
   assert.equal(book.physical.discountPercent, 25);
@@ -681,7 +696,7 @@ await t("store: full details, but never paid files, stock counts, SKUs, notes or
   assert.ok(book.images[0].url && book.images[0].srcset);
 
   const raw = JSON.stringify(ok(await shop(`/books/${secretBook.slug}`)));
-  for (const secret of ["SECRET-NOTE", "internalNotes", "createdBy", "updatedBy", "/ebook/", "unitsSold", "lowStockAt", "sku", "KB-MOON", "hsnCode", "\"stock\"", "\"files\"", "\"key\""]) {
+  for (const secret of ["SECRET-NOTE", "internalNotes", "SECRET-LINK", "internalLink", "createdBy", "updatedBy", "/ebook/", "unitsSold", "lowStockAt", "sku", "KB-MOON", "hsnCode", "\"stock\"", "\"files\"", "\"key\""]) {
     assert.ok(!raw.includes(secret), `leaked: ${secret}`);
   }
 });

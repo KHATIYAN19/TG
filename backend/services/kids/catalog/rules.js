@@ -34,8 +34,6 @@ export const bookPublishProblems = (book) => {
   const { physical, digital } = book.formats;
 
   need(book.description.length >= 30, "description", "Write a description of at least 30 characters");
-  need(book.authors.length > 0, "authors", "Add at least one author");
-  need(book.languages.length > 0, "languages", "Add the language");
   need(book.categories.length > 0, "categories", "Add at least one category");
   need(book.audience.ageMin != null && book.audience.ageMax != null, "audience.ageMin", "Set the age range");
   need(book.media.cover?.key, "media.cover", "Upload a cover image");
@@ -47,7 +45,6 @@ export const bookPublishProblems = (book) => {
     need(physical.sku, "formats.physical.sku", "Add a SKU for stock keeping");
     need(physical.weightGrams > 0, "formats.physical.weightGrams", "Add the weight (needed for shipping)");
     need((physical.cancellationFeePaise || 0) <= physical.pricePaise, "formats.physical.cancellationFeePaise", "The cancellation fee can't be more than the price");
-    need(book.pageCount > 0, "pageCount", "Add the page count");
     need(book.compliance.countryOfOrigin, "compliance.countryOfOrigin", "Add the country of origin");
     need(book.compliance.manufacturer, "compliance.manufacturer", "Add the printer or packer details");
     need(physical.freeShipping === false || physical.shippingChargePaise === 0, "formats.physical.shippingChargePaise", "Free shipping cannot have a shipping charge");

@@ -5,6 +5,7 @@
 */
 import { KIDS, kidsFrontendUrl } from "../../../config/kids.js";
 import { buildEmail, firstName, longDate, rupees } from "../emails/kit.js";
+import { buyerParcels } from "../fulfilment/buyerParcels.js";
 import { activeQuantity, itemsTitle } from "./itemRef.js";
 import { orderKey } from "./orderKey.js";
 
@@ -90,6 +91,31 @@ const returnText = (r) => {
   }[r.status];
 };
 
+/* ---------------- parcels ---------------- */
+
+/* [subject and title, first line, tag] about one parcel, from what the buyer may know of it. */
+const parcelText = (p) =>
+  ({
+    preparing: ["Your parcel is being prepared", "We're getting this parcel ready.", ["Preparing", "blue"]],
+    packed: ["Your parcel is packed", "This parcel is packed and will be collected soon.", ["Packed", "blue"]],
+    shipped: ["A parcel is on its way", "We've handed this parcel to the delivery partner.", ["Shipped", "blue"]],
+    in_transit: ["A parcel is on its way", "This parcel is on the way to you.", ["On the way", "blue"]],
+    out_for_delivery: ["Your parcel is out for delivery", "This parcel should reach you today. Please keep your phone nearby.", ["Out for delivery", "green"]],
+    delivery_failed: ["We missed you", "The delivery partner couldn't deliver this parcel. Please keep your phone reachable.", ["Delivery missed", "amber"]],
+    delivered: ["Your parcel has arrived", "This parcel is marked as delivered.", ["Delivered", "green"]],
+    returning: ["About your parcel", "This parcel is coming back to us. We'll be in touch about what happens next.", ["Returning", "amber"]],
+    returned: ["About your parcel", "This parcel came back to us. We'll be in touch about what happens next.", ["Returned", "amber"]],
+    delayed: ["Your parcel is delayed", "This parcel is delayed. We're sorting it out and will update you.", ["Delayed", "amber"]],
+  })[p.status];
+
+const parcelBlocks = (p, many) => [
+  {
+    type: "box", tone: "blue", title: many ? `Parcel ${p.number}: ${p.label}` : "Delivery partner",
+    lines: [p.partner, p.trackingNumber && `Tracking number: ${p.trackingNumber}`, p.note, p.deliveryCode && "A delivery code is on your order page. Share it only with the delivery person at your door."].filter(Boolean),
+  },
+  p.trackingUrl && { type: "link", label: many ? `Track parcel ${p.number}` : "Tracking page", url: p.trackingUrl },
+];
+
 /* ---------------- printed and cart orders ---------------- */
 
 const orderedItems = (order) =>
@@ -109,7 +135,7 @@ const paymentRows = (order) => [
 
 const STEP_AT = { awaiting_address: 0, placed: 1, packed: 1, shipped: 2, delivered: 3 };
 
-const printedEmail = ({ order, supportEmail }) => {
+const printedEmail = ({ order, supportEmail, settings }) => {
   const physical = order.kind === "physical";
   const d = order.delivery || { status: physical ? "awaiting_address" : "none" };
   const about = order.email?.about || "";
@@ -120,12 +146,18 @@ const printedEmail = ({ order, supportEmail }) => {
   const partial = !asked && !cancelled && about === "items_cancelled" && Boolean(order.cart && order.cancellations?.length);
   const refunding = !asked && !cancelled && about === "refund" && ["processing", "refunded"].includes(order.refund?.status);
   const byStore = order.cancellation?.by === "store";
+  const parcels = order.shipments?.length ? buyerParcels(order, settings) : [];
+  // News about one parcel; if it has since been cancelled, the mail speaks of the whole order.
+  const one = !cancelled && about.startsWith("parcel:") ? parcels.find((p) => p.id === about.slice(7)) : null;
 
   let subject; let title; let intro; let tag; let button = "View my order";
   if (asked) {
     [title, intro, tag] = returnText(asked);
     subject = title;
     tag = [asked.type === "refund" ? "Return" : "Replacement", tag];
+  } else if (one) {
+    [title, intro, tag] = parcelText(one);
+    [subject, button] = [title, "Track my order"];
   } else if (refunding) {
     [subject, title, intro] = refundUpdate(order);
     tag = ["Refund", "green"];
@@ -167,18 +199,20 @@ const printedEmail = ({ order, supportEmail }) => {
     hello: `Hi ${firstName(order.customer.name)},`,
     why: order.guest ? "The button above is your private link: don't forward this email." : "Log in and open My orders to see this order.",
     blocks: [
-      track && { type: "steps", at: STEP_AT[d.status] ?? 1 },
+      track && !one && { type: "steps", at: STEP_AT[d.status] ?? 1 },
       { type: "text", text: intro },
       asked?.messageToBuyer && { type: "box", tone: "blue", title: "Message from us", lines: [asked.messageToBuyer] },
       { type: "button", label: button, url: orderLink(order) },
       physical && downloads && !asked && !cancelled && { type: "box", tone: "blue", title: "Your printable books are ready", lines: ["Open your order with the button above to download and print them. No need to wait for the parcel."] },
       waiting && order.guest && { type: "text", muted: true, text: `You can also log in (or create an account) with ${order.customer.email}, open My orders and add the address there.` },
-      d.status === "shipped" && d.courier && track && { type: "box", tone: "blue", title: "Courier", lines: [`${d.courier}`, `Tracking number: ${d.trackingNumber}`] },
-      d.status === "shipped" && d.trackingUrl && track && { type: "link", label: "Courier tracking page", url: d.trackingUrl },
+      !parcels.length && d.status === "shipped" && d.courier && track && { type: "box", tone: "blue", title: "Courier", lines: [`${d.courier}`, `Tracking number: ${d.trackingNumber}`] },
+      !parcels.length && d.status === "shipped" && d.trackingUrl && track && { type: "link", label: "Courier tracking page", url: d.trackingUrl },
+      ...(one ? parcelBlocks(one, parcels.length > 1) : d.status === "shipped" && track ? parcels.filter((p) => p.status !== "preparing").flatMap((p) => parcelBlocks(p, parcels.length > 1)) : []),
+      one && { type: "items", title: "In this parcel", items: one.items.map((i) => ({ title: i.title, detail: `Qty ${i.quantity}` })) },
       asked && { type: "items", title: "In this request", items: asked.lines.map((l) => ({ title: l.title, detail: `Qty ${l.quantity}` })) },
       cancelledItems.length && { type: "items", title: "Cancelled", items: cancelledItems },
       money.length && { type: "rows", title: "Your refund", rows: money },
-      !asked && kept.length && { type: "items", title: partial ? "Still coming to you" : "Your items", items: kept },
+      !asked && !one && kept.length && { type: "items", title: partial ? "Still coming to you" : "Your items", items: kept },
       { type: "rows", title: "Order", rows: paymentRows(order) },
       d.address && !cancelled && !asked && !refunding && { type: "box", title: "Deliver to", lines: addressLines(d.address) },
     ],
@@ -190,10 +224,10 @@ const printedEmail = ({ order, supportEmail }) => {
 const nameOf = (file) => file.fileName || file.title || "book";
 
 /* attached: file names in THIS email. later: names only available from the website. */
-export const purchaseEmail = ({ order, attached, later, part, parts, supportEmail }) => {
+export const purchaseEmail = ({ order, attached, later, part, parts, supportEmail, settings }) => {
   // News about a refund or a request reads the same for every kind of order.
   const about = order.email?.about || "";
-  if (order.kind === "physical" || about === "refund" || about.startsWith("return:")) return printedEmail({ order, supportEmail });
+  if (order.kind === "physical" || about === "refund" || about.startsWith("return:")) return printedEmail({ order, supportEmail, settings });
   const title = itemsTitle(order);
   const bundle = Boolean(order.bundle?.title);
   const many = order.items.length > 1;

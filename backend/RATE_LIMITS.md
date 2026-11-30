@@ -4,6 +4,14 @@ Everything here is enforced on the **server** (the UI only mirrors it). Numbers 
 changed with the env var shown, with no code change. Redis cost note: budget limits use one `INCR` per
 allowed request (two on the first of a window). Locks cost one `MGET` per request in the flow.
 
+## Every request (per IP)
+| Rule | Default |
+|---|---|
+| Kids store, shop and admin (`/api/kids/*`) | 150 / min |
+| Everything else, except `/api/auth/*`, health checks, payment webhooks and signed-in CA admin calls | 50 / min |
+
+Both are in `Middleware/rateLimiter.js`. The per-route limits below still apply on top.
+
 ## Login (site-wide, `/api/auth/login`)
 | Rule | Default | Env |
 |---|---|---|

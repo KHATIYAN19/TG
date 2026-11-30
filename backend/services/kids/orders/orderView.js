@@ -2,30 +2,38 @@
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import { createDownloadUrl } from "../../storage/s3.js";
 import { publicAsset } from "../catalog/media.js";
+import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { KidsError } from "../errors.js";
+import { buyerParcels } from "../fulfilment/buyerParcels.js";
+import { hasLiveParcels } from "../fulfilment/rules.js";
 import { activeAccess } from "./checkout.js";
 import { orderReviews } from "../reviews.js";
 import { feeFor, isCancellable, owedPaise, refundedPaise } from "./cancellation.js";
-import { buyerBlock } from "./cartCancel.js";
+import { buyerBlock, buyerCancellable } from "./cartCancel.js";
 import { canPayFee, lineIdOf, lineOptions } from "./returns.js";
 import { activeQuantity, isDownload, itemDocs, itemId, itemsTitle, kindOf, stillBought } from "./itemRef.js";
 
 const past = (date) => Boolean(date && date <= new Date());
 
-const deliveryView = (d) =>
-  d?.status
+/* Orders sent in parcels show each parcel; the single courier fields are for the rest. */
+const deliveryView = (order, parcels) => {
+  const d = order.delivery;
+  return d?.status
     ? {
         status: d.status,
         address: d.address || null,
-        canEditAddress: ["awaiting_address", "placed", "packed"].includes(d.status),
+        canEditAddress: ["awaiting_address", "placed", "packed"].includes(d.status) && !hasLiveParcels(order),
+        parcels,
+        moreToCome: parcels.length > 0 && d.status !== "cancelled" && d.unassigned > 0,
         placedAt: d.placedAt || null,
         shippedAt: d.shippedAt || null,
         deliveredAt: d.deliveredAt || null,
-        courier: d.courier || null,
-        trackingNumber: d.trackingNumber || null,
-        trackingUrl: d.trackingUrl || null,
+        courier: parcels.length ? null : d.courier || null,
+        trackingNumber: parcels.length ? null : d.trackingNumber || null,
+        trackingUrl: parcels.length ? null : d.trackingUrl || null,
       }
     : null;
+};
 
 /* The buyer sees progress, not the gateway's problems. */
 const refundView = (order) => {
@@ -96,6 +104,8 @@ export const buyerView = async (order, { account } = {}) => {
   const reviewFor = await orderReviews(order, { account });
   const byId = await itemDocs(order.items, "media.cover slug status deletedAt");
   const state = accessState(order);
+  // `id` stays on the server: buyers know parcels only by their number.
+  const parcels = order.shipments?.length ? buyerParcels(order, await getStoreSettings()).map(({ id, ...parcel }) => parcel) : [];
 
   const items = await Promise.all(order.items.map(async (item) => {
     const doc = byId.get(String(itemId(item)));
@@ -116,7 +126,8 @@ export const buyerView = async (order, { account } = {}) => {
       quantity,
       cancelledQuantity: item.cancelledQuantity || 0,
       activeQuantity: left,
-      canCancel: Boolean(order.cart && left && (order.delivery?.stockShort || order.duplicateOf || item.cancellable !== false)),
+      cancellableQuantity: order.cart && left ? buyerCancellable(order, item) : 0,
+      canCancel: Boolean(order.cart && left && buyerCancellable(order, item)),
       nonCancellable: item.cancellable === false,
       returnedQuantity: item.returnedQuantity || 0,
       returnPolicy: item.returnPolicy?.returnDays || item.returnPolicy?.replacementDays
@@ -147,7 +158,7 @@ export const buyerView = async (order, { account } = {}) => {
       ? {
           shippingPaise: order.shippingPaise,
           discountPaise: order.coupon?.discountPaise || 0,
-          delivery: deliveryView(order.delivery),
+          delivery: deliveryView(order, parcels),
           canCancel: isCancellable(order),
           cancellationFeePaise: order.cart ? 0 : order.status === "paid" ? feeFor(order) : order.items.reduce((t, i) => t + (i.cancellationFeePaise || 0) * (i.quantity || 1), 0),
           ...cartView(order),

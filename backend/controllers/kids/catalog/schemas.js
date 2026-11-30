@@ -28,6 +28,8 @@ const isbn10Ok = (v) => /^\d{9}[\dX]$/.test(v) && [...v].reduce((sum, d, i) => s
 const isbn = (check, message) => z.preprocess((v) => (v === "" ? null : digits(v)), z.string().refine(check, message).nullable());
 
 export const httpsUrl = z.union([z.literal(""), str(500).url().startsWith("https://", "Use an https:// link")]);
+/* Admin only. Longer than httpsUrl: shop and drive links carry long query strings. https also keeps out javascript: links. */
+export const internalLink = z.union([z.literal(""), str(2000).url("Enter a full link").startsWith("https://", "Use an https:// link")]);
 
 export const asset = obj({
   key: str(600).min(1),
@@ -149,6 +151,7 @@ const bookShape = (physical) => ({
   }).partial(),
   seo,
   internalNotes: str(2000),
+  internalLink,
 });
 
 export const version = int(0, Number.MAX_SAFE_INTEGER);

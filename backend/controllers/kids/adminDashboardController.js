@@ -9,6 +9,7 @@ import KidsOrder from "../../models/kids/KidsOrder.js";
 import KidsProduct from "../../models/kids/KidsProduct.js";
 import KidsReview from "../../models/kids/KidsReview.js";
 import KidsUser from "../../models/kids/KidsUser.js";
+import { TO_ORDER } from "./orders/fulfilmentController.js";
 import { publicAsset } from "../../services/kids/catalog/media.js";
 import { handle } from "../../services/kids/errors.js";
 import { REFUND_CAN_START, REFUNDED_SUM } from "../../services/kids/orders/cancellation.js";
@@ -28,7 +29,7 @@ const productWatch = { deletedAt: null, status: "published", trackStock: { $ne: 
 
 /* Each of these is something an admin can act on. */
 const attention = async () => {
-  const [toPack, toShip, awaitingAddress, refundsDue, emailFailed, outOfStock, lowStock, productsOut, productsLow, returnsToReview] = await Promise.all([
+  const [toPack, toShip, awaitingAddress, refundsDue, emailFailed, outOfStock, lowStock, productsOut, productsLow, returnsToReview, parcelProblems, toOrder] = await Promise.all([
     KidsOrder.countDocuments({ status: "paid", "delivery.status": "placed" }),
     KidsOrder.countDocuments({ status: "paid", "delivery.status": "packed" }),
     KidsOrder.countDocuments({ status: "paid", "delivery.status": "awaiting_address" }),
@@ -39,8 +40,10 @@ const attention = async () => {
     KidsProduct.countDocuments({ ...productWatch, stock: { $lte: 0 } }),
     KidsProduct.countDocuments({ ...productWatch, stock: { $gt: 0 }, $expr: { $lte: ["$stock", "$lowStockAt"] } }),
     KidsOrder.countDocuments({ "returns.status": "requested" }),
+    KidsOrder.countDocuments({ "shipments.todo.type": { $exists: true } }), // orders with a parcel waiting on staff
+    KidsOrder.countDocuments(TO_ORDER),
   ]);
-  return { toPack, toShip, awaitingAddress, refundsDue, emailFailed, outOfStock, lowStock, productsOut, productsLow, returnsToReview };
+  return { toPack, toShip, awaitingAddress, refundsDue, emailFailed, outOfStock, lowStock, productsOut, productsLow, returnsToReview, parcelProblems, toOrder };
 };
 
 export const adminAttention = handle(async (req, res) => {

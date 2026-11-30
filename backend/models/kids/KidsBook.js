@@ -136,6 +136,7 @@ const kidsBookSchema = new Schema(
 
     seo: seoFields(),
     internalNotes: text(), // admin only
+    internalLink: text(), // admin only: e.g. supplier page, print file or sheet
     ...lifecycleFields(),
   },
   { timestamps: true, optimisticConcurrency: true, collection: `${KIDS.slug}_books` }

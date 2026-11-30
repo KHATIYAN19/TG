@@ -6,7 +6,7 @@
   centred card. Layout is tables and inline styles because mail apps ignore most modern CSS.
   Every value is escaped here; callers pass plain text.
 */
-import { KIDS, KIDS_DOMAIN, kidsFrontendUrl, kidsSupportEmail } from "../../../config/kids.js";
+import { KIDS, KIDS_DOMAIN, kidsEmailLogoUrl, kidsFrontendUrl, kidsSupportEmail } from "../../../config/kids.js";
 import { esc } from "../../mail/templates.js";
 
 const C = { plum: "#752670", ink: "#281830", muted: "#6b5f72", line: "#eee5d5", cream: "#fffbf3", sun: "#fbc626", green: "#0a7056" };
@@ -93,7 +93,7 @@ ${table(`<tr><td class="wrap" align="center" style="padding:0;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="card" style="max-width:560px;background:#ffffff;">
 <tr><td style="height:4px;background:${C.plum};font-size:0;line-height:0;">&nbsp;</td></tr>
 <tr><td class="pad" style="padding:12px 14px 4px;">
-<img src="${esc(site)}/email-logo.png" width="132" alt="${esc(KIDS.name)}" style="display:block;border:0;width:132px;height:auto;margin:0 0 12px;${FONT}font-size:22px;line-height:28px;font-weight:700;color:${C.plum};">
+<img src="${esc(kidsEmailLogoUrl())}" width="132" height="33" alt="${esc(KIDS.name)}" style="display:block;border:0;width:132px;height:auto;margin:0 0 12px;${FONT}font-size:22px;line-height:28px;font-weight:700;color:${C.plum};">
 ${tag ? `<p style="margin:0 0 6px;"><span style="display:inline-block;padding:3px 9px;border-radius:20px;background:${bg};color:${fg};font-size:12px;line-height:16px;font-weight:700;">${esc(tag[0])}</span></p>` : ""}
 <h1 style="margin:0 0 8px;font-size:20px;line-height:26px;color:${C.ink};">${esc(title)}</h1>
 ${hello ? p(hello) : ""}

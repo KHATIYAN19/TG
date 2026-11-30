@@ -3,6 +3,8 @@ import KidsOrder from "../../../models/kids/KidsOrder.js";
 import { publicAsset } from "../../../services/kids/catalog/media.js";
 import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { KidsError, handle } from "../../../services/kids/errors.js";
+import { adminParcels } from "../../../services/kids/fulfilment/adminView.js";
+import { hasLiveParcels } from "../../../services/kids/fulfilment/rules.js";
 import { escapeRegex } from "../../../services/kids/catalog/common.js";
 import { confirmOrder } from "../../../services/kids/orders/checkout.js";
 import { requestOrderEmail } from "../../../services/kids/orders/orderMail.js";
@@ -76,7 +78,9 @@ const view = (o) => {
           status: o.delivery.status, address: o.delivery.address || null, placedAt: o.delivery.placedAt || null,
           courier: o.delivery.courier || null, trackingNumber: o.delivery.trackingNumber || null, trackingUrl: o.delivery.trackingUrl || null,
           shippedAt: o.delivery.shippedAt || null, deliveredAt: o.delivery.deliveredAt || null, note: o.delivery.note || null,
-          stockShort: Boolean(o.delivery.stockShort), addressChangedAfterPacking: Boolean(o.delivery.addressChangedAfterPacking), nextSteps: NEXT_STEPS[o.delivery.status],
+          stockShort: Boolean(o.delivery.stockShort), addressChangedAfterPacking: Boolean(o.delivery.addressChangedAfterPacking),
+          // With parcels, the step follows them; only cancelling the order is done from here.
+          nextSteps: hasLiveParcels(o) ? NEXT_STEPS[o.delivery.status].filter((s) => s === "cancelled") : NEXT_STEPS[o.delivery.status],
         }
       : null,
     feeIfChargedPaise: o.kind === "physical" && o.status === "paid" ? feeFor(o) : 0,
@@ -91,6 +95,7 @@ const view = (o) => {
           canCheck: Boolean(o.refund.refundId) && ["processing", "unconfirmed", "initiating", "failed"].includes(o.refund.status),
         }
       : null,
+    fulfilment: adminParcels(o),
     bookId: String(itemId(o.items[0])), amountPaise: o.amountPaise, couponCode: o.coupon?.code || null,
     payment: {
       gateway: o.payment.gateway, mode: o.payment.mode || null, gatewayOrderId: o.payment.gatewayOrderId || null,
@@ -135,7 +140,7 @@ export const listOrders = handle(async (req, res) => {
   };
   if (search) {
     const pattern = new RegExp(escapeRegex(search), "i");
-    filter.$or = ["orderId", "customer.email", "customer.name", "items.title", "bundle.title", "coupon.code", "payment.paymentId", "payment.gatewayOrderId", "customer.phone", "delivery.address.phone", "delivery.address.pincode", "delivery.trackingNumber"].map((f) => ({ [f]: pattern }));
+    filter.$or = ["orderId", "customer.email", "customer.name", "items.title", "bundle.title", "coupon.code", "payment.paymentId", "payment.gatewayOrderId", "customer.phone", "delivery.address.phone", "delivery.address.pincode", "delivery.trackingNumber", "shipments.trackingNumber", "shipments.supplier.orderRef", "shipments.sr.awb"].map((f) => ({ [f]: pattern }));
   }
   const [orders, total, sales] = await Promise.all([
     KidsOrder.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit),
@@ -275,12 +280,13 @@ export const listReturns = handle(async (req, res) => {
 });
 
 /* One order with everything about it, for its own page. */
-const detail = async (o) => ({
+export const detail = async (o) => ({
   ...(await withCovers([view(o)]))[0],
   history: [...(o.history || [])].reverse().map((h) => ({ at: h.at, by: h.byName || "Admin", changes: h.changes })),
   edit: {
     stages: o.kind === "physical" && o.status === "paid" && o.delivery?.status ? EDITABLE_STAGES : [],
     canReopen: canReopen(o),
+    managedByParcels: hasLiveParcels(o),
   },
 });
 
@@ -383,6 +389,7 @@ const settingsView = (s) => {
     delivery: group(s.delivery),
     cancellation: group(s.cancellation),
     returns: group(s.returns),
+    fulfilment: group(s.fulfilment),
     digitalSalesEnabled: s.digitalSalesEnabled,
     physicalSalesEnabled: s.physicalSalesEnabled,
     email: {
@@ -407,7 +414,7 @@ export const updateSettings = handle(async (req, res) => {
   const settings = await getStoreSettings();
   if (body.digitalSalesEnabled !== undefined) settings.digitalSalesEnabled = body.digitalSalesEnabled;
   if (body.physicalSalesEnabled !== undefined) settings.physicalSalesEnabled = body.physicalSalesEnabled;
-  for (const name of ["email", "shop", "delivery", "cancellation", "returns"]) {
+  for (const name of ["email", "shop", "delivery", "cancellation", "returns", "fulfilment"]) {
     for (const [key, value] of Object.entries(body[name] || {})) settings[name][key] = value;
   }
   if (settings.cancellation.feeType === "percent" && settings.cancellation.feeValue > 100) {

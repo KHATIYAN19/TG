@@ -45,6 +45,17 @@ const schema = new mongoose.Schema(
       refundDeliveryOnFaultReturn: { type: Boolean, default: true }, // everything came back faulty
       policyText: { type: String, default: "", trim: true, maxlength: 1000 },
     },
+    /* Sending orders in parcels. */
+    fulfilment: {
+      emailBuyer: { type: Boolean, default: true }, // when a courier update moves a parcel on
+      defaultPartner: { type: String, default: "Delivery partner", trim: true, maxlength: 60 },
+      hiddenWords: { type: [String], default: [] }, // never shown to buyers, besides the built-in ones
+      pickupLocation: { type: String, default: "", trim: true, maxlength: 80 },
+      package: {
+        weightKg: { type: Number, default: 0.5, min: 0.01 }, lengthCm: { type: Number, default: 25, min: 1 },
+        breadthCm: { type: Number, default: 20, min: 1 }, heightCm: { type: Number, default: 5, min: 1 },
+      },
+    },
     email: {
       sendAfterPurchase: { type: Boolean, default: false }, // off until an admin switches it on
       attachFiles: { type: Boolean, default: true }, // send a copy of the book in the email

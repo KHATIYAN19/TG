@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { KIDS_GATEWAYS } from "../../../config/kids.js";
+import { packageSchema } from "./fulfilmentSchemas.js";
 import { buyerMobileProblem } from "../../../config/kidsDialCodes.js";
 import { INDIAN_STATES } from "../../../config/kidsStates.js";
 import { LIMITS, RETURN_REASONS, RETURN_TYPES } from "../../../config/kidsCatalog.js";
@@ -250,6 +251,13 @@ export const settingsSchema = z.strictObject({
     reclaimCouponBelowMinimum: z.boolean(),
     refundDeliveryOnFaultReturn: z.boolean(),
     policyText: text(1000),
+  }).partial().optional(),
+  fulfilment: z.strictObject({
+    emailBuyer: z.boolean(),
+    defaultPartner: text(60).min(2, "Enter a name"),
+    hiddenWords: z.array(text(40).min(3, "Use at least 3 letters")).max(40),
+    pickupLocation: text(80),
+    package: packageSchema,
   }).partial().optional(),
   digitalSalesEnabled: z.boolean().optional(),
   physicalSalesEnabled: z.boolean().optional(),

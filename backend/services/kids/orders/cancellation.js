@@ -12,6 +12,8 @@
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import { fetchRefund, refundPayment, PaymentError } from "../../payments/index.js";
 import { KidsError } from "../errors.js";
+import { afterUnitsCancelled } from "../fulfilment/reconcile.js";
+import { liveParcels } from "../fulfilment/rules.js";
 import { confirmOrder } from "./checkout.js";
 import { requestOrderEmail } from "./orderMail.js";
 import { cancellationFeeFor } from "./products.js";
@@ -34,6 +36,8 @@ const mail = async (order, about) => {
 export const isCancellable = (order) => {
   if (order.kind !== "physical" || order.cancellation?.at || order.access?.revokedAt) return false;
   if (order.cart && order.status === "paid") return !buyerBlock(order);
+  // One of its parcels has arrived: from here it is a return, not a cancellation.
+  if (liveParcels(order).some((p) => p.status === "delivered")) return false;
   // A single printed book its seller marked "can't be cancelled" (unless we couldn't supply it).
   if (order.status === "paid" && !order.delivery?.stockShort && !order.duplicateOf && order.items.some((i) => i.cancellable === false)) return false;
   return order.status === "paid" ? BUYER_CAN_CANCEL.includes(order.delivery?.status) : true;
@@ -93,7 +97,7 @@ export const cancelPaid = async (order, { by, reason, feePaise }) => {
   const now = new Date();
   const refundPaise = order.amountPaise - feePaise;
   const updated = await KidsOrder.findOneAndUpdate(
-    { _id: order._id, status: "paid", "delivery.status": stage, "delivery.stockShort": order.delivery.stockShort, "cancellation.at": null },
+    { _id: order._id, status: "paid", "delivery.status": stage, "delivery.stockShort": order.delivery.stockShort, "cancellation.at": null, shipmentVersion: order.shipmentVersion || { $in: [0, null] } },
     {
       $set: {
         "delivery.status": "cancelled",
@@ -107,6 +111,7 @@ export const cancelPaid = async (order, { by, reason, feePaise }) => {
   );
   if (!updated) throw new KidsError(409, "VERSION_CONFLICT", "This order just changed. Please check it and try again.");
   if (stage !== "shipped") await restock(updated._id); // a sent parcel is added back by hand when it returns
+  await afterUnitsCancelled(updated);
   await mail(updated);
   return KidsOrder.findById(updated._id);
 };

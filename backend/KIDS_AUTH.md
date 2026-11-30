@@ -7,7 +7,8 @@ Base URL: `{BACKEND_URL}/api/kids`. Accounts are separate from Target Trek accou
 ```bash
 # backend/.env
 # KIDS_PRODUCT_NAME=thedoodle    # optional; the default is thedoodle
-# KIDS_MAIL_FROM=no-reply@thedoodle.in   # only after thedoodle.in is verified with the mail provider
+# KIDS_MAIL_FROM=                # default no-reply@thedoodle.in (the mail provider must have the domain verified)
+# KIDS_EMAIL_LOGO_URL=           # default https://thedoodle.in/email-logo.png
 # KIDS_SUPPORT_EMAIL=            # default help@thedoodle.in
 KIDS_LOGIN_OTP_ROLES=admin       # empty = nobody gets a login code
 KIDS_FRONTEND_URL=               # optional in production; the default is https://thedoodle.in

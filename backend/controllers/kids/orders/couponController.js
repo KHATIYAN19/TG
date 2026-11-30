@@ -55,3 +55,10 @@ export const updateCoupon = handle(async (req, res) => {
   await coupon.save();
   res.json({ success: true, message: "Coupon saved.", coupon: view(coupon) });
 });
+
+/* Safe even after use: every order keeps its own copy of the discount and the rules it was given. */
+export const deleteCoupon = handle(async (req, res) => {
+  const coupon = await KidsCoupon.findByIdAndDelete(req.params.id);
+  if (!coupon) throw new KidsError(404, "NOT_FOUND", "Coupon not found.");
+  res.json({ success: true, message: `Coupon ${coupon.code} deleted for good.` });
+});

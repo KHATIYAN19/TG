@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { CANCEL_FEE_TYPES, GST_RATES, ITEM_FEE_TYPES, LIMITS, PRODUCT_TYPES, STATUSES } from "../../../config/kidsCatalog.js";
-import { asset, assets, bool, clearable, int, money, obj, seo, sku, slug, str, strList, version, videoList, flag, httpsUrl } from "./schemas.js";
+import { asset, assets, bool, clearable, int, money, obj, seo, sku, slug, str, strList, version, videoList, flag, httpsUrl, internalLink } from "./schemas.js";
 
 const spec = obj({ name: str(60).min(1, "Name the detail"), value: str(200).min(1, "Fill in the detail") });
 
@@ -51,6 +51,7 @@ const shape = {
   merchandising: obj({ badge: str(30), isFeatured: bool, isNewArrival: bool, showReviews: bool, reviewsShown: int(1, 50), position: int(1, 9999) }).partial(),
   seo,
   internalNotes: str(2000),
+  internalLink,
 };
 
 // Opening stock is set on create. After that it changes only through PATCH /products/:id/stock.

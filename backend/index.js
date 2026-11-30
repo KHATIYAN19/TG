@@ -120,6 +120,7 @@ import cspReportRoute from "./routes/cspReportRoute.js";
 import kidsRoutes from "./routes/kids/kidsRoutes.js";
 import { kidsPaymentWebhook } from "./controllers/kids/orders/buyerController.js";
 import { startKidsOrderJobs } from "./services/kids/orders/jobs.js";
+import { courierWebhook } from "./controllers/kids/orders/courierWebhook.js";
 import { startKidsVideoWorker } from "./services/kids/video/processor.js";
 import caRoutes from "./routes/ca/caRoutes.js";
 import { paymentWebhook as caPaymentWebhook } from "./controllers/ca/booking/paymentController.js";
@@ -449,6 +450,9 @@ app.post(
   express.raw({ type: "*/*", limit: "1mb" }),
   kidsPaymentWebhook
 );
+
+/* Kids store courier tracking updates (token in x-api-key). The courier does not allow its own name in this address. */
+app.post("/api/kids/delivery/updates", express.json({ limit: "512kb" }), courierWebhook);
 
 /* CA guidance booking payment webhooks (any gateway): raw body for signature checks. */
 app.post(

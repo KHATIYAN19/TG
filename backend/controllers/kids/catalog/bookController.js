@@ -41,6 +41,7 @@ const summary = async (book) => {
       ? { pricePaise: digital.pricePaise, mrpPaise: digital.mrpPaise, isFree: digital.isFree, fileCount: digital.files.length }
       : null,
     isFeatured: book.merchandising.isFeatured, position: book.merchandising.position,
+    internalLink: book.internalLink || "",
     unitsSold: book.stats.unitsSold, updatedAt: book.updatedAt, deletedAt: book.deletedAt,
   };
 };
@@ -262,6 +263,7 @@ export const bookLifecycle = createLifecycle({
   Model: KidsBook,
   publishProblems: async (book) => [...bookConsistency(book), ...(await publishIssuesOf(book))],
   view: bookView,
+  afterDelete: (book) => KidsBook.updateMany({ "merchandising.relatedBooks": book._id }, { $pull: { "merchandising.relatedBooks": book._id } }),
   /* Live bundles need their books live. A bundle of any kind keeps its books out of the trash. */
   guardRemoval: async (book, action) => {
     const removing = action === "trash" || action === "delete";
