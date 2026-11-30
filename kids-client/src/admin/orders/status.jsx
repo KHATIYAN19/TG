@@ -26,7 +26,7 @@ export function Fulfilment({ order }) {
   return order.access.revokedAt ? <Badge tone="red">Access removed</Badge> : <Badge tone="green">Download ready</Badge>;
 }
 
-export const KindBadge = ({ kind }) => <Badge plain tone={kind === "physical" ? "amber" : "blue"}>{kind === "physical" ? "Delivery" : "Digital"}</Badge>;
+export const KindBadge = ({ kind }) => <Badge plain tone={kind === "physical" ? "amber" : "blue"}>{kind === "physical" ? "Delivery" : "Download"}</Badge>;
 
 export const itemSummary = (order) =>
   order.isCart ? order.title : order.kind === "physical" ? `${order.items[0].title} × ${order.quantity}` : order.title;

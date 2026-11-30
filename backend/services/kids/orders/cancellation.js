@@ -52,7 +52,7 @@ export const feeFor = (order) => {
 };
 
 const refuse = (order) => {
-  if (order.kind !== "physical") throw new KidsError(409, "NOT_CANCELLABLE", "Digital books can't be cancelled or refunded.");
+  if (order.kind !== "physical") throw new KidsError(409, "NOT_CANCELLABLE", "Printable books can't be cancelled. If the book offers a refund, ask for it from your order.");
   if (order.cancellation?.at || order.delivery?.status === "cancelled") throw new KidsError(409, "ORDER_CANCELLED", "This order is already cancelled.");
   if (order.delivery?.status === "delivered") throw new KidsError(409, "NOT_CANCELLABLE", "This order has been delivered, so it can't be cancelled. Please contact support.");
   if (!isCancellable(order)) throw new KidsError(409, "NOT_CANCELLABLE", "This order can't be cancelled. Please contact support.");

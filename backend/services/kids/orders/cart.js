@@ -10,7 +10,7 @@ import KidsProduct from "../../../models/kids/KidsProduct.js";
 import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { KidsError } from "../errors.js";
 import { applyCoupon, discountFor } from "./coupons.js";
-import { MIN_PAISE, bundleBooks, hasStock, liveBundleFilter, shares } from "./products.js";
+import { MIN_PAISE, bookPrice, bundleBooks, hasStock, isBuyable, liveBundleFilter, printablePolicy, shares } from "./products.js";
 
 const rupees = (paise) => `Rs ${(paise / 100).toLocaleString("en-IN")}`;
 
@@ -135,6 +135,18 @@ const KINDS = {
     },
     path: (slug) => `/books/${slug}`,
   },
+  printable: {
+    Model: KidsBook,
+    filter: (slug) => ({ slug, status: "published", deletedAt: null, "merchandising.soldIndividually": { $ne: false } }),
+    sale: (book, settings) => ({
+      listed: isBuyable(book, settings),
+      // One copy is all a family needs: there is no stock to count.
+      stock: { trackStock: false }, pricePaise: bookPrice(book), mrpPaise: book.formats.digital.mrpPaise, sku: undefined, maxPerOrder: 1,
+      freeShipping: true, cancellable: false, dispatchDays: 0,
+      feeRule: { type: "none", value: 0 }, returnPolicy: printablePolicy(book, settings),
+    }),
+    path: (slug) => `/books/${slug}?format=printable`,
+  },
   product: {
     Model: KidsProduct,
     filter: (slug) => ({ slug, status: "published", deletedAt: null }),
@@ -248,9 +260,13 @@ export const priceCart = async ({ items, couponCode, email, settings }) => {
     }
   }
 
-  const allShipFree = good.length > 0 && good.every((l) => l.freeShipping);
+  // Only things that go in the parcel count towards delivery.
+  const shipped = good.filter((l) => l.kind !== "printable");
+  const shippedPaise = shipped.reduce((t, l) => t + l.pricePaise * l.quantity, 0);
+  const allShipFree = shipped.length > 0 && shipped.every((l) => l.freeShipping);
   // Free delivery is judged on the items, before the coupon, so using a coupon never adds a delivery charge.
-  const shippingPaise = deliveryFor(subtotalPaise, allShipFree, config.delivery);
+  const shippingPaise = deliveryFor(shippedPaise, allShipFree, config.delivery);
+  const printableOnly = lines.length > 0 && lines.every((l) => l.kind === "printable");
   const parts = shares(discountPaise, good.map((l) => l.pricePaise * l.quantity));
   good.forEach((l, i) => { l.discountPaise = parts[i]; });
 
@@ -270,12 +286,14 @@ export const priceCart = async ({ items, couponCode, email, settings }) => {
     mrpSavingPaise: mrpPaise - subtotalPaise,
     discountPaise,
     shippingPaise,
+    shippedPaise,
+    printableOnly,
     totalPaise: subtotalPaise - discountPaise + shippingPaise,
     freeDelivery: {
       abovePaise: threshold,
-      chargePaise: config.delivery.chargePaise,
-      shortPaise: shippingPaise && threshold ? Math.max(0, threshold - subtotalPaise) : 0,
-      unlocked: !shippingPaise && subtotalPaise > 0,
+      chargePaise: shipped.length ? config.delivery.chargePaise : 0,
+      shortPaise: shippingPaise && threshold ? Math.max(0, threshold - shippedPaise) : 0,
+      unlocked: !shippingPaise && shippedPaise > 0,
     },
     offers: await offersFor(subtotalPaise),
     ready: !blocked,
@@ -283,9 +301,25 @@ export const priceCart = async ({ items, couponCode, email, settings }) => {
   };
 };
 
+/* The files a buyer of this book gets, with its limits. */
+export const downloadOf = (book) => {
+  const d = book.formats.digital;
+  return {
+    files: d.files.map((x) => ({ fileId: String(x._id), key: x.key, fileName: x.fileName, title: x.title, contentType: x.contentType, size: x.size })),
+    accessDays: d.accessDays,
+    maxDownloads: d.maxDownloads,
+  };
+};
+
+const printableItem = (l, index) => ({
+  lineId: `L${index + 1}`, book: l.doc._id, format: "digital", title: l.title, slug: l.slug, quantity: 1, cancelledQuantity: 0,
+  pricePaise: l.pricePaise, mrpPaise: l.mrpPaise, discountPaise: l.discountPaise || 0, freeShipping: true, cancellable: false,
+  feeRule: l.feeRule, returnPolicy: l.returnPolicy, returnedQuantity: 0, cancellationFeePaise: 0, ...downloadOf(l.doc),
+});
+
 /* What is copied onto the order for each line. */
 export const cartItems = (lines) =>
-  lines.map((l, index) => ({
+  lines.map((l, index) => (l.kind === "printable" ? printableItem(l, index) : {
     lineId: `L${index + 1}`,
     ...(l.kind === "product" ? { product: l.doc._id }
       : l.kind === "bundle" ? { bundle: l.doc._id, parts: l.books.map((b) => ({ book: b._id, title: b.title, stockTaken: 0 })) }

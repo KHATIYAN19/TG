@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import Button from "../ui/Button.jsx";
 import Modal from "../ui/Modal.jsx";
-import { Badge, Empty, PageHeader, Spinner, TableSkeleton, Thumb, Toast } from "../ui/index.jsx";
+import { Badge, Empty, PageHeader, Spinner, TableSkeleton, Thumb } from "../ui/index.jsx";
 import { Package, Plus } from "@phosphor-icons/react";
 import { PRODUCT } from "../../config/product.js";
 import { useSubmit } from "../../hooks/useSubmit.js";
@@ -52,10 +52,10 @@ function Editor({ bundle, onSaved, onClose }) {
       let saved = bundle
         ? (await adminApi.updateBundle(bundle.id, { ...body, version: bundle.version })).bundle
         : (await adminApi.createBundle(body)).bundle;
-      onSaved(saved, "Bundle saved.", true);
+      onSaved(saved);
       if (publish && saved.status !== "published") {
         saved = (await adminApi.bundleAction(saved.id, "publish")).bundle;
-        onSaved(saved, "Bundle published. It is now in the shop.", true);
+        onSaved(saved);
       }
       onClose();
     }, {
@@ -113,22 +113,20 @@ function Editor({ bundle, onSaved, onClose }) {
 export default function BundlesPage() {
   const [bundles, setBundles] = useState(null);
   const [failure, setFailure] = useState(null);
-  const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState(null); // null = closed, {} = new
 
   const load = useCallback(() => { adminApi.bundles().then((r) => { setBundles(r.bundles); setFailure(null); }, setFailure); }, []);
   useEffect(() => { document.title = `Bundles | ${PRODUCT.name} admin`; load(); }, [load]);
 
-  const act = async (work, message) => {
-    setNotice(""); setFailure(null);
-    try { await work(); setNotice(message); load(); } catch (error) { setFailure(error); window.scrollTo(0, 0); }
+  const act = async (work) => {
+    setFailure(null);
+    try { await work(); load(); } catch (error) { setFailure(error); window.scrollTo(0, 0); }
   };
   const open = (id) => adminApi.bundle(id).then((r) => setEditing({ bundle: r.bundle }), setFailure);
 
   return (
     <div className="space-y-5">
       <PageHeader title="Bundles" text="Two or more printed books sold together as one set." actions={<Button type="button" onClick={() => setEditing({})}><Plus size={16} weight="bold" aria-hidden="true" /> New bundle</Button>} />
-      <Toast message={notice} onClose={() => setNotice("")} />
       {failure && <ErrorNote error={failure} />}
       <section className="card overflow-hidden">
         {!bundles && !failure && <TableSkeleton rows={4} />}
@@ -147,9 +145,9 @@ export default function BundlesPage() {
                       <span className="flex flex-wrap justify-end gap-1.5">
                         <Button type="button" size="sm" variant="outline" onClick={() => open(b.id)}>Edit</Button>
                         {b.status === "published"
-                          ? <Button type="button" size="sm" variant="outline" onClick={() => act(() => adminApi.bundleAction(b.id, "unpublish"), "Bundle taken out of the shop.")}>Unpublish</Button>
-                          : <Button type="button" size="sm" onClick={() => act(() => adminApi.bundleAction(b.id, "publish"), "Bundle published.")}>Publish</Button>}
-                        <Button type="button" size="sm" variant="dangerOutline" onClick={() => window.confirm(`Move "${b.title}" to the trash?`) && act(() => adminApi.trashBundle(b.id), "Bundle moved to the trash.")}>Trash</Button>
+                          ? <Button type="button" size="sm" variant="outline" onClick={() => act(() => adminApi.bundleAction(b.id, "unpublish"))}>Unpublish</Button>
+                          : <Button type="button" size="sm" onClick={() => act(() => adminApi.bundleAction(b.id, "publish"))}>Publish</Button>}
+                        <Button type="button" size="sm" variant="dangerOutline" onClick={() => window.confirm(`Move "${b.title}" to the trash?`) && act(() => adminApi.trashBundle(b.id))}>Trash</Button>
                       </span>
                     </td>
                   </tr>
@@ -161,7 +159,7 @@ export default function BundlesPage() {
       </section>
       {editing && (
         <Editor key={editing.bundle?.id || "new"} bundle={editing.bundle} onClose={() => setEditing(null)}
-          onSaved={(saved, message) => { setNotice(message); load(); setEditing((e) => e && { bundle: saved }); }} />
+          onSaved={(saved) => { load(); setEditing((e) => e && { bundle: saved }); }} />
       )}
     </div>
   );

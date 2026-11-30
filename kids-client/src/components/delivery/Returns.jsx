@@ -75,23 +75,22 @@ function Request({ request, order, orderKey, onChange }) {
 
 export default function Returns({ order, orderKey, onChange }) {
   const [open, setOpen] = useState(false);
-  const [notice, setNotice] = useState("");
   const canAsk = order.items.some((i) => i.returnOptions);
   const requests = order.returns || [];
+  const downloadsOnly = order.items.every((i) => i.printable);
   if (!canAsk && !requests.length) {
-    return order.delivery?.status === "delivered" ? <p className="text-xs text-muted">Nothing in this order can be returned or replaced online. If something is wrong, contact support.</p> : null;
+    return order.delivery?.status === "delivered" && !downloadsOnly ? <p className="text-xs text-muted">Nothing in this order can be returned or replaced online. If something is wrong, contact support.</p> : null;
   }
   const refund = requests.some((r) => r.result?.refundPaise) ? order.refund : null;
 
   return (
     <section aria-label="Returns and replacements" className="space-y-3 rounded-2xl bg-grape-soft p-4 text-sm">
-      <h3 className="flex items-center gap-2 text-base font-semibold"><ArrowsClockwise size={20} weight="duotone" className="text-primary" aria-hidden="true" /> Returns and replacements</h3>
-      {canAsk && <p>Something not right? You can still ask for a refund or replacement on the items that offer it.</p>}
-      {notice && <Alert tone="success">{notice}</Alert>}
+      <h3 className="flex items-center gap-2 text-base font-semibold"><ArrowsClockwise size={20} weight="duotone" className="text-primary" aria-hidden="true" /> {downloadsOnly ? "Refunds" : "Returns and replacements"}</h3>
+      {canAsk && <p>Something not right? You can still ask on the items that offer it.</p>}
       {requests.length > 0 && <ul className="space-y-2">{requests.map((r) => <Request key={r.id} request={r} order={order} orderKey={orderKey} onChange={onChange} />)}</ul>}
       {refund && refund.amountPaise > 0 && <p><strong>Refunded so far {rupees(refund.refundedPaise)} of {rupees(refund.amountPaise)}.</strong> {REFUND[refund.status]}</p>}
-      {canAsk && <Button type="button" size="sm" variant="primary" onClick={() => { setNotice(""); setOpen(true); }}>Return or replace items</Button>}
-      {open && <ReturnDialog order={order} orderKey={orderKey} onClose={() => setOpen(false)} onDone={(next, message) => { setOpen(false); setNotice(message); onChange(next); }} />}
+      {canAsk && <Button type="button" size="sm" variant="primary" onClick={() => setOpen(true)}>{downloadsOnly ? "Ask for a refund" : "Return or replace items"}</Button>}
+      {open && <ReturnDialog order={order} orderKey={orderKey} onClose={() => setOpen(false)} onDone={(next) => { setOpen(false); onChange(next); }} />}
     </section>
   );
 }

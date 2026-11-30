@@ -12,7 +12,7 @@ import DeleteOrders from "../orders/DeleteOrders.jsx";
 import { amount, KindBadge, ModeBadge, PaymentBadge, RefundBadge } from "../orders/status.jsx";
 import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
-import { Avatar, ClearFilters, dateTime, Empty, PageHeader, Pagination, SearchInput, SelectionBar, Stat, TableSkeleton, Tabs, Toast, useRowLink } from "../ui/index.jsx";
+import { Avatar, ClearFilters, dateTime, Empty, PageHeader, Pagination, SearchInput, SelectionBar, Stat, TableSkeleton, Tabs, useRowLink } from "../ui/index.jsx";
 import { useList } from "../ui/useList.js";
 
 const fetchPayments = (query) => adminApi.payments({ ...query, limit: 25 });
@@ -35,7 +35,6 @@ export default function PaymentsPage() {
   const { query, data } = list;
   const [selected, setSelected] = useState([]);
   const [deleting, setDeleting] = useState(null);
-  const [notice, setNotice] = useState("");
   const [problems, setProblems] = useState([]);
   const row = useRowLink();
 
@@ -57,7 +56,6 @@ export default function PaymentsPage() {
       {showTest ? <Totals title="Test payments (not real money)" t={test} /> : null}
       {data?.deletedCount > 0 && <p className="text-[13px] text-muted">{data.deletedCount} order{data.deletedCount > 1 ? "s have" : " has"} been permanently deleted and {data.deletedCount > 1 ? "are" : "is"} not in these totals.</p>}
 
-      <Toast message={notice} onClose={() => setNotice("")} />
       {problems.length > 0 && <Alert>Not deleted:<ul className="list-disc pl-4">{problems.map((p) => <li key={p.orderId}>{p.orderId}: {p.message}</li>)}</ul></Alert>}
       {list.failure && <ErrorNote error={list.failure} />}
 
@@ -115,7 +113,7 @@ export default function PaymentsPage() {
 
       {deleting && (
         <DeleteOrders orders={deleting} onClose={() => setDeleting(null)}
-          onDone={(message, failures) => { setNotice(message); setProblems(failures); setSelected([]); list.load(); }} />
+          onDone={(failures) => { setProblems(failures); setSelected([]); list.load(); }} />
       )}
     </div>
   );

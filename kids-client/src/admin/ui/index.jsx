@@ -1,7 +1,7 @@
 /* The shared parts of the admin. Specification: kids-client/ADMIN_DESIGN.md. */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, BookOpen, CaretLeft, CaretRight, CheckCircle, DotsThree, MagnifyingGlass, Tray, X } from "@phosphor-icons/react";
+import { ArrowLeft, BookOpen, CaretLeft, CaretRight, DotsThree, MagnifyingGlass, Tray, X } from "@phosphor-icons/react";
 
 import Button from "./Button.jsx";
 
@@ -219,28 +219,6 @@ export const MenuItem = ({ Icon, children, danger, to, ...props }) => {
   return to ? <Link to={to} className={classes}>{inner}</Link> : <button type="button" className={classes} {...props}>{inner}</button>;
 };
 export const MenuDivider = () => <hr className="my-1 border-line" />;
-
-/* A short "done" message in the corner. It leaves by itself and doesn't move the page. */
-export function Toast({ message, onClose }) {
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    if (!message) return undefined;
-    const timer = setTimeout(() => close.current(), 5000);
-    return () => clearTimeout(timer);
-  }, [message]);
-  return (
-    <div role="status" aria-live="polite" className="pointer-events-none fixed bottom-20 right-4 z-50 max-w-[calc(100%-2rem)]">
-      {message && (
-        <div className="toast pointer-events-auto flex items-center gap-3 rounded-xl border border-line bg-surface py-3 pl-4 pr-2">
-          <CheckCircle size={22} weight="fill" className="shrink-0 text-success" aria-hidden="true" />
-          <span className="min-w-0 font-semibold">{message}</span>
-          <button type="button" aria-label="Dismiss message" onClick={onClose} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2"><X size={14} weight="bold" aria-hidden="true" /></button>
-        </div>
-      )}
-    </div>
-  );
-}
 
 /* ---------- loading ---------- */
 

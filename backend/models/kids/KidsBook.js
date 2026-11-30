@@ -109,6 +109,10 @@ const kidsBookSchema = new Schema(
         accessDays: { type: Number, default: 0, min: 0 }, // 0 = lifetime
         maxDownloads: { type: Number, default: 5, min: 0 }, // 0 = unlimited
         allowOnlineReading: { type: Boolean, default: true },
+        /* Money back on a download, counted from payment. 0 = not offered. A download can't be "replaced". */
+        returnDays: { type: Number, default: 0, min: 0 },
+        returnFeeType: { type: String, enum: ["none", "flat", "percent"], default: "none" },
+        returnFeeValue: { type: Number, default: 0, min: 0 }, // paise, or percent
       },
     },
 

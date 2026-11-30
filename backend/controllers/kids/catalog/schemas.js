@@ -84,6 +84,9 @@ const digital = obj({
   accessDays: int(0, 3650),
   maxDownloads: int(0, 100),
   allowOnlineReading: bool,
+  returnDays: int(0, 90),
+  returnFeeType: z.enum(ITEM_FEE_TYPES),
+  returnFeeValue: money,
 }).partial();
 
 const bookShape = (physical) => ({

@@ -6,17 +6,20 @@ import { Link } from "react-router-dom";
 import { Package } from "@phosphor-icons/react";
 
 import { rupees } from "../../lib/money.js";
+import PrintableArt from "./PrintableArt.jsx";
 import SmartImage from "./SmartImage.jsx";
 import { RatingLine } from "./Stars.jsx";
 
 const BG = ["bg-sky-soft", "bg-sun-soft", "bg-mint-soft", "bg-coral-soft", "bg-grape-soft"];
 const tint = (text) => BG[[...text].reduce((t, c) => t + c.charCodeAt(0), 0) % BG.length];
 
-export default function Tile({ to, title, image, kicker, badge, flag, rating, price, mrp, discount, priceNote, note, eager, children }) {
+export default function Tile({ to, title, image, kicker, badge, flag, rating, price, mrp, discount, priceNote, note, eager, printable, children }) {
   return (
     <li className="group flex min-w-0 flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-card transition duration-200 hover:-translate-y-1 hover:shadow-soft">
-      <Link to={to} tabIndex={-1} aria-hidden="true" className={`relative block aspect-square overflow-hidden ${tint(title)}`}>
-        {image
+      <Link to={to} tabIndex={-1} aria-hidden="true" className={`relative block aspect-square overflow-hidden ${printable ? "bg-gradient-to-br from-grape-soft via-sun-soft to-mint-soft" : tint(title)}`}>
+        {printable
+          ? <span className="grid h-full place-items-center p-5"><PrintableArt image={image} eager={eager} className="h-full" /></span>
+          : image
           ? <SmartImage image={image} eager={eager} sizes="(max-width: 768px) 46vw, 300px" className="h-full w-full object-contain p-3 transition duration-300 group-hover:scale-[1.04] sm:p-4" />
           : <span className="grid h-full place-items-center text-primary"><Package size={56} weight="duotone" /></span>}
         <span className="absolute left-2.5 top-2.5 flex flex-col items-start gap-1.5">

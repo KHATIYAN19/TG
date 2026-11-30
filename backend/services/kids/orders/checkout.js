@@ -15,10 +15,10 @@ import { createPayment, newOrderRef, paymentStatus, pickGateway, verifyPayment, 
 import { KidsError } from "../errors.js";
 import { requestOrderEmail } from "./orderMail.js";
 import { takeStock } from "./stock.js";
-import { cartItems, couponRule, plainRules, priceCart, returnPolicyOf, returnRulesFor } from "./cart.js";
-import { itemDocs, itemId, itemModel, itemsTitle, kindOf } from "./itemRef.js";
+import { cartItems, couponRule, downloadOf, plainRules, priceCart, returnPolicyOf, returnRulesFor } from "./cart.js";
+import { cartKindOf, isDownload, itemDocs, itemId, itemModel, itemsTitle } from "./itemRef.js";
 import { applyCoupon, countUse, reserveUse } from "./coupons.js";
-import { bookPrice, cancellationFeeFor, hasStock, isBundleBuyable, isBuyable, isPhysicalListed, liveBook, liveBundle, shares, shippingFor } from "./products.js";
+import { bookPrice, cancellationFeeFor, hasStock, isBundleBuyable, isBuyable, isPhysicalListed, liveBook, liveBundle, printablePolicy, shares, shippingFor } from "./products.js";
 
 export { isBuyable };
 
@@ -39,23 +39,23 @@ export const ownedOrder = (buyer, bookId) =>
   KidsOrder.findOne({
     ...buyerFilter(buyer),
     ...activeAccess(),
-    items: { $elemMatch: { book: bookId, format: "digital", $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] } },
+    items: {
+      $elemMatch: {
+        book: bookId, format: "digital", cancelledQuantity: { $not: { $gt: 0 } }, returnedQuantity: { $not: { $gt: 0 } },
+        $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
+      },
+    },
   });
 
-const snapshot = (book, pricePaise = bookPrice(book)) => {
-  const d = book.formats.digital;
-  return {
-    book: book._id,
-    format: "digital",
-    title: book.title,
-    slug: book.slug,
-    pricePaise,
-    mrpPaise: d.mrpPaise,
-    files: d.files.map((f) => ({ fileId: String(f._id), key: f.key, fileName: f.fileName, title: f.title, contentType: f.contentType, size: f.size })),
-    accessDays: d.accessDays,
-    maxDownloads: d.maxDownloads,
-  };
-};
+const snapshot = (book, pricePaise = bookPrice(book)) => ({
+  book: book._id,
+  format: "digital",
+  title: book.title,
+  slug: book.slug,
+  pricePaise,
+  mrpPaise: book.formats.digital.mrpPaise,
+  ...downloadOf(book),
+});
 
 /* The "Order printed book" button charges only the book's own fee (never the store's cart rule). */
 const ownFeePerCopy = (p) =>
@@ -87,13 +87,13 @@ const chooseGateway = (preferred) => {
 export const settleOrder = async (order, result, confirmedBy) => {
   const now = new Date();
   const physical = order.kind === "physical";
-  const books = physical ? [] : await KidsBook.find({ _id: { $in: order.items.map((i) => i.book) } });
+  const books = await KidsBook.find({ _id: { $in: order.items.filter(isDownload).map((i) => i.book) } });
   const byId = new Map(books.map((b) => [String(b._id), b]));
 
   // Each book gets its files as they are at the moment of payment (the admin may have updated them meanwhile).
   const items = order.items.map((stored) => {
     const item = stored.toObject?.() || stored;
-    if (physical) return item;
+    if (!isDownload(item)) return item;
     const book = byId.get(String(item.book));
     return {
       ...item,
@@ -102,6 +102,7 @@ export const settleOrder = async (order, result, confirmedBy) => {
     };
   });
   // The order as a whole stays open as long as any of its books is.
+  // (A parcel order stays open; each printable book in it keeps its own end date.)
   const ends = physical ? [null] : items.map((i) => i.expiresAt);
   const expiresAt = ends.includes(null) ? null : new Date(Math.max(...ends));
 
@@ -250,7 +251,12 @@ export const createOrder = async ({ user, type = "book", slug, format = "digital
   if (physical) items = [physicalSnapshot(priced.books[0], priced.quantity, priced.settings, priced.discountPaise)];
   else {
     const parts = shares(priced.totalPaise, priced.books.map((b) => bookPrice(b)));
-    items = priced.books.map((book, i) => snapshot(book, type === "bundle" || priced.coupon ? parts[i] : bookPrice(book)));
+    items = priced.books.map((book, i) => ({
+      ...snapshot(book, type === "bundle" || priced.coupon ? parts[i] : bookPrice(book)),
+      lineId: `L${i + 1}`,
+      // A bundle is bought and kept as one thing; a single printable book carries its own refund rule.
+      ...(type === "bundle" ? {} : { returnPolicy: printablePolicy(book, priced.settings) }),
+    }));
   }
   const base = {
     orderId: newOrderRef("KID"),
@@ -259,7 +265,7 @@ export const createOrder = async ({ user, type = "book", slug, format = "digital
     customer: contact,
     kind: priced.format,
     items,
-    ...(physical ? { returnRules: returnRulesFor(priced.settings, priced.coupon) } : {}),
+    returnRules: returnRulesFor(priced.settings, priced.coupon),
     shippingPaise: priced.shippingPaise,
     subtotalPaise: priced.subtotalPaise,
     amountPaise: priced.totalPaise,
@@ -283,26 +289,45 @@ export const createCartOrder = async ({ user, items, couponCode, contact, gatewa
     throw new KidsError(409, "PRICE_CHANGED", "The total has changed. Please check your cart and confirm again.", { totalPaise: priced.totalPaise });
   }
 
+  // Only an account is told what it already owns (see createOrder).
+  if (user) {
+    for (const line of priced.lines.filter((l) => l.kind === "printable")) {
+      const owned = await ownedOrder({ userId: user._id }, line.doc._id).select("orderId");
+      if (owned) throw new KidsError(409, "ALREADY_OWNED", `You already have the printable "${line.title}". It's in My orders. Remove it from your cart to continue.`, { orderId: owned.orderId });
+    }
+  }
+
   const { coupon } = priced;
   const lines = cartItems(priced.lines);
-  const rules = {
-    ...plainRules(priced.settings),
-    wasFreeByAmount: priced.shippingPaise === 0 && priced.settings.delivery.freeAbovePaise > 0 && priced.subtotalPaise >= priced.settings.delivery.freeAbovePaise,
-    ...(coupon ? { coupon: couponRule(coupon) } : {}),
-  };
-  const base = {
+  const common = {
     orderId: newOrderRef("KID"),
     user: user?._id || null,
     guest: !user,
     customer: contact,
-    kind: "physical",
-    items: lines,
     returnRules: returnRulesFor(priced.settings, coupon),
-    shippingPaise: priced.shippingPaise,
     subtotalPaise: priced.subtotalPaise,
     amountPaise: priced.totalPaise,
-    cart: { subtotalPaise: priced.subtotalPaise, discountPaise: priced.discountPaise, shippingPaise: priced.shippingPaise, version: 0, rules },
     ...(coupon ? { coupon: { code: coupon.code, discountPaise: priced.discountPaise } } : {}),
+  };
+
+  if (priced.printableOnly) {
+    // Nothing to send: an ordinary download order. Like every download order, each line holds what was paid for it.
+    const items = lines.map(({ discountPaise, ...line }) => ({ ...line, pricePaise: line.pricePaise - discountPaise }));
+    const base = { ...common, kind: "digital", items, shippingPaise: 0 };
+    return startPayment(base, { user, contact, preferred, coupon, title: itemsTitle({ ...base, cart: true }), notes: { cart_lines: String(items.length) } });
+  }
+
+  const rules = {
+    ...plainRules(priced.settings),
+    wasFreeByAmount: priced.shippingPaise === 0 && priced.settings.delivery.freeAbovePaise > 0 && priced.shippedPaise >= priced.settings.delivery.freeAbovePaise,
+    ...(coupon ? { coupon: couponRule(coupon) } : {}),
+  };
+  const base = {
+    ...common,
+    kind: "physical",
+    items: lines,
+    shippingPaise: priced.shippingPaise,
+    cart: { subtotalPaise: priced.subtotalPaise, discountPaise: priced.discountPaise, shippingPaise: priced.shippingPaise, version: 0, rules },
   };
   return startPayment(base, { user, contact, preferred, coupon, title: itemsTitle(base), notes: { cart_lines: String(lines.length) } });
 };
@@ -453,7 +478,7 @@ const reusable = (order) => order.status === "created" && order.checkout && Date
 /* The same for a cart order: reopen the same payment, or start again from today's prices. */
 const resumeCart = async (order, { gateway }) => {
   const docs = await itemDocs(order.items, "slug");
-  const items = order.items.map((i) => ({ kind: kindOf(i), slug: docs.get(String(itemId(i)))?.slug || i.slug, quantity: i.quantity }));
+  const items = order.items.map((i) => ({ kind: cartKindOf(i), slug: docs.get(String(itemId(i)))?.slug || i.slug, quantity: i.quantity }));
 
   if (reusable(order)) {
     // Only checks that everything can still be had: the prices stay as they were ordered.

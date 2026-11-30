@@ -69,7 +69,7 @@ export function CartTotals({ quote }) {
     <dl aria-live="polite" className="space-y-2.5">
       <Row label={`Items (${count})`}>{rupees(quote.subtotalPaise)}</Row>
       {quote.discountPaise > 0 && <Row label={`Coupon ${quote.couponCode}`} tone="text-success">− {rupees(quote.discountPaise)}</Row>}
-      <Row label="Delivery">{quote.shippingPaise ? rupees(quote.shippingPaise) : <span className="text-success">Free</span>}</Row>
+      {!quote.printableOnly && <Row label="Delivery">{quote.shippingPaise ? rupees(quote.shippingPaise) : <span className="text-success">Free</span>}</Row>}
       <div className="flex items-baseline justify-between border-t border-dashed border-field-line/50 pt-3">
         <dt className="font-display text-lg font-semibold">To pay</dt><dd className="font-display text-3xl font-bold">{rupees(quote.totalPaise)}</dd>
       </div>

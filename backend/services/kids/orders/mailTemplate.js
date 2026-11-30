@@ -95,7 +95,7 @@ const returnText = (r) => {
 const orderedItems = (order) =>
   order.items.filter((i) => !order.cart || activeQuantity(i) > 0).map((i) => ({
     title: i.title,
-    detail: `${i.product ? "Qty" : i.bundle ? "Printed bundle · Qty" : "Printed book · Qty"} ${order.cart ? activeQuantity(i) : i.quantity}`,
+    detail: `${i.format === "digital" ? "Printable book · Qty" : i.product ? "Qty" : i.bundle ? "Printed bundle · Qty" : "Printed book · Qty"} ${order.cart ? activeQuantity(i) : i.quantity}`,
     amount: rupees(i.pricePaise * (order.cart ? activeQuantity(i) : i.quantity)),
   }));
 
@@ -110,10 +110,12 @@ const paymentRows = (order) => [
 const STEP_AT = { awaiting_address: 0, placed: 1, packed: 1, shipped: 2, delivered: 3 };
 
 const printedEmail = ({ order, supportEmail }) => {
-  const d = order.delivery || { status: "awaiting_address" };
+  const physical = order.kind === "physical";
+  const d = order.delivery || { status: physical ? "awaiting_address" : "none" };
   const about = order.email?.about || "";
-  const parcel = order.cart ? "order" : "book";
-  const cancelled = d.status === "cancelled";
+  const parcel = order.cart || !physical ? "order" : "book";
+  // The parcel can be cancelled while printable books stay: that is a part cancellation, not the whole order.
+  const cancelled = d.status === "cancelled" && Boolean(order.cancellation);
   const asked = about.startsWith("return:") ? order.returns?.find((r) => r.id === about.slice(7)) : null;
   const partial = !asked && !cancelled && about === "items_cancelled" && Boolean(order.cart && order.cancellations?.length);
   const refunding = !asked && !cancelled && about === "refund" && ["processing", "refunded"].includes(order.refund?.status);
@@ -148,7 +150,8 @@ const printedEmail = ({ order, supportEmail }) => {
   }
 
   const waiting = d.status === "awaiting_address";
-  const track = !asked && !refunding && !partial && !cancelled;
+  const track = physical && !asked && !refunding && !partial && !cancelled && d.status !== "cancelled";
+  const downloads = order.items.some((i) => i.format === "digital" && activeQuantity(i) - (i.returnedQuantity || 0) > 0);
   const cancelledItems = (partial ? order.cancellations.at(-1).lines : cancelled && order.cart ? order.items.filter((i) => i.cancelledQuantity > 0).map((i) => ({ title: i.title, quantity: i.cancelledQuantity })) : [])
     .map((l) => ({ title: l.title, detail: `Cancelled · Qty ${l.quantity}` }));
   const money = cancelled || partial ? refundRows(order, partial) : [];
@@ -168,6 +171,7 @@ const printedEmail = ({ order, supportEmail }) => {
       { type: "text", text: intro },
       asked?.messageToBuyer && { type: "box", tone: "blue", title: "Message from us", lines: [asked.messageToBuyer] },
       { type: "button", label: button, url: orderLink(order) },
+      physical && downloads && !asked && !cancelled && { type: "box", tone: "blue", title: "Your printable books are ready", lines: ["Open your order with the button above to download and print them. No need to wait for the parcel."] },
       waiting && order.guest && { type: "text", muted: true, text: `You can also log in (or create an account) with ${order.customer.email}, open My orders and add the address there.` },
       d.status === "shipped" && d.courier && track && { type: "box", tone: "blue", title: "Courier", lines: [`${d.courier}`, `Tracking number: ${d.trackingNumber}`] },
       d.status === "shipped" && d.trackingUrl && track && { type: "link", label: "Courier tracking page", url: d.trackingUrl },
@@ -187,7 +191,9 @@ const nameOf = (file) => file.fileName || file.title || "book";
 
 /* attached: file names in THIS email. later: names only available from the website. */
 export const purchaseEmail = ({ order, attached, later, part, parts, supportEmail }) => {
-  if (order.kind === "physical") return printedEmail({ order, supportEmail });
+  // News about a refund or a request reads the same for every kind of order.
+  const about = order.email?.about || "";
+  if (order.kind === "physical" || about === "refund" || about.startsWith("return:")) return printedEmail({ order, supportEmail });
   const title = itemsTitle(order);
   const bundle = Boolean(order.bundle?.title);
   const many = order.items.length > 1;
@@ -215,7 +221,7 @@ export const purchaseEmail = ({ order, attached, later, part, parts, supportEmai
       ...(attached.length ? groups.map((g) => ({ type: "files", title: g.title, names: g.names })) : []),
       later.length && { type: "box", tone: "blue", lines: [`Too large to email, so download these from your library: ${later.join(", ")}.`] },
       { type: "button", label: order.guest ? "Download my books" : "Open my library", url: orderLink(order) },
-      { type: "items", title: bundle ? "In your bundle" : "Your purchase", items: order.items.map((i) => ({ title: i.title, detail: "Digital copy" })) },
+      { type: "items", title: bundle ? "In your bundle" : "Your purchase", items: order.items.map((i) => ({ title: i.title, detail: "Printable book" })) },
       {
         type: "rows", title: "Receipt", rows: [
           ["Order ID", order.orderId],
@@ -224,7 +230,7 @@ export const purchaseEmail = ({ order, attached, later, part, parts, supportEmai
           ["Date", longDate(order.payment.paidAt)],
         ],
       },
-      { type: "text", muted: true, text: "These files are for your family's personal use. Please don't share or resell them. Digital books can't be cancelled or refunded after payment; a double payment is refunded." },
+      { type: "text", muted: true, text: "These files are for your family's personal use. Please don't share or resell them. Printable books can't be cancelled after payment. A refund is possible only where the book's page offered one; a double payment is refunded." },
     ],
   });
 };

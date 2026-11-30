@@ -37,10 +37,11 @@ export function CartLines({ order, orderKey }) {
                 <p className="text-sm text-muted">{rupees(item.unitPricePaise)} × {item.quantity}</p>
                 {item.includes && <p className="text-sm text-muted">Includes {item.includes.join(", ")}</p>}
                 <p className="mt-1.5 flex flex-wrap gap-1.5">
+                  {item.printable && <Chip tone="bg-grape-soft">Printable book</Chip>}
                   {item.cancelledQuantity > 0 && <Chip tone="bg-danger-soft text-danger">{gone ? "Cancelled" : `${item.cancelledQuantity} cancelled`}</Chip>}
                   {item.returnedQuantity > 0 && <Chip tone="bg-grape-soft">{item.returnedQuantity} returned</Chip>}
                   {!gone && !delivered && item.nonCancellable && <Chip tone="bg-coral-soft">Not cancellable</Chip>}
-                  {!gone && <Chip tone={item.returnPolicy ? "bg-mint-soft" : "bg-surface-2"}>{returnPolicyLine(item.returnPolicy)}</Chip>}
+                  {!gone && <Chip tone={item.returnPolicy ? "bg-mint-soft" : "bg-surface-2"}>{item.printable ? (item.returnPolicy ? `${item.returnPolicy.returnDays}-day refund after paying` : "No refund") : returnPolicyLine(item.returnPolicy)}</Chip>}
                 </p>
               </div>
             </div>

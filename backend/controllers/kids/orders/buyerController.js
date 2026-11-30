@@ -14,6 +14,7 @@ import { priceCart } from "../../../services/kids/orders/cart.js";
 import { itemId, itemsTitle } from "../../../services/kids/orders/itemRef.js";
 import { buyerView, fileLink } from "../../../services/kids/orders/orderView.js";
 import { isOrderKey, orderKey } from "../../../services/kids/orders/orderKey.js";
+import { printablePolicy } from "../../../services/kids/orders/products.js";
 import { cancelByBuyer, cancelQuote } from "../../../services/kids/orders/cancellation.js";
 import { checkReturnFee, payReturnFee, quoteReturn, requestReturn, settleFeeWebhook, withdrawReturn } from "../../../services/kids/orders/returns.js";
 import { pickGateway } from "../../../services/payments/index.js";
@@ -140,6 +141,8 @@ export const quote = handle(async (req, res) => {
     discountPaise: priced.discountPaise,
     totalPaise: priced.totalPaise,
     cancellationFeePaise: priced.cancellationFeePaise,
+    // A single printable book: whether money can be asked back, shown before paying.
+    returnPolicy: priced.format === "digital" && priced.type === "book" ? printablePolicy(priced.books[0], priced.settings) : null,
     couponCode: priced.coupon?.code || null,
   });
 });
@@ -190,6 +193,7 @@ export const cartQuote = handle(async (req, res) => {
     mrpSavingPaise: priced.mrpSavingPaise,
     discountPaise: priced.discountPaise,
     shippingPaise: priced.shippingPaise,
+    printableOnly: priced.printableOnly,
     totalPaise: priced.totalPaise,
     couponCode: priced.coupon?.code || null,
     couponError: priced.couponError,

@@ -11,7 +11,7 @@ import { StatusPill, StockPill } from "../components/Badges.jsx";
 import { ConfirmDialog, DeleteDialog, ErrorNote, StockDialog } from "../components/dialogs.jsx";
 import { adminApi } from "../lib/api.js";
 import Button from "../ui/Button.jsx";
-import { Empty, Menu, MenuDivider, MenuItem, PageHeader, Pagination, SearchInput, SelectionBar, TableSkeleton, Tabs, Thumb, Toast, useRowLink } from "../ui/index.jsx";
+import { Empty, Menu, MenuDivider, MenuItem, PageHeader, Pagination, SearchInput, SelectionBar, TableSkeleton, Tabs, Thumb, useRowLink } from "../ui/index.jsx";
 import { useList } from "../ui/useList.js";
 
 const TABS = [["", "All"], ["published", "Published"], ["draft", "Drafts"], ["archived", "Archived"], ["trash", "Trash"]];
@@ -34,16 +34,15 @@ export default function ProductsPage() {
   const list = useList(fetcher, { tab: "", search: "", productType: "", lowStock: false, page: 1 });
   const { query, data, loading, failure } = list;
   const rowLink = useRowLink();
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [selected, setSelected] = useState([]);
   useEffect(() => { document.title = `Physical products | ${PRODUCT.name} admin`; }, []);
   useEffect(() => { setSelected([]); }, [query]);
 
-  const act = useCallback(async (task, message) => {
+  const act = useCallback(async (task) => {
     setError(null);
-    try { await task(); setNotice(message); await list.load(); } catch (e) { setError(e); }
+    try { await task(); await list.load(); } catch (e) { setError(e); }
   }, [list]);
 
   const bulk = (action) => act(async () => {
@@ -53,7 +52,7 @@ export default function ProductsPage() {
       const why = r.results.filter((x) => !x.ok).map((x) => ({ path: x.id, message: `${data.products.find((p) => p.id === x.id)?.title || x.id}: ${x.message}` }));
       throw Object.assign(new Error(`${r.done} updated, ${r.failed} could not be.`), { issues: why });
     }
-  }, "Updated.");
+  });
 
   const products = data?.products || [];
   const trash = query.tab === "trash";
@@ -63,7 +62,6 @@ export default function ProductsPage() {
     <div className="space-y-5">
       <PageHeader title="Physical products" text="Flash cards, games, puzzles, toys and kits. Printed books are under Books."
         actions={<Button to="/admin/products/new"><Plus size={16} weight="bold" aria-hidden="true" /> Add product</Button>} />
-      <Toast message={notice} onClose={() => setNotice("")} />
       {(failure || error) && <ErrorNote error={failure || error} />}
 
       <section className="card overflow-hidden">
@@ -112,18 +110,18 @@ export default function ProductsPage() {
                       <Menu label={`Actions for ${p.title}`}>
                         {p.deletedAt ? (
                           <>
-                            <MenuItem Icon={ArrowUUpLeft} onClick={() => act(() => adminApi.productAction(p.id, "restore"), "Restored as a draft.")}>Restore</MenuItem>
+                            <MenuItem Icon={ArrowUUpLeft} onClick={() => act(() => adminApi.productAction(p.id, "restore"))}>Restore</MenuItem>
                             <MenuItem Icon={Trash} danger onClick={() => setDialog({ type: "delete", product: p })}>Delete for good</MenuItem>
                           </>
                         ) : (
                           <>
                             <MenuItem Icon={PencilSimple} to={`/admin/products/${p.id}`}>Edit</MenuItem>
                             {p.status === "published"
-                              ? <MenuItem Icon={EyeSlash} onClick={() => act(() => adminApi.productAction(p.id, "unpublish"), "Moved back to draft.")}>Unpublish</MenuItem>
-                              : <MenuItem Icon={Eye} onClick={() => act(() => adminApi.productAction(p.id, "publish"), "Published.")}>Publish</MenuItem>}
+                              ? <MenuItem Icon={EyeSlash} onClick={() => act(() => adminApi.productAction(p.id, "unpublish"))}>Unpublish</MenuItem>
+                              : <MenuItem Icon={Eye} onClick={() => act(() => adminApi.productAction(p.id, "publish"))}>Publish</MenuItem>}
                             <MenuItem Icon={Stack} onClick={() => setDialog({ type: "stock", product: p })}>Update stock</MenuItem>
-                            <MenuItem Icon={Copy} onClick={() => act(() => adminApi.productAction(p.id, "duplicate"), "Copy saved as a draft.")}>Duplicate</MenuItem>
-                            {p.status !== "archived" && <MenuItem Icon={Archive} onClick={() => act(() => adminApi.productAction(p.id, "archive"), "Archived.")}>Archive</MenuItem>}
+                            <MenuItem Icon={Copy} onClick={() => act(() => adminApi.productAction(p.id, "duplicate"))}>Duplicate</MenuItem>
+                            {p.status !== "archived" && <MenuItem Icon={Archive} onClick={() => act(() => adminApi.productAction(p.id, "archive"))}>Archive</MenuItem>}
                             <MenuDivider />
                             <MenuItem Icon={Trash} danger onClick={() => setDialog({ type: "trash", product: p })}>Move to trash</MenuItem>
                           </>
@@ -151,9 +149,9 @@ export default function ProductsPage() {
       </SelectionBar>
 
       {dialog?.type === "trash" && <ConfirmDialog title="Move to trash?" text={`“${dialog.product.title}” leaves the shop. You can restore it later.`} confirmLabel="Move to trash"
-        onConfirm={async () => { await adminApi.trashProduct(dialog.product.id); setNotice("Moved to the trash."); await list.load(); }} onClose={() => setDialog(null)} />}
-      {dialog?.type === "delete" && <DeleteDialog book={dialog.product} remove={adminApi.deleteProduct} onDone={async () => { setNotice("Deleted for good."); await list.load(); }} onClose={() => setDialog(null)} />}
-      {dialog?.type === "stock" && <StockDialog book={dialog.product} current={dialog.product.stock} save={adminApi.setProductStock} onDone={async () => { setNotice("Stock updated."); await list.load(); }} onClose={() => setDialog(null)} />}
+        onConfirm={async () => { await adminApi.trashProduct(dialog.product.id); await list.load(); }} onClose={() => setDialog(null)} />}
+      {dialog?.type === "delete" && <DeleteDialog book={dialog.product} remove={adminApi.deleteProduct} onDone={() => list.load()} onClose={() => setDialog(null)} />}
+      {dialog?.type === "stock" && <StockDialog book={dialog.product} current={dialog.product.stock} save={adminApi.setProductStock} onDone={() => list.load()} onClose={() => setDialog(null)} />}
     </div>
   );
 }

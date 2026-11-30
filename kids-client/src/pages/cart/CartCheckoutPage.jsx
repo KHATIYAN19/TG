@@ -77,7 +77,7 @@ export default function CartCheckoutPage() {
         }, signedIn);
       } catch (e) {
         // Show the new figures; the buyer presses pay again if they are happy.
-        if (["PRICE_CHANGED", "OUT_OF_STOCK", "NOT_FOR_SALE", "QUANTITY_LIMIT", "INVALID_COUPON", "CART_NOT_READY"].includes(e.code)) await reload();
+        if (["ALREADY_OWNED", "PRICE_CHANGED", "OUT_OF_STOCK", "NOT_FOR_SALE", "QUANTITY_LIMIT", "INVALID_COUPON", "CART_NOT_READY"].includes(e.code)) await reload();
         throw e;
       }
       saveOrderKey(started.orderId, started.orderKey);
@@ -106,7 +106,7 @@ export default function CartCheckoutPage() {
     <div className="container-page max-w-5xl py-5">
       <Link to="/cart" className="link inline-flex min-h-11 items-center gap-1 text-sm"><ArrowLeft size={16} weight="bold" aria-hidden="true" /> Back to cart</Link>
       <h1 className="mb-3 text-2xl font-extrabold sm:text-3xl">Checkout</h1>
-      <div className="mb-4"><Steps current={paying ? 1 : 0} printed /></div>
+      <div className="mb-4"><Steps current={paying ? 1 : 0} printed={!quote.printableOnly} /></div>
 
       <div className="grid items-start gap-5 md:grid-cols-[1.15fr_1fr]">
         <section aria-label="Order summary" className="card space-y-4 p-5 md:sticky md:top-24 md:order-2">
@@ -135,12 +135,15 @@ export default function CartCheckoutPage() {
           <TextField label="Full name" autoComplete="name" maxLength={60} value={form.name} onChange={set("name")} error={errors.name} />
           <TextField label="Email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={120}
             value={form.email} onChange={set("email")} error={errors.email} readOnly={signedIn}
-            hint={signedIn ? "Your order is saved to this account." : "We send your order details here, so please check the spelling."} />
+            hint={signedIn ? "Your order is saved to this account." : quote.printableOnly ? "We send your download link here, so please check the spelling." : "We send your order details here, so please check the spelling."} />
           <PhoneField iso={form.iso} onIso={set("iso")} value={form.mobile} onChange={set("mobile")} error={errors.mobile} codeError={errors.countryCode} />
 
           <details className="rounded-2xl border border-line p-3">
             <summary className="min-h-8 cursor-pointer font-display font-semibold">Cancellation and return rules</summary>
-            <div className="mt-3"><PolicyGrid items={cartPolicies(quote.cancellation)} columns="grid-cols-1" /></div>
+            <div className="mt-3 space-y-3">
+              {quote.lines.some((l) => l.kind === "printable") && <p className="rounded-2xl bg-grape-soft p-3 text-sm font-bold">Printable books can't be cancelled. Each shows in your cart whether you can ask for a refund.</p>}
+              {!quote.printableOnly && <PolicyGrid items={cartPolicies(quote.cancellation)} columns="grid-cols-1" />}
+            </div>
           </details>
 
           {notice && <Alert>{notice}</Alert>}
@@ -156,7 +159,7 @@ export default function CartCheckoutPage() {
             <Button variant="buy" size="lg" block busy={busy} disabled={status === "loading" || loading}>
               <LockSimple size={22} weight="fill" aria-hidden="true" /> {quote.totalPaise ? `Pay ${rupees(quote.totalPaise)}` : "Place order"}
             </Button>
-            <p className="mt-1.5 text-center text-xs text-muted">{quote.totalPaise ? "Secure payment." : "Nothing to pay."} Add your delivery address after paying.</p>
+            <p className="mt-1.5 text-center text-xs text-muted">{quote.totalPaise ? "Secure payment." : "Nothing to pay."} {quote.printableOnly ? "Download right after." : "Add your delivery address after paying."}</p>
           </div>
         </form>
       </div>

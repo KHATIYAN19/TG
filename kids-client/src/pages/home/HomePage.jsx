@@ -8,6 +8,7 @@ import ShopOffers from "../../components/shop/Offers.jsx";
 import ProductCard from "../../components/shop/ProductCard.jsx";
 import BookTile from "../../components/store/BookTile.jsx";
 import BundleCard, { CardList } from "../../components/store/BundleCard.jsx";
+import PrintableBanner from "../../components/store/PrintableBanner.jsx";
 import SmartImage from "../../components/store/SmartImage.jsx";
 import { TileSkeletons } from "../../components/store/Tile.jsx";
 import Button from "../../components/ui/Button.jsx";
@@ -141,11 +142,25 @@ function BookShelf() {
             {one.shortDescription && <p className="mx-auto mt-3 max-w-xl text-lg md:mx-0">{one.shortDescription}</p>}
             <p className="mt-4 flex flex-wrap justify-center gap-2 md:justify-start">
               {one.physical && <span className="rounded-full bg-surface px-4 py-2 font-extrabold">Printed book {rupees(one.physical.pricePaise)}</span>}
+              {one.digital && <span className="rounded-full bg-surface px-4 py-2 font-extrabold">Printable book {one.digital.isFree ? "free" : rupees(one.digital.pricePaise)}</span>}
             </p>
             <Button to={`/books/${one.slug}`} variant="buy" size="lg" className="mt-5">Look inside <ArrowRight size={20} weight="bold" aria-hidden="true" /></Button>
           </div>
         </div>
       ) : <ul className="tile-grid">{books.map((b) => <BookTile key={b.slug} book={b} />)}</ul>}
+    </section>
+  );
+}
+
+/* Shown only when there is something printable to buy. */
+function PrintableShelf() {
+  const data = useData(() => storeApi.books({ format: "digital", sort: "recommended", limit: "4" }));
+  const books = data?.books || [];
+  if (!books.length) return null;
+  return (
+    <section className="container-page pt-16">
+      <PrintableBanner action="All printable books" to="/books?format=digital" />
+      <ul className="tile-grid">{books.map((b) => <BookTile key={b.slug} book={b} format="digital" />)}</ul>
     </section>
   );
 }
@@ -206,6 +221,7 @@ export default function HomePage() {
         </section>
       )}
       <BookShelf />
+      <PrintableShelf />
       <Ages />
       {list.length > 0 && (
         <section className="container-page pt-16">

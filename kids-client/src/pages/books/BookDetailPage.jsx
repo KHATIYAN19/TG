@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { BookOpen, CheckCircle, ShieldCheck, Warning } from "@phosphor-icons/react";
 
 import { ageText, storeApi } from "../../api/store.js";
@@ -29,6 +29,10 @@ const Tags = ({ label, items }) =>
 
 function Content({ book }) {
   const [rating, setRating] = useState(book.rating);
+  // The chosen format lives in the address, so a link can open the printable one.
+  const [params, setParams] = useSearchParams();
+  const format = book.digital && (params.get("format") === "printable" || !book.physical) ? "printable" : "physical";
+  const chooseFormat = (next) => setParams(next === "printable" ? { format: next } : {}, { replace: true });
   const p = book.physical;
   const a = book.audience;
   const size = p?.dimensions ? `${p.dimensions.lengthMm} × ${p.dimensions.widthMm} × ${p.dimensions.heightMm} mm` : "";
@@ -73,7 +77,7 @@ function Content({ book }) {
             </dl>
           )}
 
-          <BuyBox book={book} />
+          <BuyBox book={book} format={format} onFormat={chooseFormat} />
         </div>
       </div>
 
@@ -115,9 +119,18 @@ function Content({ book }) {
       </div>
 
       <ReviewsSection slug={book.slug} rating={book.rating} showReviews={book.showReviews} reviewsShown={book.reviewsShown} onRating={setRating} />
-      <Recommendations like={book.slug} className="mt-14" />
+      <Recommendations like={book.slug} format={format === "printable" ? "digital" : "physical"} className="mt-14" />
 
-      {book.physical?.canBuy && (
+      {format === "printable" && book.digital.canBuy && (
+        <BuyBar>
+          <p className="min-w-0 leading-tight">
+            <span className="block font-display text-2xl font-bold">{book.digital.isFree ? "Free" : rupees(book.digital.pricePaise)}</span>
+            <span className="text-xs text-muted">Printable book</span>
+          </p>
+          <div className="flex-1"><AddToCart compact kind="printable" slug={book.slug} title={book.title} max={1} /></div>
+        </BuyBar>
+      )}
+      {format === "physical" && book.physical?.canBuy && (
         <BuyBar>
           <p className="min-w-0 leading-tight">
             <span className="block font-display text-2xl font-bold">{rupees(book.physical.pricePaise)}</span>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowClockwise, CurrencyInr, Flask, Gift, Receipt, Trash } from "@phosphor-icons/react";
 
 import { PRODUCT } from "../../config/product.js";
@@ -11,7 +11,7 @@ import DeleteOrders from "../orders/DeleteOrders.jsx";
 import { amount, Fulfilment, itemSummary, ModeBadge, PaymentBadge, RefundBadge } from "../orders/status.jsx";
 import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
-import { Avatar, Badge, ClearFilters, dateTime, Empty, PageHeader, Pagination, SearchInput, SelectionBar, Stat, TableSkeleton, Tabs, Thumb, Toast, useRowLink } from "../ui/index.jsx";
+import { Avatar, Badge, ClearFilters, dateTime, Empty, PageHeader, Pagination, SearchInput, SelectionBar, Stat, TableSkeleton, Tabs, Thumb, useRowLink } from "../ui/index.jsx";
 import { useList } from "../ui/useList.js";
 
 const fetchOrders = (query) => adminApi.orders({ ...query, limit: 20 });
@@ -21,7 +21,7 @@ const EMPTY = { search: "", status: "", email: "", kind: "", delivery: "", refun
 const VIEWS = {
   all: ["All orders", {}],
   physical: ["To deliver", { kind: "physical" }],
-  digital: ["Digital", { kind: "digital" }],
+  digital: ["Downloads", { kind: "digital" }],
   pack: ["To pack", { delivery: "placed" }],
   packed: ["To ship", { delivery: "packed" }],
   address: ["Awaiting address", { delivery: "awaiting_address" }],
@@ -34,7 +34,6 @@ const TAB_COUNTS = { pack: "toPack", packed: "toShip", address: "awaitingAddress
 
 export default function OrdersPage() {
   const [params] = useSearchParams();
-  const { state } = useLocation();
   const first = VIEWS[params.get("view")] ? params.get("view") : "all";
   const [view, setView] = useState(first);
   const q = params.get("q") || "";
@@ -44,7 +43,6 @@ export default function OrdersPage() {
   const { query, data } = list;
   const [selected, setSelected] = useState([]);
   const [deleting, setDeleting] = useState(null);
-  const [notice, setNotice] = useState(state?.notice || "");
   const [problems, setProblems] = useState([]);
 
   useEffect(() => { document.title = `Orders | ${PRODUCT.name} admin`; }, []);
@@ -63,7 +61,7 @@ export default function OrdersPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Orders" text="Every printed and digital order. Open one to see and change everything about it."
+      <PageHeader title="Orders" text="Every parcel and download order. Open one to see and change everything about it."
         actions={<Button type="button" variant="outline" size="sm" busy={list.loading && Boolean(data)} onClick={list.load}><ArrowClockwise size={14} aria-hidden="true" /> Refresh</Button>} />
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -72,7 +70,6 @@ export default function OrdersPage() {
         <Stat icon={Gift} iconTone="blue" label="Free orders" value={totals.free?.count || 0} hint="Nothing was charged" />
       </div>
 
-      <Toast message={notice} onClose={() => setNotice("")} />
       {problems.length > 0 && <Alert>Not deleted:<ul className="list-disc pl-4">{problems.map((p) => <li key={p.orderId}>{p.orderId}: {p.message}</li>)}</ul></Alert>}
       {list.failure && <div className="space-y-2"><ErrorNote error={list.failure} /><Button type="button" variant="outline" size="sm" onClick={list.load}>Try again</Button></div>}
 
@@ -110,7 +107,7 @@ export default function OrdersPage() {
                         <span className="min-w-0">
                           <span className="block max-w-72 truncate font-semibold">{itemSummary(o)}</span>
                           <Link to={`/admin/orders/${o.orderId}`} className="block break-all text-[13px] font-medium text-primary hover:underline">{o.orderId}</Link>
-                          <span className="block text-xs text-muted">{o.isCart ? "Cart" : o.kind === "physical" ? "Printed" : "Digital"} · {dateTime(o.createdAt)}</span>
+                          <span className="block text-xs text-muted">{o.isCart ? "Cart" : o.kind === "physical" ? "Printed" : "Download"} · {dateTime(o.createdAt)}</span>
                         </span>
                       </span>
                     </td>
@@ -134,7 +131,7 @@ export default function OrdersPage() {
 
       {deleting && (
         <DeleteOrders orders={deleting} onClose={() => setDeleting(null)}
-          onDone={(message, failures) => { setNotice(message); setProblems(failures); setSelected([]); list.load(); }} />
+          onDone={(failures) => { setProblems(failures); setSelected([]); list.load(); }} />
       )}
     </div>
   );

@@ -3,6 +3,7 @@
   come from the server, so nothing stored here can change what is charged.
 */
 import { useSyncExternalStore } from "react";
+import toast from "react-hot-toast";
 
 const STORE = "kids.cart";
 const PENDING = "kids.cartOrder"; // an order started from this cart, so it is emptied once that order is paid
@@ -35,24 +36,39 @@ if (typeof window !== "undefined") {
 
 const same = (a, b) => a.kind === b.kind && a.slug === b.slug;
 
+/* One cart toast at a time, so tapping + several times doesn't stack messages. */
+const say = (text) => toast.success(text, { id: "cart" });
+
 export const cart = {
   add(item, quantity = 1) {
     const found = state.items.find((i) => same(i, item));
-    if (!found && state.items.length >= MAX_LINES) return false;
+    if (!found && state.items.length >= MAX_LINES) {
+      toast.error("Your cart is full.", { id: "cart" });
+      return false;
+    }
     commit({
       ...state,
       items: found
         ? state.items.map((i) => (same(i, item) ? { ...i, quantity: i.quantity + quantity } : i))
         : [...state.items, { kind: item.kind, slug: item.slug, quantity }],
     });
+    say(found ? "Cart updated." : "Added to cart.");
     return true;
   },
   setQuantity(item, quantity) {
     if (quantity < 1) return this.remove(item);
-    return commit({ ...state, items: state.items.map((i) => (same(i, item) ? { ...i, quantity } : i)) });
+    commit({ ...state, items: state.items.map((i) => (same(i, item) ? { ...i, quantity } : i)) });
+    return say("Cart updated.");
   },
-  remove(item) { commit({ ...state, items: state.items.filter((i) => !same(i, item)) }); },
-  setCoupon(couponCode) { commit({ ...state, couponCode }); },
+  remove(item) {
+    commit({ ...state, items: state.items.filter((i) => !same(i, item)) });
+    say("Removed from cart.");
+  },
+  setCoupon(couponCode) {
+    commit({ ...state, couponCode });
+    // Whether a new code works is only known once the cart is priced again; the cart page shows that.
+    if (!couponCode) say("Coupon removed.");
+  },
   clear() { commit({ items: [], couponCode: "" }); },
   started(orderId) { try { localStorage.setItem(PENDING, orderId); } catch { /* storage blocked */ } },
   /* Empties the cart when the order made from it (or its restart) has been paid. */

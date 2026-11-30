@@ -8,7 +8,7 @@ import { orderReviews } from "../reviews.js";
 import { feeFor, isCancellable, owedPaise, refundedPaise } from "./cancellation.js";
 import { buyerBlock } from "./cartCancel.js";
 import { canPayFee, lineIdOf, lineOptions } from "./returns.js";
-import { activeQuantity, itemDocs, itemId, itemsTitle, kindOf } from "./itemRef.js";
+import { activeQuantity, isDownload, itemDocs, itemId, itemsTitle, kindOf, stillBought } from "./itemRef.js";
 
 const past = (date) => Boolean(date && date <= new Date());
 
@@ -96,16 +96,16 @@ export const buyerView = async (order, { account } = {}) => {
   const reviewFor = await orderReviews(order, { account });
   const byId = await itemDocs(order.items, "media.cover slug status deletedAt");
   const state = accessState(order);
-  const kindPhysical = order.kind === "physical";
 
   const items = await Promise.all(order.items.map(async (item) => {
     const doc = byId.get(String(itemId(item)));
-    const open = state === "active" && !past(item.expiresAt);
+    const open = state === "active" && !past(item.expiresAt) && stillBought(item);
     const quantity = item.quantity || 1;
     const left = activeQuantity(item);
     return {
       title: item.title,
       kind: kindOf(item),
+      printable: isDownload(item),
       includes: item.bundle ? item.parts.map((x) => x.title) : null,
       slug: doc && doc.status === "published" && !doc.deletedAt ? doc.slug : null,
       bookSlug: item.slug, // names the item when reviewing it
@@ -122,7 +122,7 @@ export const buyerView = async (order, { account } = {}) => {
       returnPolicy: item.returnPolicy?.returnDays || item.returnPolicy?.replacementDays
         ? { returnDays: item.returnPolicy.returnDays || 0, replacementDays: item.returnPolicy.replacementDays || 0, returnFeeType: item.returnPolicy.returnFeeType, returnFeeValue: item.returnPolicy.returnFeeValue || 0, replacementFeePaise: item.returnPolicy.replacementFeePaise || 0 }
         : null,
-      returnOptions: kindPhysical ? lineOptions(order, item) : null,
+      returnOptions: lineOptions(order, item),
       returnLineId: lineIdOf(item),
       unitPricePaise: item.pricePaise,
       cover: doc ? await publicAsset(doc.media.cover) : null,
@@ -151,12 +151,14 @@ export const buyerView = async (order, { account } = {}) => {
           canCancel: isCancellable(order),
           cancellationFeePaise: order.cart ? 0 : order.status === "paid" ? feeFor(order) : order.items.reduce((t, i) => t + (i.cancellationFeePaise || 0) * (i.quantity || 1), 0),
           ...cartView(order),
-          ...returnViews(order),
           cancellation: cancellationView(order.cancellation),
           refund: refundView(order),
           customer: { name: order.customer.name, email: order.customer.email, countryCode: order.customer.countryCode, phone: order.customer.phone },
         }
       : {}),
+    ...returnViews(order),
+    // A printable book's refund is shown on download orders too.
+    ...(order.kind !== "physical" ? { refund: refundView(order) } : {}),
     orderId: order.orderId,
     status: order.status,
     amountPaise: order.amountPaise,
@@ -184,6 +186,7 @@ export const fileLink = async (order, fileId) => {
   if (order.status !== "paid" || !file) throw new KidsError(404, "NOT_FOUND", "File not found.");
 
   const state = accessState(order);
+  if (!stillBought(item)) throw new KidsError(403, "ACCESS_REMOVED", "This book was cancelled or refunded, so it can't be downloaded.");
   if (state === "removed") throw new KidsError(403, "ACCESS_REMOVED", "Access to this purchase was removed. Please contact support.");
   if (state === "expired" || past(item.expiresAt)) throw new KidsError(403, "ACCESS_EXPIRED", "Your access to this book has ended.");
 

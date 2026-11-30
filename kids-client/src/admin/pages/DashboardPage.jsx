@@ -102,7 +102,7 @@ function Revenue({ data }) {
       {total > 0 && (
         <p className="num mt-4 flex flex-wrap gap-x-6 gap-y-1 border-t border-line pt-3 text-muted">
           <span>Printed books <strong className="text-ink">{rupees(data.printedPaise)}</strong> ({printed}%)</span>
-          <span>Digital <strong className="text-ink">{rupees(total - data.printedPaise)}</strong> ({100 - printed}%)</span>
+          <span>Download orders <strong className="text-ink">{rupees(total - data.printedPaise)}</strong> ({100 - printed}%)</span>
         </p>
       )}
     </Panel>

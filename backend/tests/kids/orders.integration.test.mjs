@@ -2208,6 +2208,145 @@ await t("emails: marking a parcel delivered tells the buyer once", async () => {
   assert.equal(arrived(), 1);
 });
 
+/* ---------------- printable books in the cart ---------------- */
+
+const printableLine = (b) => ({ kind: "printable", slug: b.slug, quantity: 1 });
+const keyDownload = (o, fileId) => byKey(o, `files/${fileId}/download`);
+const deliver = async (o) => {
+  ok(await byKey(o, "address", ADDRESS));
+  ok(await admin.call("PATCH", `/admin/orders/${o.orderId}/delivery`, { status: "shipped", courier: "India Post", trackingNumber: "IP123" }));
+  ok(await admin.call("PATCH", `/admin/orders/${o.orderId}/delivery`, { status: "delivered" }));
+};
+
+await t("printable only cart: no delivery, a download order, files at once, one copy each", async () => {
+  await storeRules();
+  const a = await makeBook({ price: 20000 });
+  const b = await makeBook({ price: 10000 });
+  await KidsCoupon.create({ code: "PRINT30", type: "fixed", value: 3000, perBuyerLimit: 0 });
+  const quote = await quoteCart([printableLine(a), printableLine(b)], { couponCode: "PRINT30" });
+  assert.deepEqual([quote.printableOnly, quote.shippingPaise, quote.totalPaise, quote.freeDelivery.chargePaise], [true, 0, 27000, 0]);
+  assert.equal((await quoteCart([{ ...printableLine(a), quantity: 2 }])).lines[0].problem.code, "QUANTITY_LIMIT");
+
+  const o = await payCart([printableLine(a), printableLine(b)], { couponCode: "PRINT30" });
+  const order = await view(o);
+  assert.equal(order.kind, "digital");
+  assert.deepEqual(order.items.map((i) => [i.printable, i.unitPricePaise, i.files.length]), [[true, 18000, 1], [true, 9000, 1]]);
+  assert.ok(!JSON.stringify(order).includes("kids/catalog/ebook"), "no storage keys to the buyer");
+  // No S3 here: signing needs no network, so a link is still made.
+  ok(await keyDownload(o, order.items[0].files[0].id));
+});
+
+await t("mixed cart: delivery judged on the parcel only, stock untouched for downloads, files before delivery", async () => {
+  await storeRules();
+  const game = await makeProduct(); // 1,000: below free delivery on its own
+  const pdf = await makeBook({ price: 90000 });
+  const quote = await quoteCart([line(game), printableLine(pdf)]);
+  assert.deepEqual([quote.printableOnly, quote.subtotalPaise, quote.shippingPaise, quote.freeDelivery.shortPaise], [false, 190000, 4900, 50000]);
+
+  const o = await payCart([line(game), printableLine(pdf)]);
+  let order = await view(o);
+  assert.equal(order.kind, "physical");
+  assert.equal(order.delivery.status, "awaiting_address");
+  assert.equal(order.items[1].files.length, 1);
+  assert.equal(order.items[1].canCancel, false);
+  assert.equal(await productStock(game), 9);
+  fails(await byKey(o, "cancel-quote", { lines: [{ lineId: "L2", quantity: 1 }] }), 409, "NOT_CANCELLABLE");
+
+  // The buyer cancels "everything": only the parcel goes, delivery comes back, the download stays.
+  const done = await cartCancel(o);
+  assert.deepEqual([done.quote.feePaise, done.quote.refundPaise], [2000, 100000 + 4900 - 2000]);
+  order = done.order;
+  assert.equal(order.delivery.status, "cancelled");
+  assert.equal(order.cancellation, null);
+  assert.equal(order.items[1].files.length, 1);
+  assert.equal(await productStock(game), 10);
+  await balanced(o);
+  ok(await keyDownload(o, order.items[1].files[0].id));
+});
+
+await t("the store cancelling a whole mixed order takes the download back too", async () => {
+  await storeRules();
+  const game = await makeProduct();
+  const pdf = await makeBook({ price: 30000 });
+  const o = await payCart([line(game), printableLine(pdf)]);
+  const fileId = (await view(o)).items[1].files[0].id;
+  ok(await admin.call("PATCH", `/admin/orders/${o.orderId}/delivery`, { status: "cancelled", note: "Can't send it" }));
+  const order = await view(o);
+  assert.equal(order.items[1].files.length, 0);
+  fails(await keyDownload(o, fileId), 403, "ACCESS_REMOVED");
+  await balanced(o);
+});
+
+await t("printable refunds: off by default; when offered, fee kept, parcel not needed, download removed once recorded", async () => {
+  await storeRules();
+  const never = await makeBook({ price: 20000 });
+  const offered = await makeBook({ price: 20000, returnDays: 7, returnFeeType: "percent", returnFeeValue: 10 });
+  const game = await makeProduct();
+
+  const direct = await payCart([printableLine(never)]);
+  assert.equal((await view(direct)).items[0].returnOptions, null);
+  fails(await byKey(direct, "returns/quote", { type: "refund", reason: "not_needed", lines: [{ lineId: "L1", quantity: 1 }] }), 409, "NOT_RETURNABLE");
+
+  for (const items of [[printableLine(offered)], [printableLine(offered), line(game)]]) {
+    const o = await payCart(items);
+    const before = await view(o);
+    assert.ok(before.items[0].returnOptions.refundUntil);
+    assert.equal(before.items[0].returnOptions.replacementUntil, null);
+    fails(await byKey(o, "returns/quote", { type: "replacement", reason: "not_needed", lines: [{ lineId: "L1", quantity: 1 }] }), 409, "NOT_RETURNABLE");
+    const fileId = before.items[0].files[0].id;
+
+    const asked = ok(await byKey(o, "returns", { type: "refund", reason: "not_needed", lines: [{ lineId: "L1", quantity: 1 }] })).order;
+    const id = asked.returns[0].id;
+    const listed = ok(await admin.call("GET", "/admin/returns?view=review")).returns.find((r) => r.orderId === o.orderId);
+    ok(await admin.call("POST", `/admin/orders/${o.orderId}/returns/${id}/approve`, { chargeFee: true }));
+    assert.ok(listed);
+    ok(await keyDownload(o, fileId)); // still theirs until the refund is recorded
+    const recorded = ok(await admin.call("POST", `/admin/orders/${o.orderId}/returns/${id}/complete-refund`, {}));
+    assert.ok(!recorded.order.returns[0].actions.includes("receive"));
+    const after = await view(o);
+    assert.deepEqual([after.returns[0].result.feePaise, after.returns[0].result.refundPaise], [2000, 18000]);
+    assert.equal(after.items[0].files.length, 0);
+    fails(await keyDownload(o, fileId), 403, "ACCESS_REMOVED");
+    assert.equal((await dbOrder(o.orderId)).refund.amountPaise, 18000);
+  }
+});
+
+await t("buy now: one printable book carries its refund rule; owners can't buy it again until it is refunded", async () => {
+  await storeRules();
+  const book = await makeBook({ price: 15000, returnDays: 3 });
+  const buyer = await person();
+  const quote = ok(await buyer.call("POST", "/checkout/quote", { type: "book", slug: book.slug }));
+  assert.equal(quote.returnPolicy.returnDays, 3);
+  const started = await paidOrder(buyer, book);
+  fails(await buyer.call("POST", "/checkout/cart/orders", cartBody([printableLine(book)], 15000)), 409, "ALREADY_OWNED");
+
+  ok(await buyer.call("POST", `/orders/${started.orderId}/returns`, { type: "refund", reason: "not_needed", lines: [{ lineId: "L1", quantity: 1 }] }));
+  ok(await admin.call("POST", `/admin/orders/${started.orderId}/returns/R1/approve`, {}));
+  ok(await admin.call("POST", `/admin/orders/${started.orderId}/returns/R1/complete-refund`, {}));
+  assert.equal(ok(await buyer.call("GET", `/library/owned?slug=${book.slug}`)).owned, false);
+  assert.equal((await dbOrder(started.orderId)).refund.amountPaise, 15000);
+});
+
+await t("a printable refund window closes, and a delivered parcel doesn't reopen it", async () => {
+  await storeRules();
+  const book = await makeBook({ price: 20000, returnDays: 2 });
+  const game = await makeProduct();
+  const o = await payCart([printableLine(book), line(game)]);
+  await KidsOrder.updateOne({ orderId: o.orderId }, { $set: { "payment.paidAt": new Date(Date.now() - 3 * 86400000) } });
+  await deliver(o);
+  assert.equal((await view(o)).items[0].returnOptions, null);
+});
+
+await t("admin: a printable book's refund fee is checked", async () => {
+  const book = await makeBook({ price: 10000 });
+  await KidsBook.updateOne({ _id: book._id }, { $set: { status: "draft" } });
+  const patch = async (digital) => admin.call("PATCH", `/admin/books/${book._id}`, { version: (await KidsBook.findById(book._id)).__v, formats: { digital } });
+  assert.equal((await patch({ returnFeeType: "percent", returnFeeValue: 150 })).status, 400);
+  assert.equal((await patch({ returnFeeType: "flat", returnFeeValue: 20000 })).status, 400);
+  const saved = ok(await patch({ returnDays: 5, returnFeeType: "flat", returnFeeValue: 1000 }));
+  assert.equal(saved.book.formats.digital.returnDays, 5);
+});
+
 server.close();
 redisServer.close();
 await mongoose.disconnect();

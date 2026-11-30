@@ -136,10 +136,10 @@ export function Formats({ form, set, err, meta, book, onDownload, onStock }) {
 
   return (
     <div className="space-y-4">
-      <Card icon={Storefront} title="How is it sold?" text="Switch on the physical copy, the digital copy, or both.">
+      <Card icon={Storefront} title="How is it sold?" text="Switch on the printed book, the printable book, or both.">
         <div className="grid gap-3 sm:grid-cols-2">
-          <FormatCard Icon={BookOpen} label="Physical copy" hint="A printed book we ship" checked={p.enabled} onChange={set("formats.physical.enabled")} />
-          <FormatCard Icon={DeviceMobile} label="Digital copy" hint="PDF, EPUB or audio download" checked={d.enabled} onChange={set("formats.digital.enabled")} />
+          <FormatCard Icon={BookOpen} label="Printed book" hint="A physical book we ship" checked={p.enabled} onChange={set("formats.physical.enabled")} />
+          <FormatCard Icon={DeviceMobile} label="Printable book" hint="A download to print: PDF, EPUB or audio" checked={d.enabled} onChange={set("formats.digital.enabled")} />
         </div>
         {err("formats") && <p className="text-sm font-bold text-danger">{err("formats")}</p>}
         {!p.enabled && !d.enabled && <p className="text-sm text-muted">With both off, the book can be saved as a draft but not published.</p>}
@@ -147,7 +147,7 @@ export function Formats({ form, set, err, meta, book, onDownload, onStock }) {
 
       {p.enabled && (
         <>
-          <Card icon={CurrencyInr} title="Physical copy: price" text="Prices include tax." aside={<Discount mrp={p.mrp} price={p.price} />}>
+          <Card icon={CurrencyInr} title="Printed book: price" text="Prices include tax." aside={<Discount mrp={p.mrp} price={p.price} />}>
             <Grid>
               {money({ form: "physical.mrp", api: "physical.mrpPaise" }, "MRP", p.mrp, true)}
               {money({ form: "physical.price", api: "physical.pricePaise" }, "Selling price", p.price, true)}
@@ -203,7 +203,7 @@ export function Formats({ form, set, err, meta, book, onDownload, onStock }) {
                 {p.cancellationFeeType === "percent" && number("physical", "cancellationFeePercent", "Fee (%)")}
               </Grid>
             )}
-            <p className="text-sm text-muted">The fee is kept from the refund when a buyer cancels a paid order. Digital copies can never be cancelled.</p>
+            <p className="text-sm text-muted">The fee is kept from the refund when a buyer cancels a paid order. Printable books can never be cancelled.</p>
             <Switch label="Cash on delivery" checked={p.codAllowed} onChange={set("formats.physical.codAllowed")} />
           </Card>
           <Card icon={Truck} title="Refunds and replacements">
@@ -214,14 +214,14 @@ export function Formats({ form, set, err, meta, book, onDownload, onStock }) {
 
       {d.enabled && (
         <>
-          <Card icon={CurrencyInr} title="Digital copy: price" aside={!d.isFree && <Discount mrp={d.mrp} price={d.price} />}>
+          <Card icon={CurrencyInr} title="Printable book: price" aside={!d.isFree && <Discount mrp={d.mrp} price={d.price} />}>
             <Switch label="Free download" checked={d.isFree} onChange={set("formats.digital.isFree")} />
             <Grid>
               {money({ form: "digital.mrp", api: "digital.mrpPaise" }, "MRP", d.mrp)}
               {!d.isFree && money({ form: "digital.price", api: "digital.pricePaise" }, "Selling price", d.price, true)}
             </Grid>
           </Card>
-          <Card icon={Files} title="Digital files">
+          <Card icon={Files} title="Printable files">
             <DigitalFiles required value={d.files} onChange={set("formats.digital.files")} rules={meta.uploads} max={meta.limits.maxDigitalFiles} error={err("formats.digital.files")} onDownload={book ? onDownload : undefined} />
           </Card>
           <Card icon={Key} title="Buyer access" text="Applied to new orders.">
@@ -231,6 +231,11 @@ export function Formats({ form, set, err, meta, book, onDownload, onStock }) {
             </Grid>
             <Switch label="Allow reading online" checked={d.allowOnlineReading} onChange={set("formats.digital.allowOnlineReading")} />
           </Card>
+          {!d.isFree && (
+            <Card icon={Key} title="Printable book: refunds" text="Shown on the book page before buying.">
+              <ReturnFields download value={d} set={(field) => set(`formats.digital.${field}`)} err={(field) => err(`formats.digital.${field}`)} />
+            </Card>
+          )}
         </>
       )}
     </div>

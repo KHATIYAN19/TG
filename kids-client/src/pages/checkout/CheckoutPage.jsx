@@ -19,7 +19,7 @@ import { PRODUCT } from "../../config/product.js";
 import { emailError, onlyErrors } from "../../config/validation.js";
 import { useSubmit } from "../../hooks/useSubmit.js";
 import { rupees } from "../../lib/money.js";
-import { DIGITAL_NO_CANCEL, printedCancelPolicy } from "../../lib/policy.js";
+import { printableRefundText, printedCancelPolicy } from "../../lib/policy.js";
 import { saveOrderKey } from "../../lib/orderKeys.js";
 import { openPayment } from "../../payment/openPayment.js";
 
@@ -50,7 +50,7 @@ function Summary({ quote, quantity }) {
                 ? <img src={book.cover.variants?.[0]?.url || book.cover.url} alt="" className="h-full w-full object-cover" />
                 : <BookOpen size={22} weight="duotone" className="text-muted" aria-hidden="true" />}
             </span>
-            <span className="min-w-0 flex-1 break-words text-sm font-bold">{book.title}<span className="block font-medium text-muted">{printed ? "Printed book" : "Digital copy"}</span></span>
+            <span className="min-w-0 flex-1 break-words text-sm font-bold">{book.title}<span className="block font-medium text-muted">{printed ? "Printed book" : "Printable book (PDF)"}</span></span>
           </li>
         ))}
       </ul>
@@ -67,11 +67,10 @@ function Summary({ quote, quantity }) {
   );
 }
 
-/* The shop sells printed copies, so this form is only for "Order this book only". */
+/* Buying one book straight away: its printed copy or its printable one. Bundles are bought from the cart. */
 export default function CheckoutPage() {
   const [query] = useSearchParams();
-  const printedBook = query.get("format") === "physical" && query.get("type") !== "bundle";
-  if (!printedBook) return <Navigate to={`/${query.get("type") === "bundle" ? "bundles" : "books"}/${encodeURIComponent(query.get("slug") || "")}`} replace />;
+  if (query.get("type") === "bundle") return <Navigate to={`/bundles/${encodeURIComponent(query.get("slug") || "")}`} replace />;
   return <Checkout />;
 }
 
@@ -223,7 +222,7 @@ function Checkout() {
   if (!quote) return <Spinner full label="Preparing checkout" />;
 
   const payText = quote.totalPaise ? `Pay ${rupees(quote.totalPaise)}` : printed ? "Continue" : "Get it free";
-  const back = type === "bundle" ? `/bundles/${slug}` : `/books/${slug}`;
+  const back = type === "bundle" ? `/bundles/${slug}` : `/books/${slug}${printed ? "" : "?format=printable"}`;
   const after = printed ? "Add your delivery address after paying." : "Download right after.";
   const likes = quote.books.map((b) => b.slug).join(",");
 
@@ -274,7 +273,7 @@ function Checkout() {
           </div>
 
           {(printed || quote.totalPaise > 0) && (
-            <p className="rounded-2xl bg-sky-soft p-3 text-sm font-bold">{printed ? printedCancelPolicy(quote.cancellationFeePaise) : DIGITAL_NO_CANCEL}</p>
+            <p className="rounded-2xl bg-sky-soft p-3 text-sm font-bold">{printed ? printedCancelPolicy(quote.cancellationFeePaise) : printableRefundText(quote.returnPolicy)}</p>
           )}
 
           {ownedOrder && <Alert tone="success">You already own this. <Link to="/library" className="link">Open my library</Link></Alert>}
@@ -298,7 +297,7 @@ function Checkout() {
         </form>
       </div>
 
-      <Recommendations like={likes} />
+      <Recommendations like={likes} format={printed ? "physical" : "digital"} />
     </div>
   );
 }

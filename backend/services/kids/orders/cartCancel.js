@@ -7,7 +7,7 @@ import KidsCoupon from "../../../models/kids/KidsCoupon.js";
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import { KidsError } from "../errors.js";
 import { planCancel } from "./cartCancelPlan.js";
-import { activeQuantity, itemId, itemModel } from "./itemRef.js";
+import { activeQuantity, isDownload, itemId, itemModel } from "./itemRef.js";
 import { requestOrderEmail } from "./orderMail.js";
 import { refundChange, sameRefund } from "./refundSlot.js";
 import { returnExcess } from "./stock.js";
@@ -18,7 +18,9 @@ const refuse = (message, code = "NOT_CANCELLABLE") => new KidsError(409, code, m
 const storeFault = (order) => Boolean(order.duplicateOf || order.delivery?.stockShort);
 
 /* May the buyer cancel this line right now? (store faults always may) */
-const buyerMayCancel = (order, item) => activeQuantity(item) > 0 && (storeFault(order) || item.cancellable !== false);
+const buyerMayCancel = (order, item) =>
+  // A download can't be handed back by cancelling; only a second payment for the same order undoes it.
+  activeQuantity(item) > 0 && (isDownload(item) ? Boolean(order.duplicateOf) : storeFault(order) || item.cancellable !== false);
 
 /* Why the buyer can't cancel anything on a paid cart order, or null. */
 export const buyerBlock = (order) => {
@@ -34,8 +36,9 @@ export const buyerBlock = (order) => {
     return "You've reached the number of cancellations allowed on this order. Please contact support.";
   }
   const active = order.items.filter((i) => activeQuantity(i) > 0);
+  const parcel = active.filter((i) => !isDownload(i) || order.duplicateOf);
   if (!active.some((i) => buyerMayCancel(order, i))) return "The items in this order can't be cancelled.";
-  if (!rules.allowPartial && !active.every((i) => buyerMayCancel(order, i))) return "This order has an item that can't be cancelled. Please contact support.";
+  if (!rules.allowPartial && !parcel.every((i) => buyerMayCancel(order, i))) return "This order has an item that can't be cancelled. Please contact support.";
   return null;
 };
 
@@ -69,7 +72,7 @@ export const quotePartial = (order, { lines, by, chargeFee, customFeePaise }) =>
   const selection = selectionFor(order, lines, by);
   if (!selection.length) throw refuse("There is nothing left to cancel.");
   const plan = planCancel(order, selection, { by, chargeFee, customFeePaise });
-  if (by === "buyer" && !order.cart.rules.allowPartial && !storeFault(order) && !plan.full) {
+  if (by === "buyer" && !order.cart.rules.allowPartial && !storeFault(order) && !plan.full && !plan.parcelEmpty) {
     throw refuse("This order can only be cancelled as a whole.", "PARTIAL_NOT_ALLOWED");
   }
   return plan;
@@ -103,8 +106,10 @@ export const cancelCartItems = async (order, { lines, by, reason, chargeFee, cus
   });
   set["delivery.stockShort"] = stillShort;
 
-  const { full, next, freeWindow, lines: cancelledLines, ...figures } = plan;
+  const { full, parcelEmpty, next, freeWindow, lines: cancelledLines, ...figures } = plan;
   const entry = { id: `C${(order.cancellations?.length || 0) + 1}`, at: now, by, stage, reason: reason || "", lines: cancelledLines, ...figures };
+  // Everything that had to be sent is gone, but printable books stay with the buyer: only the parcel is closed.
+  if (parcelEmpty && !full) Object.assign(set, { "delivery.status": "cancelled", "delivery.cancelledAt": now, "delivery.note": reason || "" });
   if (full) {
     const earlier = order.cancellations || [];
     const total = (field) => earlier.reduce((t, c) => t + (c[field] || 0), 0) + plan[field];

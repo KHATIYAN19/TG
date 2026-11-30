@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import toast from "react-hot-toast";
 import { ArrowDown, ArrowUp, FilmStrip, Play, Trash } from "@phosphor-icons/react";
 
 import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
 import { Spinner } from "../ui/index.jsx";
+import { toastError } from "../../lib/notify.js";
 import { adminApi } from "../lib/api.js";
 import { fileProblem, fileSize, uploadVideo, UploadCancelled } from "../lib/upload.js";
 import { StatusPill } from "./Badges.jsx";
@@ -24,8 +26,8 @@ function Library({ attached, room, onPick, onClose }) {
 
   const remove = async (video) => {
     if (!window.confirm(`Delete "${video.title || video.fileName}" for good?`)) return;
-    try { await adminApi.deleteVideo(video.id); await load(); }
-    catch (error) { setState((s) => ({ ...s, error })); }
+    try { await adminApi.deleteVideo(video.id); toast.success("Video deleted."); await load(); }
+    catch (error) { toastError(error); setState((s) => ({ ...s, error })); }
   };
 
   return (

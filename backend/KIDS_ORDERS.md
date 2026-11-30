@@ -95,7 +95,7 @@ Nothing is emailed before payment, so an unpaid buyer has to come back on their 
 
 ## Cancelling and refunds
 
-**Digital books can never be cancelled** (`NOT_CANCELLABLE`). A printed order can be cancelled by the buyer any time
+**Printable (digital) books can never be cancelled** (`NOT_CANCELLABLE`); a refund is possible only where the book offers one (`KIDS_SHOP.md`). A printed order can be cancelled by the buyer any time
 before delivery, including after it is shipped.
 
 - **Fee:** set per book in the editor (`formats.physical.cancellationFeePaise`), charged per copy, copied onto the
@@ -212,7 +212,7 @@ Webhooks can't reach `localhost`; locally the result page and the background che
 - A buyer keeps the files as they were when they paid, and those files are never deleted from storage.
 - Download limits and expiry apply to website downloads, not to copies already emailed.
 - Paying twice for one book marks the second order `duplicateOf`: refund one in the gateway dashboard.
-- Digital refunds (exceptions only) are done in the gateway dashboard; then use "Remove access".
+- A printable book with no refund rule can only be refunded by hand in the gateway dashboard; then use "Remove access".
 
 ## Tests
 

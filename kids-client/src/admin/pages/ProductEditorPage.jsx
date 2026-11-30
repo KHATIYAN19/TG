@@ -18,7 +18,7 @@ import { formFromProduct, productProblems, toProductPayload } from "../lib/produ
 import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
 import Modal from "../ui/Modal.jsx";
-import { PageHeader, Spinner, Toast } from "../ui/index.jsx";
+import { PageHeader, Spinner } from "../ui/index.jsx";
 
 const setIn = (object, [key, ...rest], value) => ({
   ...object,
@@ -55,7 +55,6 @@ function Editor({ id }) {
   const [errors, setErrors] = useState({});
   const [failure, setFailure] = useState(location.state?.failure || null);
   const [loadError, setLoadError] = useState(null);
-  const [notice, setNotice] = useState(location.state?.notice || "");
   const [busy, setBusy] = useState("");
   const [uploading, setUploading] = useState(0);
   const [dialog, setDialog] = useState(null);
@@ -88,7 +87,6 @@ function Editor({ id }) {
   const track = useCallback(() => { setUploading((n) => n + 1); return () => setUploading((n) => n - 1); }, []);
   const set = useCallback((path) => (value) => {
     setForm((current) => setIn(current, path.split("."), value));
-    setNotice("");
     const apiPath = path === "price" || path === "mrp" ? `${path}Paise` : path;
     setErrors((current) => Object.fromEntries(Object.entries(current).filter(([k]) => k !== apiPath && !k.startsWith(`${apiPath}.`))));
   }, []);
@@ -103,17 +101,16 @@ function Editor({ id }) {
   const save = async (publish) => {
     const problems = productProblems(form);
     setFailure(null);
-    setNotice("");
     setErrors(problems);
     if (Object.keys(problems).length) { showFailure({ message: "Fix these first.", issues: Object.entries(problems).map(([path, message]) => ({ path, message: `${humanize(path.split(".").pop())}: ${message}` })) }); return; }
     setBusy(publish ? "publish" : "save");
     try {
       if (!id) {
         const created = (await adminApi.createProduct(toProductPayload(form, { create: true }))).product;
-        const state = { notice: "Product saved as a draft." };
+        const state = {};
         if (publish) {
-          try { await adminApi.productAction(created.id, "publish"); state.notice = "Product published."; }
-          catch (error) { state.notice = "Saved as a draft. It could not be published yet."; state.failure = { message: error.message, issues: error.issues }; }
+          try { await adminApi.productAction(created.id, "publish"); }
+          catch (error) { state.failure = { message: error.message, issues: error.issues }; }
         }
         leaving.current = true;
         navigate(`/admin/products/${created.id}`, { replace: true, state });
@@ -121,7 +118,6 @@ function Editor({ id }) {
       }
       if (dirty) adopt((await adminApi.updateProduct(id, { ...toProductPayload(form), version: product.version })).product);
       if (publish) adopt((await adminApi.productAction(id, "publish")).product);
-      setNotice(publish ? "Product published." : "Changes saved.");
     } catch (error) {
       showFailure(error);
     } finally {
@@ -131,10 +127,10 @@ function Editor({ id }) {
 
   const unpublish = async () => {
     setFailure(null);
-    try { adopt((await adminApi.productAction(id, "unpublish")).product); setNotice("Moved back to draft."); } catch (error) { showFailure(error); }
+    try { adopt((await adminApi.productAction(id, "unpublish")).product); } catch (error) { showFailure(error); }
   };
   const restore = async () => {
-    try { adopt((await adminApi.productAction(id, "restore")).product); setNotice("Restored as a draft."); } catch (error) { showFailure(error); }
+    try { adopt((await adminApi.productAction(id, "restore")).product); } catch (error) { showFailure(error); }
   };
   // A video finished converting: only the checklist needs refreshing.
   const refreshChecklist = useCallback(() => {
@@ -164,7 +160,6 @@ function Editor({ id }) {
               <Button type="button" variant="outline" size="sm" onClick={() => setDialog("history")}><ClockCounterClockwise size={14} aria-hidden="true" /> History</Button>
             </>
           )} />
-        <Toast message={notice} onClose={() => setNotice("")} />
         {failure && <ErrorNote error={failure} />}
         {failure?.code === "VERSION_CONFLICT" && <Button type="button" variant="outline" block onClick={() => { setFailure(null); load(); }}>Load the latest version (your unsaved changes will be lost)</Button>}
         {trashed && <Alert>This product is in the trash. <button type="button" className="underline" onClick={restore}>Restore it</button> to edit.</Alert>}
@@ -322,7 +317,6 @@ function Editor({ id }) {
             // Stock is saved on its own; other unsaved typing stays.
             const fresh = (await adminApi.product(id)).product;
             setProduct(fresh);
-            setNotice("Stock updated.");
           }} />
       )}
       {blocker.state === "blocked" && (

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import toast from "react-hot-toast";
 import {
   ArrowsClockwise, ArrowUUpLeft, Books, ClockCounterClockwise, Copy, CreditCard, DownloadSimple, EnvelopeSimple, MapPin, NotePencil, PencilSimple, Phone, Trash, Truck, User, XCircle,
 } from "@phosphor-icons/react";
@@ -20,7 +21,7 @@ import Progress from "../orders/Progress.jsx";
 import { amount, Fulfilment, KindBadge, ModeBadge, PaymentBadge, RefundBadge, REFUND } from "../orders/status.jsx";
 import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
-import { Avatar, Badge, dateTime, Facts, Menu, MenuDivider, MenuItem, PageHeader, Panel, Spinner, Thumb, Toast } from "../ui/index.jsx";
+import { Avatar, Badge, dateTime, Facts, Menu, MenuDivider, MenuItem, PageHeader, Panel, Spinner, Thumb } from "../ui/index.jsx";
 
 const NEXT_LABEL = { packed: "Mark packed", shipped: "Mark shipped", delivered: "Mark delivered" };
 
@@ -40,7 +41,7 @@ function Note({ order, onSaved, onError }) {
   useEffect(() => { setText(order.adminNote); }, [order.adminNote]);
   const save = async () => {
     setBusy(true);
-    try { const r = await adminApi.updateOrder(order.orderId, { adminNote: text.trim() }); onSaved(r.order, "Note saved."); } catch (e) { onError(e); } finally { setBusy(false); }
+    try { const r = await adminApi.updateOrder(order.orderId, { adminNote: text.trim() }); onSaved(r.order); } catch (e) { onError(e); } finally { setBusy(false); }
   };
   return (
     <Panel icon={NotePencil} title="Private note" text="Only admins see this">
@@ -57,7 +58,6 @@ export default function OrderPage() {
   const navigate = useNavigate();
   const [order, setOrder] = useState(null);
   const [failure, setFailure] = useState(null);
-  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
   const [dialog, setDialog] = useState(null);
 
@@ -65,12 +65,12 @@ export default function OrderPage() {
   useEffect(() => { setOrder(null); setFailure(null); load(); }, [load]);
   useEffect(() => { document.title = `Order ${orderId} | ${PRODUCT.name} admin`; }, [orderId]);
 
-  const saved = (next, message) => { setOrder(next); setNotice(message); setFailure(null); };
+  const saved = (next) => { setOrder(next); setFailure(null); };
 
   /* A one-tap action: do it, then show what the order says now (even if it failed). */
   const act = async (key, work) => {
-    setBusy(key); setNotice(""); setFailure(null);
-    try { const message = await work(); await load(); setNotice(message); }
+    setBusy(key); setFailure(null);
+    try { await work(); await load(); }
     catch (error) { setFailure(error); await load(); window.scrollTo({ top: 0, behavior: "smooth" }); }
     finally { setBusy(""); }
   };
@@ -88,12 +88,12 @@ export default function OrderPage() {
   const steps = delivery?.nextSteps || [];
   const next = steps.find((s) => s !== "cancelled" && !(s === "shipped" && delivery.status === "shipped"));
 
-  const move = (step) => (step === "shipped" || step === "cancelled" ? setDialog({ step }) : act(step, async () => { await adminApi.setDelivery(orderId, { status: step }); return "Delivery updated."; }));
+  const move = (step) => (step === "shipped" || step === "cancelled" ? setDialog({ step }) : act(step, () => adminApi.setDelivery(orderId, { status: step })));
   const recheck = () => act("recheck", async () => {
     const r = await adminApi.recheckOrder(orderId);
-    return r.state === "paid" ? "The payment is confirmed." : r.state === "failed" ? "The gateway says this payment failed." : "The gateway has no completed payment yet.";
+    toast.success(r.state === "paid" ? "The payment is confirmed." : r.state === "failed" ? "The gateway says this payment failed." : "The gateway has no completed payment yet.");
   });
-  const resend = () => act("email", async () => (await adminApi.resendEmail(orderId)).message);
+  const resend = () => act("email", () => adminApi.resendEmail(orderId));
 
   /* The one thing most likely to be wanted now. */
   const primary =
@@ -114,7 +114,7 @@ export default function OrderPage() {
             <MenuItem Icon={User} onClick={() => setDialog("buyer")}>Edit buyer details</MenuItem>
             {paid && <MenuItem Icon={EnvelopeSimple} onClick={resend}>{email.status === "sent" ? "Send email again" : "Send email"}</MenuItem>}
             {!paid && payment.gatewayOrderId && <MenuItem Icon={ArrowsClockwise} onClick={recheck}>Check with gateway</MenuItem>}
-            {refund?.canCheck && <MenuItem Icon={ArrowsClockwise} onClick={() => act("refund-check", async () => { const r = await adminApi.checkRefund(orderId); return `Refund status: ${REFUND[r.order.refund.status][0]}.`; })}>Check refund status</MenuItem>}
+            {refund?.canCheck && <MenuItem Icon={ArrowsClockwise} onClick={() => act("refund-check", async () => { const r = await adminApi.checkRefund(orderId); toast.success(`Refund status: ${REFUND[r.order.refund.status][0]}.`); })}>Check refund status</MenuItem>}
             <MenuDivider />
             {order.canCancelItems && <MenuItem Icon={XCircle} danger onClick={() => setDialog("items")}>Cancel some items</MenuItem>}
             {steps.includes("cancelled") && <MenuItem Icon={XCircle} danger onClick={() => move("cancelled")}>Cancel order</MenuItem>}
@@ -122,7 +122,6 @@ export default function OrderPage() {
           </Menu>
         </>} />
 
-      <Toast message={notice} onClose={() => setNotice("")} />
       {failure && <ErrorNote error={failure} />}
       {order.duplicateOf && <Alert>Paid twice: see also <Link className="underline" to={`/admin/orders/${order.duplicateOf}`}>{order.duplicateOf}</Link>. Refund one in the gateway dashboard.</Alert>}
       {delivery?.stockShort && delivery.status !== "cancelled" && <Alert>Paid after stock ran out. Restock before sending, or cancel and refund.</Alert>}
@@ -140,7 +139,7 @@ export default function OrderPage() {
                   <Thumb cover={i.cover} size="lg" />
                   <div className="min-w-0 flex-1">
                     <Link className="block break-words text-[15px] font-semibold hover:text-primary" to={i.kind === "bundle" ? "/admin/bundles" : `/admin/${i.kind === "product" ? "products" : "books"}/${i.bookId}`}>{i.title}</Link>
-                    <p className="text-[13px] text-muted">{i.kind === "product" ? "Product" : i.kind === "bundle" ? "Printed bundle" : i.format === "physical" ? "Printed book" : "Digital copy"}{i.sku ? ` · SKU ${i.sku}` : ""}</p>
+                    <p className="text-[13px] text-muted">{i.kind === "product" ? "Product" : i.kind === "bundle" ? "Printed bundle" : i.format === "physical" ? "Printed book" : "Printable book"}{i.sku ? ` · SKU ${i.sku}` : ""}</p>
                     {i.includes && <p className="break-words text-[13px] font-medium">Pack in each set: {i.includes.join(", ")}</p>}
                     {order.isCart && (
                       <p className="mt-1 flex flex-wrap gap-1.5">
@@ -170,7 +169,7 @@ export default function OrderPage() {
           {order.returns.length > 0 && (
             <Panel icon={ArrowsClockwise} title="Refund and replacement requests">
               <div className="space-y-3">
-                {order.returns.map((r) => <RequestCard key={r.id} orderId={order.orderId} request={r} onDone={(result) => saved(result.order, result.message)} />)}
+                {order.returns.map((r) => <RequestCard key={r.id} orderId={order.orderId} request={r} onDone={(result) => saved(result.order)} />)}
               </div>
             </Panel>
           )}
@@ -209,12 +208,12 @@ export default function OrderPage() {
             </Panel>
           )}
 
-          {!printed && paid && (
+          {paid && order.downloads.length > 0 && (
             <Panel icon={DownloadSimple} title="Downloads" actions={
               <div className="flex gap-2">
-                <Button type="button" size="sm" variant="outline" busy={busy === "reset"} onClick={() => act("reset", async () => { await adminApi.resetDownloads(orderId); return "Download counts reset."; })}>Reset counts</Button>
+                <Button type="button" size="sm" variant="outline" busy={busy === "reset"} onClick={() => act("reset", () => adminApi.resetDownloads(orderId))}>Reset counts</Button>
                 {order.access.revokedAt
-                  ? <Button type="button" size="sm" busy={busy === "restore"} onClick={() => act("restore", async () => { await adminApi.setAccess(orderId, { action: "restore" }); return "Access restored."; })}>Restore access</Button>
+                  ? <Button type="button" size="sm" busy={busy === "restore"} onClick={() => act("restore", () => adminApi.setAccess(orderId, { action: "restore" }))}>Restore access</Button>
                   : <Button type="button" size="sm" variant="dangerOutline" onClick={() => setDialog("revoke")}>Remove access</Button>}
               </div>
             }>
@@ -271,7 +270,7 @@ export default function OrderPage() {
                 ["Waiting for the current refund", order.refundQueuedPaise > 0 && rupees(order.refundQueuedPaise)],
                 ["Problem", refund?.error && <span className="text-danger">{refund.error}</span>],
               ]} />
-              {refund?.canCheck && <Button type="button" size="sm" variant="outline" className="mt-4" busy={busy === "refund-check"} onClick={() => act("refund-check", async () => { const r = await adminApi.checkRefund(orderId); return `Refund status: ${REFUND[r.order.refund.status][0]}.`; })}>Check refund status</Button>}
+              {refund?.canCheck && <Button type="button" size="sm" variant="outline" className="mt-4" busy={busy === "refund-check"} onClick={() => act("refund-check", async () => { const r = await adminApi.checkRefund(orderId); toast.success(`Refund status: ${REFUND[r.order.refund.status][0]}.`); })}>Check refund status</Button>}
             </Panel>
           )}
 
@@ -295,11 +294,11 @@ export default function OrderPage() {
         <ConfirmDialog title="Send this refund?" confirmLabel="Initiate refund" onClose={() => setDialog(null)}
           text={`${rupees(refund.amountPaise)} will be sent back to ${customer.email} through ${humanize(payment.gateway)}${payment.mode === "test" ? " (test mode)" : ""}. This cannot be undone.`}
           onConfirm={async () => {
-            try { const r = await adminApi.startRefund(orderId); await load(); setNotice(r.message); setFailure(null); }
+            try { await adminApi.startRefund(orderId); await load(); setFailure(null); }
             catch (error) { await load(); throw error; }
           }} />
       )}
-      {dialog === "delete" && <DeleteOrders orders={[order]} onClose={() => setDialog(null)} onDone={(message) => navigate("/admin/orders", { replace: true, state: { notice: message } })} />}
+      {dialog === "delete" && <DeleteOrders orders={[order]} onClose={() => setDialog(null)} onDone={() => navigate("/admin/orders", { replace: true })} />}
     </div>
   );
 }

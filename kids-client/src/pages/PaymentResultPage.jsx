@@ -141,7 +141,7 @@ function Result({ orderId }) {
             <p className="mt-1 text-muted">{view.slow ? "Your bank is taking a little longer." : "This takes a few seconds."} Please keep this page open.</p>
           </div>
         )}
-        {view.state === "paid" && !printed && <Title Icon={CheckCircle} tone="text-success" text="Your book is ready to download.">Thank you!</Title>}
+        {view.state === "paid" && !printed && <Title Icon={CheckCircle} tone="text-success" text="Your printable books are ready. Download them below.">Thank you!</Title>}
         {addressNeeded && <Title Icon={CheckCircle} tone="text-success" text="Now add your delivery address to place the order.">Payment received!</Title>}
         {placed && <Title Icon={CheckCircle} tone="text-success" text="Here are your order details. Please keep your order ID.">{stage === "placed" ? "Your order is placed!" : "Your order"}</Title>}
         {cancelled && <Title Icon={XCircle} tone="text-danger" text="Your cancellation and refund details are below.">Order cancelled</Title>}
@@ -178,6 +178,7 @@ function Result({ orderId }) {
         <>
           <Purchase
             purchase={view.order}
+            orderKey={orderKey || undefined}
             getLink={orderKey ? (fileId) => checkoutApi.download(orderId, orderKey, fileId) : undefined}
             saveReview={orderKey ? async (slug, fields) => (await checkoutApi.review(orderId, orderKey, { slug, ...fields })).review : undefined}
           />
@@ -191,12 +192,12 @@ function Result({ orderId }) {
 
       <div className="space-y-3">
         {(view.state === "pending" || view.state === "error") && !cancelled && orderId && <Button type="button" block onClick={start}>Check again</Button>}
-        {view.state === "failed" && !printed && (view.order?.bundleSlug || view.order?.slug) && <Button to={view.order.bundleSlug ? `/bundles/${view.order.bundleSlug}` : `/books/${view.order.slug}`} block>Try again</Button>}
+        {view.state === "failed" && !printed && (view.order?.bundleSlug || view.order?.slug) && <Button to={view.order.bundleSlug ? `/bundles/${view.order.bundleSlug}` : `/books/${view.order.slug}?format=printable`} block>Try again</Button>}
         {view.state !== "checking" && status === "authed" && <Button to="/library" variant="outline" block>Go to my orders</Button>}
         {view.state !== "checking" && <Button to={view.order?.isCart ? "/shop" : "/books"} variant="ghost" block>{view.order?.isCart ? "Continue shopping" : "Browse books"}</Button>}
       </div>
       </div>
-      {view.state === "paid" && !addressNeeded && !view.order.isCart && <div className="container-page pb-6"><Recommendations like={view.order.items.map((i) => i.bookSlug).join(",")} /></div>}
+      {view.state === "paid" && !addressNeeded && !view.order.isCart && <div className="container-page pb-6"><Recommendations like={view.order.items.map((i) => i.bookSlug).join(",")} format={printed ? "physical" : "digital"} /></div>}
     </>
   );
 }

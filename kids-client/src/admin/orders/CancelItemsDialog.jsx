@@ -46,7 +46,7 @@ export default function CancelItemsDialog({ order, onSaved, onClose }) {
     run(async () => {
       try {
         const r = await adminApi.cancelItems(order.orderId, { lines, chargeFee, ...custom, note: note.trim(), expectedRefundPaise: quote.refundPaise });
-        onSaved(r.order, r.message);
+        onSaved(r.order);
         onClose();
       } catch (error) {
         if (error.code === "REFUND_CHANGED") setRound((n) => n + 1);

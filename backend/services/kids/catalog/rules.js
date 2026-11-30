@@ -19,6 +19,9 @@ export const bookConsistency = (book) => {
   const p = book.formats.physical;
   if (p.returnFeeType === "percent" && p.returnFeeValue > 100) out.push(problem("formats.physical.returnFeeValue", "A percentage can't be more than 100"));
   if (p.returnFeeType === "flat" && p.pricePaise > 0 && p.returnFeeValue > p.pricePaise) out.push(problem("formats.physical.returnFeeValue", "The return fee can't be more than the price"));
+  const d = book.formats.digital;
+  if (d.returnFeeType === "percent" && d.returnFeeValue > 100) out.push(problem("formats.digital.returnFeeValue", "A percentage can't be more than 100"));
+  if (d.returnFeeType === "flat" && d.pricePaise > 0 && d.returnFeeValue > d.pricePaise) out.push(problem("formats.digital.returnFeeValue", "The refund fee can't be more than the price"));
   if (book.formats.digital.isFree && book.formats.digital.pricePaise > 0) {
     out.push(problem("formats.digital.pricePaise", "A free download must have price 0"));
   }

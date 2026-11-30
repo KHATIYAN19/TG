@@ -109,8 +109,8 @@ const write = async (bookId, email, fields) => {
 };
 
 /* A printed book can be reviewed once it has arrived. */
-const inHand = (order) => order.kind !== "physical" || order.delivery?.status === "delivered";
-const IN_HAND = { $or: [{ kind: { $ne: "physical" } }, { "delivery.status": "delivered" }] };
+const inHand = (order, item) => order.kind !== "physical" || item?.format === "digital" || order.delivery?.status === "delivered";
+const IN_HAND = { $or: [{ kind: { $ne: "physical" } }, { "delivery.status": "delivered" }, { "items.format": "digital" }] };
 
 /* A paid, delivered order of this account (or of its proven email) that has this book or product. */
 export const hasBought = async (user, id) => {
@@ -118,8 +118,8 @@ export const hasBought = async (user, id) => {
     status: "paid",
     "access.revokedAt": null,
     $and: [IN_HAND, { $or: lineOf(id) }, { $or: [{ user: user._id }, ...(user.emailVerifiedAt ? [{ "customer.email": user.email }] : [])] }],
-  }).select("items").limit(50);
-  return orders.some((o) => o.items.some((i) => sameItem(i, id) && stillOn(i)));
+  }).select("items kind delivery.status").limit(50);
+  return orders.some((o) => o.items.some((i) => sameItem(i, id) && stillOn(i) && inHand(o, i)));
 };
 
 /* Only parents who bought it can review it. `item` is a book or a product document. */
@@ -131,8 +131,10 @@ export const saveUserReview = async (user, item, { rating, comment, kind = "book
 /* Right after buying, without an account. The caller has proved they hold the order's key. */
 export const saveOrderReview = async (order, { slug, rating, comment, kind = "book" }) => {
   if (order.status !== "paid" || order.access.revokedAt) throw new KidsError(403, "NOT_PURCHASED", "You can leave a review once your payment is complete.");
-  if (!inHand(order)) throw new KidsError(403, "NOT_PURCHASED", "You can leave a review once your order has been delivered.");
-  const item = order.items.find((i) => i.slug === slug && (i.product ? "product" : "book") === kind);
+  const named = order.items.filter((i) => i.slug === slug && (i.product ? "product" : "book") === kind);
+  // The same book may be on the order printed and printable: either one in hand is enough.
+  const item = named.find((i) => inHand(order, i) && stillOn(i)) || named[0];
+  if (item && !inHand(order, item)) throw new KidsError(403, "NOT_PURCHASED", "You can leave a review once your order has been delivered.");
   if (!item) throw new KidsError(404, "NOT_FOUND", "That item isn't part of this order.");
   if (!stillOn(item)) throw new KidsError(403, "NOT_PURCHASED", "That item was cancelled, so it can't be reviewed.");
 
@@ -159,7 +161,7 @@ export const orderReviews = async (order, { account } = {}) => {
   const byBook = new Map(found.map((r) => [String(r.book), r]));
   return (bookId) => {
     const r = byBook.get(String(bookId));
-    const open = order.status === "paid" && !order.access.revokedAt && inHand(order);
+    const open = order.status === "paid" && !order.access.revokedAt && order.items.some((i) => String(i.product || i.book) === String(bookId) && inHand(order, i));
     if (!r) return { review: null, canReview: open };
     const mine = account ? String(r.user) === String(account._id) || Boolean(account.emailVerifiedAt) : !r.user && r.orderId === order.orderId;
     return { review: mine ? reviewView(r) : null, canReview: false }; // written once

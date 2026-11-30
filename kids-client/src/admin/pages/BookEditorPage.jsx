@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import toast from "react-hot-toast";
 import { useBlocker, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Baby, BookOpen, CaretRight, CheckCircle, ClockCounterClockwise, CurrencyInr, Images, Receipt, Storefront, WarningCircle } from "@phosphor-icons/react";
 
@@ -10,7 +11,7 @@ import { FieldHighlight, Switch } from "../components/fields.jsx";
 import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
 import Modal from "../ui/Modal.jsx";
-import { PageHeader, Spinner, Toast } from "../ui/index.jsx";
+import { PageHeader, Spinner } from "../ui/index.jsx";
 import { UploadTracker } from "../components/uploads.jsx";
 import { Audience, Basics, Formats, Legal, Media, Store } from "../editor/sections.jsx";
 import { adminApi } from "../lib/api.js";
@@ -53,7 +54,6 @@ function Editor({ id }) {
   const [videos, setVideos] = useState({});
   const [errors, setErrors] = useState({});
   const [failure, setFailure] = useState(null);
-  const [notice, setNotice] = useState(location.state?.notice || "");
   const [busy, setBusy] = useState("");
   const [tab, setTab] = useState("basics");
   const [uploading, setUploading] = useState(0);
@@ -113,7 +113,6 @@ function Editor({ id }) {
 
   const set = useCallback((path) => (value) => {
     setForm((current) => setIn(current, path.split("."), value));
-    setNotice("");
     setErrors((current) => {
       const apiPath = path.replace(/\.(mrp|price)$/, ".$1Paise").replace(/\.(shippingCharge|cancellationFee)$/, ".$1Paise");
       const keys = Object.keys(current).filter((k) => k === apiPath || k.startsWith(`${apiPath}.`));
@@ -155,7 +154,6 @@ function Editor({ id }) {
   const save = async (publish) => {
     if (saving.current) return;
     const problems = formProblems(form);
-    setNotice("");
     setFailure(null);
     setErrors(problems);
     if (Object.keys(problems).length) {
@@ -170,13 +168,11 @@ function Editor({ id }) {
     try {
       if (!id) {
         const created = (await adminApi.createBook(createPayload(form))).book;
-        const state = { notice: "Book saved as a draft." };
+        const state = {};
         if (publish) {
           try {
             await adminApi.bookAction(created.id, "publish");
-            state.notice = "Book published.";
           } catch (error) {
-            state.notice = "Saved as a draft. It could not be published yet.";
             state.failure = { message: error.message, issues: error.issues, bundles: error.bundles };
           }
         }
@@ -192,7 +188,6 @@ function Editor({ id }) {
         adopt(current);
       }
       if (publish) adopt((await adminApi.bookAction(id, "publish")).book);
-      setNotice(publish ? "Book published." : "Changes saved.");
     } catch (error) {
       showFailure(error);
     } finally {
@@ -201,11 +196,10 @@ function Editor({ id }) {
     }
   };
 
-  const act = async (action, message) => {
+  const act = async (action) => {
     carried.current = null;
     const result = await adminApi.bookAction(id, action);
     adopt(result.book);
-    setNotice(message);
   };
 
   // A video finished converting: only the checklist needs refreshing (typing is left alone).
@@ -218,7 +212,7 @@ function Editor({ id }) {
         carried.current = null;
         setFailure(null);
         setErrors({});
-        setNotice("Your videos are ready.");
+        toast.success("Your videos are ready.", { id: "videos" });
       }
     }, () => {});
   }, [id]);
@@ -263,12 +257,11 @@ function Editor({ id }) {
         <PageHeader back="/admin/books" backLabel="Products" title={id ? book.title : "Add a product"} badges={<StatusPill status={status} />}
           actions={id && <Button type="button" variant="outline" size="sm" onClick={() => setDialog("history")}><ClockCounterClockwise size={14} aria-hidden="true" /> History</Button>} />
 
-        <Toast message={notice} onClose={() => setNotice("")} />
         {failure && <ErrorNote error={failure} />}
         {failure?.code === "VERSION_CONFLICT" && <Button type="button" variant="outline" block onClick={load}>Load the latest version (your unsaved changes will be lost)</Button>}
         {trashed && (
           <Alert>
-            This book is in the trash. <button type="button" className="underline" onClick={() => act("restore", "Restored as a draft.").catch(showFailure)}>Restore it</button> to edit.
+            This book is in the trash. <button type="button" className="underline" onClick={() => act("restore").catch(showFailure)}>Restore it</button> to edit.
           </Alert>
         )}
         {serverOnly.length > 0 && !trashed && (
@@ -373,7 +366,7 @@ function Editor({ id }) {
       )}
 
       {dialog === "history" && <HistoryDialog book={book} onClose={() => setDialog(null)} />}
-      {dialog === "unpublish" && <ConfirmDialog title="Unpublish this book?" text="It leaves the store and becomes a draft." confirmLabel="Unpublish" onConfirm={() => act("unpublish", "Moved back to draft.")} onClose={() => setDialog(null)} />}
+      {dialog === "unpublish" && <ConfirmDialog title="Unpublish this book?" text="It leaves the store and becomes a draft." confirmLabel="Unpublish" onConfirm={() => act("unpublish")} onClose={() => setDialog(null)} />}
       {dialog === "stock" && (
         <StockDialog
           book={book} current={Number(form.formats.physical.stock)} onClose={() => setDialog(null)}
@@ -384,7 +377,6 @@ function Editor({ id }) {
             setInitial(apply);
             const fresh = (await adminApi.book(id)).book;
             setBook((b) => ({ ...b, formats: { ...b.formats, physical: fresh.formats.physical } }));
-            setNotice("Stock updated.");
           }}
         />
       )}

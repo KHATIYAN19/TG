@@ -33,15 +33,18 @@ const returnActions = (r) => {
     r.fee?.status === "refund_due" && "refund-fee",
   ].filter(Boolean);
 };
-const adminReturnView = (doc) => {
+const adminReturnView = (doc, downloads = new Set()) => {
   const r = doc.toObject?.() || doc;
   const { fee, ...rest } = r;
   return {
     ...rest,
     fee: fee?.amountPaise ? { amountPaise: fee.amountPaise, status: fee.status, paymentId: fee.paymentId || null, awaiting: canPayFee(r) } : null,
-    actions: returnActions(r),
+    // Nothing comes back from a download, so there is nothing to "receive".
+    actions: returnActions(r).filter((a) => !(a === "receive" && r.lines.every((l) => downloads.has(l.lineId)))),
   };
 };
+
+const downloadLines = (items = []) => new Set(items.filter((i) => i.format === "digital").map((i) => i.lineId || "L1"));
 
 const view = (o) => {
   return {
@@ -58,7 +61,7 @@ const view = (o) => {
     cart: o.cart ? { subtotalPaise: o.cart.subtotalPaise, discountPaise: o.cart.discountPaise, shippingPaise: o.cart.shippingPaise } : null,
     cancellations: (o.cancellations || []).map((c) => c.toObject?.() || c),
     canCancelItems: Boolean(o.cart && o.status === "paid" && ["awaiting_address", "placed", "packed", "shipped"].includes(o.delivery?.status)),
-    returns: (o.returns || []).map(adminReturnView),
+    returns: (o.returns || []).map((r) => adminReturnView(r, downloadLines(o.items))),
     refundedPaise: refundedPaise(o),
     refundQueuedPaise: o.refundQueuedPaise || 0,
     pastRefunds: (o.refundHistory || []).map((r) => ({ amountPaise: r.amountPaise, gatewayRefundId: r.gatewayRefundId || null, refundedAt: r.refundedAt || null })),
@@ -257,7 +260,7 @@ export const listReturns = handle(async (req, res) => {
     KidsOrder.aggregate([
       { $match: match }, { $unwind: "$returns" }, { $match: RETURN_VIEWS[tab] },
       { $sort: { "returns.at": tab === "review" ? 1 : -1, _id: 1 } },
-      { $facet: { rows: [{ $skip: (page - 1) * 20 }, { $limit: 20 }, { $project: { orderId: 1, customer: 1, returns: 1 } }], total: [{ $count: "n" }] } },
+      { $facet: { rows: [{ $skip: (page - 1) * 20 }, { $limit: 20 }, { $project: { orderId: 1, customer: 1, returns: 1, "items.lineId": 1, "items.format": 1 } }], total: [{ $count: "n" }] } },
     ]),
     KidsOrder.aggregate([{ $match: { "returns.0": { $exists: true } } }, { $unwind: "$returns" }, { $group: { _id: "$returns.status", n: { $sum: 1 } } }]),
   ]);
@@ -265,7 +268,7 @@ export const listReturns = handle(async (req, res) => {
   const byStatus = Object.fromEntries(counts.map((c) => [c._id, c.n]));
   res.json({
     success: true,
-    returns: found[0].rows.map((row) => ({ orderId: row.orderId, customer: { name: row.customer.name, email: row.customer.email }, request: adminReturnView(row.returns) })),
+    returns: found[0].rows.map((row) => ({ orderId: row.orderId, customer: { name: row.customer.name, email: row.customer.email }, request: adminReturnView(row.returns, downloadLines(row.items)) })),
     total, page, pages: Math.ceil(total / 20),
     counts: { review: byStatus.requested || 0, open: (byStatus.approved || 0) + (byStatus.received || 0) + (byStatus.replacement_shipped || 0) },
   });

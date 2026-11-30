@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import Button from "../ui/Button.jsx";
 import Modal from "../ui/Modal.jsx";
-import { Badge, Empty, IconTile, PageHeader, TableSkeleton, Toast } from "../ui/index.jsx";
+import { Badge, Empty, IconTile, PageHeader, TableSkeleton } from "../ui/index.jsx";
 import { Plus, Tag } from "@phosphor-icons/react";
 import { PRODUCT } from "../../config/product.js";
 import { useSubmit } from "../../hooks/useSubmit.js";
@@ -17,10 +17,9 @@ export default function CouponsPage() {
   const [coupons, setCoupons] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [form, setForm] = useState(EMPTY);
-  const [notice, setNotice] = useState("");
   const [creating, setCreating] = useState(false);
   const { busy, errors, failure, run } = useSubmit();
-  const set = (field) => (value) => { setForm((f) => ({ ...f, [field]: value })); setNotice(""); };
+  const set = (field) => (value) => setForm((f) => ({ ...f, [field]: value }));
 
   const load = useCallback(() => { adminApi.coupons().then((r) => setCoupons(r.coupons), setLoadError); }, []);
   useEffect(() => { document.title = `Coupons | ${PRODUCT.name} admin`; load(); }, [load]);
@@ -38,7 +37,6 @@ export default function CouponsPage() {
       });
       setForm(EMPTY);
       setCreating(false);
-      setNotice("Coupon created.");
       load();
     }, {
       ...(form.code.trim().length >= 3 ? {} : { code: "At least 3 letters or numbers" }),
@@ -55,7 +53,6 @@ export default function CouponsPage() {
     <div className="space-y-5">
       <PageHeader title="Coupons" text="Discount codes for the store. A coupon never reduces the delivery charge."
         actions={<Button type="button" onClick={() => setCreating(true)}><Plus size={16} weight="bold" aria-hidden="true" /> New coupon</Button>} />
-      <Toast message={notice} onClose={() => setNotice("")} />
       {loadError && <ErrorNote error={loadError} />}
       <section className="card overflow-hidden">
         {!coupons && !loadError && <TableSkeleton rows={4} />}

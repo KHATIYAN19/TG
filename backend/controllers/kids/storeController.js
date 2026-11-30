@@ -13,7 +13,7 @@ import { KidsError, handle } from "../../services/kids/errors.js";
 import { publicAsset } from "../../services/kids/catalog/media.js";
 import { escapeRegex } from "../../services/kids/catalog/common.js";
 import { videoView } from "../../services/kids/video/playback.js";
-import { bookPrice, bundleBooks, hasStock, isBundleBuyable, isBuyable, isPhysicalBuyable, liveBundle, liveBundleFilter } from "../../services/kids/orders/products.js";
+import { bookPrice, bundleBooks, hasStock, isBundleBuyable, isBuyable, isPhysicalBuyable, liveBundle, liveBundleFilter, printablePolicy } from "../../services/kids/orders/products.js";
 import { ratingView } from "../../services/kids/reviews.js";
 import { bookFeeRule, bundleSale, returnPolicyOf } from "../../services/kids/orders/cart.js";
 import KidsBundle from "../../models/kids/KidsBundle.js";
@@ -77,7 +77,7 @@ const card = async (book, settings) => {
     // A few inside pictures for the card. Public gallery pictures only, never the paid files.
     peeks: (await Promise.all(book.media.gallery.slice(0, 4).map((a, i) => image(a, `${book.title}, picture ${i + 1}`)))).filter(Boolean),
     physical: physical.enabled ? { ...prices(physical), availability: availability(physical), canBuy: isPhysicalBuyable(book, settings) } : null,
-    digital: digital.enabled ? { ...prices(digital, digital.isFree), isFree: digital.isFree } : null,
+    digital: digital.enabled ? { ...prices(digital, digital.isFree), isFree: digital.isFree, canBuy: isBuyable(book, settings) } : null,
   };
 };
 
@@ -173,6 +173,8 @@ const detail = async (book) => {
           accessDays: digital.accessDays,
           maxDownloads: digital.maxDownloads,
           allowOnlineReading: digital.allowOnlineReading,
+          fileCount: digital.files.length,
+          returnPolicy: printablePolicy(book, settings),
         }
       : null,
     seo: { metaTitle: book.seo.metaTitle, metaDescription: book.seo.metaDescription },

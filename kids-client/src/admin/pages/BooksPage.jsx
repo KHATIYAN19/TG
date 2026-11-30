@@ -10,7 +10,7 @@ import { humanize, Select } from "../components/fields.jsx";
 import { adminApi } from "../lib/api.js";
 import { rupees } from "../../lib/money.js";
 import Button from "../ui/Button.jsx";
-import { ClearFilters, Empty, IconTile, Menu, MenuDivider, MenuItem, PageHeader, Pagination, SearchInput, SelectionBar, TableSkeleton, Thumb, Toast, useRowLink } from "../ui/index.jsx";
+import { ClearFilters, Empty, IconTile, Menu, MenuDivider, MenuItem, PageHeader, Pagination, SearchInput, SelectionBar, TableSkeleton, Thumb, useRowLink } from "../ui/index.jsx";
 
 const FILTERS = ["search", "status", "format", "bookType", "sort", "page", "trash", "lowStock", "featured"];
 const BULK = { publish: "Publish", unpublish: "Unpublish", archive: "Archive", feature: "Feature", unfeature: "Unfeature", trash: "Move to trash" };
@@ -77,13 +77,13 @@ function BookRow({ book, selected, onSelect, onAction, working, row }) {
         </span>
       </td>
       <td data-label="Status"><StatusPill status={trashed ? "trash" : book.status} /></td>
-      <td data-label="Price"><span>{book.physical && <Price label="Printed" f={book.physical} />}{book.digital && <Price label="Digital" f={book.digital} free={book.digital.isFree} />}{!book.physical && !book.digital && <span className="text-muted">Not on sale</span>}</span></td>
+      <td data-label="Price"><span>{book.physical && <Price label="Printed" f={book.physical} />}{book.digital && <Price label="Printable" f={book.digital} free={book.digital.isFree} />}{!book.physical && !book.digital && <span className="text-muted">Not on sale</span>}</span></td>
       <td data-label="Stock">{book.physical ? <StockPill state={book.physical.stockState} count={book.physical.stock} /> : <span className="text-muted">—</span>}</td>
       <td data-label="On sale">
         {trashed ? <span className="text-muted">—</span> : (
           <span className="flex flex-col items-start gap-1.5">
             <FormatChip label="Printed" on={Boolean(book.physical)} disabled={working} onChange={(on) => onAction("format", book, { format: "physical", on })} />
-            <FormatChip label="Digital" on={Boolean(book.digital)} disabled={working} onChange={(on) => onAction("format", book, { format: "digital", on })} />
+            <FormatChip label="Printable" on={Boolean(book.digital)} disabled={working} onChange={(on) => onAction("format", book, { format: "digital", on })} />
           </span>
         )}
       </td>
@@ -129,7 +129,6 @@ export default function BooksPage() {
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
-  const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState(null);
   const [selected, setSelected] = useState([]);
   const [working, setWorking] = useState("");
@@ -180,11 +179,10 @@ export default function BooksPage() {
     return () => clearTimeout(timer);
   }, [search, filters.search, apply]);
 
-  const done = async (message) => { setNotice(message); await load(); };
+  const done = () => load();
 
   const perform = async (id, work) => {
     setWorking(id);
-    setNotice("");
     setFailure(null);
     try { await work(); }
     catch (error) { setFailure(error); window.scrollTo({ top: 0, behavior: "smooth" }); }
@@ -195,15 +193,15 @@ export default function BooksPage() {
     if (["stock", "history", "delete", "askArchive", "askTrash", "askUnpublish"].includes(action)) return setDialog({ type: action, book });
     return perform(book.id, async () => {
       if (action === "format") {
-        const r = await adminApi.setFormat(book.id, extra.format, extra.on);
-        await done(`${book.title}: ${r.message}`);
+        await adminApi.setFormat(book.id, extra.format, extra.on);
+        await done();
       } else if (action === "feature" || action === "unfeature") {
         const r = await adminApi.bulkBooks([book.id], action);
         if (r.failed) throw new Error(r.results[0].message);
         await load();
       } else {
-        const r = await adminApi.bookAction(book.id, action);
-        await done(r.message);
+        await adminApi.bookAction(book.id, action);
+        await done();
       }
     });
   };
@@ -213,7 +211,7 @@ export default function BooksPage() {
       const r = await adminApi.bulkBooks(selected, bulk);
       const failed = r.results.filter((x) => !x.ok);
       setSelected([]);
-      await done(r.done ? `${r.done} book${r.done > 1 ? "s" : ""} updated.` : "");
+      await done();
       if (failed.length) {
         setFailure({
           message: `${failed.length} could not be updated:`,
@@ -239,7 +237,6 @@ export default function BooksPage() {
 
       <Stats summary={summary} filters={filters} apply={apply} />
 
-      <Toast message={notice} onClose={() => setNotice("")} />
       {failure && <ErrorNote error={failure} />}
       {loadError && (
         <div className="space-y-2">
@@ -252,7 +249,7 @@ export default function BooksPage() {
         <div className="flex flex-wrap items-center gap-2 p-4">
           <SearchInput className="min-w-60 flex-1" label="Search products" placeholder="Title, author, ISBN or SKU" value={search} onChange={setSearch} />
           <Select className="w-full sm:w-36" hideLabel label="Status" value={filters.status} onChange={(v) => apply({ status: v })} options={[["", "Any status"], ...meta.statuses.map((s) => [s, humanize(s)])]} />
-          <Select className="w-full sm:w-36" hideLabel label="Format" value={filters.format} onChange={(v) => apply({ format: v })} options={[["", "Any format"], ["physical", "Has printed"], ["digital", "Has digital"], ["both", "Has both"]]} />
+          <Select className="w-full sm:w-36" hideLabel label="Format" value={filters.format} onChange={(v) => apply({ format: v })} options={[["", "Any format"], ["physical", "Has printed"], ["digital", "Has printable"], ["both", "Has both"]]} />
           <Select className="w-full sm:w-36" hideLabel label="Type" value={filters.bookType} onChange={(v) => apply({ bookType: v })} options={[["", "Any type"], ...meta.bookTypes.map((t) => [t, humanize(t)])]} />
           <Select className="w-full sm:w-40" hideLabel label="Sort by" value={filters.sort || "position"} onChange={(v) => apply({ sort: v === "position" ? "" : v })} options={[["position", "Shop order"], ["newest", "Newest"], ["oldest", "Oldest"], ["updated", "Recently edited"], ["title", "Title A–Z"]]} />
           <ClearFilters count={FILTERS.filter((k) => k !== "page" && k !== "sort" && filters[k]).length} onClear={() => apply({}, true)} />
@@ -289,7 +286,7 @@ export default function BooksPage() {
 
       <SelectionBar count={selected.length} onClear={() => setSelected([])}>
         {filters.trash
-          ? <Button type="button" size="sm" busy={working === "bulk"} onClick={() => perform("bulk", async () => { const r = await adminApi.bulkBooks(selected, "restore"); setSelected([]); await done(`${r.done} restored.`); })}>Restore selected</Button>
+          ? <Button type="button" size="sm" busy={working === "bulk"} onClick={() => perform("bulk", async () => { await adminApi.bulkBooks(selected, "restore"); setSelected([]); await done(); })}>Restore selected</Button>
           : (
             <>
               <Select hideLabel label="Action for selected products" className="w-40" value={bulk} onChange={setBulk} options={Object.entries(BULK)} />
@@ -298,12 +295,12 @@ export default function BooksPage() {
           )}
       </SelectionBar>
 
-      {dialog?.type === "stock" && <StockDialog book={dialog.book} current={dialog.book.physical.stock} onClose={() => setDialog(null)} onDone={() => done("Stock updated.")} />}
+      {dialog?.type === "stock" && <StockDialog book={dialog.book} current={dialog.book.physical.stock} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.type === "history" && <HistoryDialog book={dialog.book} onClose={() => setDialog(null)} />}
-      {dialog?.type === "delete" && <DeleteDialog book={dialog.book} onClose={() => setDialog(null)} onDone={() => done("Book deleted for good.")} />}
-      {dialog?.type === "askUnpublish" && confirm("Unpublish this book?", `“${dialog.book.title}” leaves the store and becomes a draft.`, "Unpublish", async () => done((await adminApi.bookAction(dialog.book.id, "unpublish")).message))}
-      {dialog?.type === "askArchive" && confirm("Archive this book?", `“${dialog.book.title}” is retired from the store but kept in your records.`, "Archive", async () => done((await adminApi.bookAction(dialog.book.id, "archive")).message))}
-      {dialog?.type === "askTrash" && confirm("Move to trash?", `“${dialog.book.title}” can be restored later.`, "Move to trash", async () => done((await adminApi.trashBook(dialog.book.id)).message))}
+      {dialog?.type === "delete" && <DeleteDialog book={dialog.book} onClose={() => setDialog(null)} onDone={done} />}
+      {dialog?.type === "askUnpublish" && confirm("Unpublish this book?", `“${dialog.book.title}” leaves the store and becomes a draft.`, "Unpublish", async () => { await adminApi.bookAction(dialog.book.id, "unpublish"); await done(); })}
+      {dialog?.type === "askArchive" && confirm("Archive this book?", `“${dialog.book.title}” is retired from the store but kept in your records.`, "Archive", async () => { await adminApi.bookAction(dialog.book.id, "archive"); await done(); })}
+      {dialog?.type === "askTrash" && confirm("Move to trash?", `“${dialog.book.title}” can be restored later.`, "Move to trash", async () => { await adminApi.trashBook(dialog.book.id); await done(); })}
       {dialog?.type === "bulk" && confirm(`${BULK[bulk]} ${selected.length} book${selected.length > 1 ? "s" : ""}?`, "Each book is checked on its own.", BULK[bulk], dialog.go)}
     </div>
   );

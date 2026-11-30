@@ -9,7 +9,7 @@ import { adminApi } from "../lib/api.js";
 import { CancellationSettings, CartSettings, ReturnSettings, cartForm, cartPayload, cartProblems } from "../settings/CartSettings.jsx";
 import { Group, Row } from "../settings/layout.jsx";
 import Button from "../ui/Button.jsx";
-import { Badge, PageHeader, Spinner, Toast } from "../ui/index.jsx";
+import { Badge, PageHeader, Spinner } from "../ui/index.jsx";
 
 const toForm = (s) => ({ digitalSalesEnabled: s.digitalSalesEnabled, physicalSalesEnabled: s.physicalSalesEnabled, email: { ...s.email }, ...cartForm(s) });
 
@@ -19,7 +19,6 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(null);
   const [form, setForm] = useState(null);
   const [loadError, setLoadError] = useState(null);
-  const [notice, setNotice] = useState("");
   const { busy, errors, failure, run } = useSubmit();
 
   const load = useCallback(() => {
@@ -32,8 +31,8 @@ export default function SettingsPage() {
   if (!form) return <Spinner full label="Loading settings" />;
 
   const dirty = JSON.stringify(form) !== JSON.stringify(toForm(saved));
-  const set = (changes) => { setForm((f) => ({ ...f, ...changes })); setNotice(""); };
-  const email = (changes) => { setForm((f) => ({ ...f, email: { ...f.email, ...changes } })); setNotice(""); };
+  const set = (changes) => setForm((f) => ({ ...f, ...changes }));
+  const email = (changes) => setForm((f) => ({ ...f, email: { ...f.email, ...changes } }));
   const e = form.email;
   const server = saved.server;
 
@@ -46,14 +45,12 @@ export default function SettingsPage() {
       });
       setSaved(r.settings);
       setForm(toForm(r.settings));
-      setNotice(r.message);
     }, cartProblems(form));
   };
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4 pb-20">
       <PageHeader title="Settings" text="How the store sells, emails and takes payment." />
-      <Toast message={notice} onClose={() => setNotice("")} />
       {failure && <ErrorNote error={failure} />}
 
       <div className="grid items-start gap-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
@@ -71,8 +68,8 @@ export default function SettingsPage() {
 
         <div className="max-w-3xl space-y-4">
           <Group icon={Storefront} id="selling" title="Selling" text="Switching a format off stops new orders. Earlier orders carry on as before.">
-            <Row title="Digital books" text="Buyers who already paid can still download.">
-              <Switch label="Sell digital copies" checked={form.digitalSalesEnabled} onChange={(v) => set({ digitalSalesEnabled: v })} />
+            <Row title="Printable books" text="Buyers who already paid can still download.">
+              <Switch label="Sell printable books" checked={form.digitalSalesEnabled} onChange={(v) => set({ digitalSalesEnabled: v })} />
             </Row>
             <Row title="Printed books and products" text="Paid orders can still add an address and be sent.">
               <Switch label="Take orders for things we deliver" checked={form.physicalSalesEnabled} onChange={(v) => set({ physicalSalesEnabled: v })} />
@@ -83,8 +80,8 @@ export default function SettingsPage() {
           <CancellationSettings form={form} set={set} errors={errors} />
           <ReturnSettings form={form} set={set} errors={errors} />
 
-          <Group icon={EnvelopeSimple} id="email" title="Email" text="Printed orders are always emailed. These settings cover digital purchases.">
-            <Row title="After a digital purchase" text="Sent once payment is confirmed. To email an earlier order, open it and press Send email.">
+          <Group icon={EnvelopeSimple} id="email" title="Email" text="Printed orders are always emailed. These settings cover download orders.">
+            <Row title="After a download purchase" text="Sent once payment is confirmed. To email an earlier order, open it and press Send email.">
               <Switch label="Send an email after each purchase" checked={e.sendAfterPurchase} onChange={(v) => email({ sendAfterPurchase: v })} />
             </Row>
             <Row title="Attachments" text="An emailed copy can be forwarded, and download limits don't apply to it.">
@@ -121,7 +118,7 @@ export default function SettingsPage() {
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <p role="status" className="font-medium text-muted">{dirty ? "You have unsaved changes." : "All changes saved."}</p>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" disabled={!dirty || busy} onClick={() => { setForm(toForm(saved)); setNotice(""); }}>Discard</Button>
+            <Button type="button" variant="outline" disabled={!dirty || busy} onClick={() => setForm(toForm(saved))}>Discard</Button>
             <Button busy={busy} disabled={!dirty}>Save settings</Button>
           </div>
         </div>

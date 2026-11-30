@@ -2,10 +2,10 @@
   Delivery, cancellation, refund and replacement rules as coloured cards, so a parent can read them at a glance
   instead of a wall of bullet points. Every word here comes from the store's real settings.
 */
-import { ArrowsClockwise, ArrowUUpLeft, Clock, Package, Receipt, ShieldCheck, Tag, Truck, XCircle } from "@phosphor-icons/react";
+import { ArrowsClockwise, ArrowUUpLeft, Clock, DownloadSimple, Package, Printer, Receipt, ShieldCheck, Tag, Truck, XCircle } from "@phosphor-icons/react";
 
 import { rupees } from "../../lib/money.js";
-import { feeRuleText } from "../../lib/policy.js";
+import { feeRuleText, printableRefundText } from "../../lib/policy.js";
 
 const TONES = {
   green: "bg-mint-soft", yellow: "bg-sun-soft", red: "bg-coral-soft", blue: "bg-sky-soft", plum: "bg-grape-soft", grey: "bg-surface-2",
@@ -48,6 +48,19 @@ export const itemPolicies = ({ cancellable, feeRule, returnPolicy: p, dispatchDa
   p?.replacementDays > 0
     ? { Icon: ArrowsClockwise, tone: "plum", title: `${days(p.replacementDays)} replacement`, text: p.replacementFeePaise > 0 ? `Replacement fee ${rupees(p.replacementFeePaise)} per item.` : "Free replacement once approved." }
     : { Icon: ArrowsClockwise, tone: "grey", title: "No replacement", text: "No replacement after delivery." },
+];
+
+/* The cards for a printable book: how you get it, how long you keep it, and its refund rule. */
+export const printablePolicies = ({ accessDays, maxDownloads, returnPolicy: p }) => [
+  { Icon: DownloadSimple, tone: "blue", title: "Download at once", text: "Ready the moment you pay. Nothing is posted to you." },
+  {
+    Icon: Printer, tone: "plum", title: "Print at home",
+    text: `${maxDownloads ? `Up to ${maxDownloads} downloads of each file` : "Download as often as you like"}, ${accessDays ? `for ${days(accessDays)}` : "with no end date"}. For your family's own use.`,
+  },
+  { Icon: XCircle, tone: "yellow", title: "No cancelling", text: "A download can't be cancelled once it is paid for." },
+  p?.returnDays > 0
+    ? { Icon: ArrowUUpLeft, tone: "green", title: `${days(p.returnDays)} refund`, text: printableRefundText(p) }
+    : { Icon: ArrowUUpLeft, tone: "grey", title: "No refund", text: "Only a double payment for the same book is refunded." },
 ];
 
 /* The store's cart rules (from the cart quote). */

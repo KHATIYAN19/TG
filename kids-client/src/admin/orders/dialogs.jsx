@@ -34,7 +34,7 @@ export function EditBuyer({ order, onSaved, onClose }) {
     const changed = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim()]).filter(([k, v]) => v !== (c[k] || (k === "countryCode" ? "+91" : ""))));
     run(async () => {
       const r = await adminApi.updateOrder(order.orderId, { customer: changed });
-      onSaved(r.order, r.message);
+      onSaved(r.order);
       onClose();
     }, onlyErrors({ name: "name" in changed ? buyerNameError(form.name) : "", email: "email" in changed ? emailError(form.email) : "" }));
   };
@@ -82,7 +82,7 @@ export function EditDelivery({ order, onSaved, onClose }) {
     if (notify) body.notifyBuyer = true;
     run(async () => {
       const r = await adminApi.updateOrder(order.orderId, body);
-      onSaved(r.order, r.message);
+      onSaved(r.order);
       onClose();
     }, addressChanged ? addressProblems(address) : {});
   };
@@ -147,7 +147,7 @@ export function StepDialog({ order, step, onSaved, onClose }) {
     const body = cancel ? { status: step, note: clean.note, chargeFee } : { status: step, courier: clean.courier, trackingNumber: clean.trackingNumber, trackingUrl: clean.trackingUrl };
     run(async () => {
       await adminApi.setDelivery(order.orderId, body);
-      onSaved((await adminApi.order(order.orderId)).order, cancel ? "Order cancelled." : "Marked shipped. The buyer is being emailed.");
+      onSaved((await adminApi.order(order.orderId)).order);
       onClose();
     }, cancel
       ? onlyErrors({ note: clean.note.length >= 3 ? "" : "Say why the order is cancelled" })
@@ -187,7 +187,7 @@ export function RevokeDialog({ order, onSaved, onClose }) {
         e.preventDefault();
         run(async () => {
           await adminApi.setAccess(order.orderId, { action: "revoke", reason });
-          onSaved((await adminApi.order(order.orderId)).order, "Access removed.");
+          onSaved((await adminApi.order(order.orderId)).order);
           onClose();
         }, reason.trim().length >= 3 ? {} : { reason: "Say why access is being removed" });
       }}>

@@ -33,6 +33,8 @@ export default function ReturnDialog({ order, orderKey, onDone, onClose }) {
 
   const fault = FAULT_REASONS.includes(reason);
   const offered = order.items.filter((i) => i.returnOptions);
+  // Printable books offer money back only, so "A replacement" appears only if something can be replaced.
+  const canReplace = offered.some((i) => i.returnOptions.replacementUntil || i.returnOptions.faultUntil);
   const lines = offered.filter((i) => until(i, type, fault) && picked[i.returnLineId] > 0).map((i) => ({ lineId: i.returnLineId, quantity: picked[i.returnLineId] }));
   const body = { type, reason, lines };
   const key = JSON.stringify(body);
@@ -57,17 +59,17 @@ export default function ReturnDialog({ order, orderKey, onDone, onClose }) {
     run(async () => {
       const full = { ...body, comment: comment.trim() };
       const r = await (orderKey ? checkoutApi.returnCreate(order.orderId, orderKey, full) : ordersApi.returnCreate(order.orderId, full));
-      onDone(r.order, r.message);
+      onDone(r.order);
     });
   };
 
   return (
-    <Modal title="Return or replace" onClose={busy ? () => {} : onClose}>
+    <Modal title={canReplace ? "Return or replace" : "Ask for a refund"} onClose={busy ? () => {} : onClose}>
       <form onSubmit={submit} className="space-y-4">
         <fieldset>
           <legend className="mb-1.5 text-sm font-bold">What would you like?</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {[["refund", "Money back"], ["replacement", "A replacement"]].map(([value, label]) => (
+          <div className={`grid gap-2 ${canReplace ? "grid-cols-2" : ""}`}>
+            {[["refund", "Money back"], ...(canReplace ? [["replacement", "A replacement"]] : [])].map(([value, label]) => (
               <label key={value} className={`cursor-pointer rounded-2xl border-2 p-3 text-center text-sm font-extrabold focus-within:ring-2 focus-within:ring-primary ${type === value ? "border-primary bg-grape-soft" : "border-line"}`}>
                 <input type="radio" name="type" className="sr-only" checked={type === value} onChange={() => setType(value)} />{label}
               </label>
@@ -88,7 +90,7 @@ export default function ReturnDialog({ order, orderKey, onDone, onClose }) {
             const end = until(item, type, fault);
             return (
               <li key={item.returnLineId} className={`flex items-center gap-3 rounded-2xl border-2 p-3 ${end ? "border-line" : "border-line opacity-60"}`}>
-                <span className="min-w-0 flex-1 break-words text-sm font-bold">{item.title}
+                <span className="min-w-0 flex-1 break-words text-sm font-bold">{item.title}{item.printable ? " (printable)" : ""}
                   <span className="block font-medium text-muted">{end ? `Until ${day(end)}` : `No ${type === "refund" ? "refund" : "replacement"} for this${reason ? "" : " (choose a reason)"}`}</span>
                 </span>
                 <label className="text-sm"><span className="sr-only">How many of {item.title}</span>
@@ -114,7 +116,7 @@ export default function ReturnDialog({ order, orderKey, onDone, onClose }) {
           <textarea id={`${id}-c`} rows={2} maxLength={600} value={comment} onChange={(e) => setComment(e.target.value)} className="field h-auto py-3" />
         </div>
         {order.returnPolicyText && <p className="whitespace-pre-line text-sm text-muted">{order.returnPolicyText}</p>}
-        <p className="text-sm text-muted">We check every request. Please keep the items and their packaging until we reply.{fault ? " We may ask you for a photo." : ""}</p>
+        <p className="text-sm text-muted">We check every request. {offered.every((i) => i.printable) ? "If we refund a printable book, its download is switched off." : "Please keep the items and their packaging until we reply."}{fault ? " We may ask you for a photo." : ""}</p>
         {failure && <Alert retryAfter={failure.retryAfter}>{failure.message}</Alert>}
         <Button block busy={busy} disabled={!quote || quote.key !== key}>Send request</Button>
         <Button type="button" variant="outline" block disabled={busy} onClick={onClose}>Not now</Button>

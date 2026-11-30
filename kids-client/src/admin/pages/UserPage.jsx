@@ -16,7 +16,7 @@ import { DELIVERY, REFUND, amount, KindBadge, ModeBadge } from "../orders/status
 import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
 import Modal from "../ui/Modal.jsx";
-import { Avatar, Badge, date, dateTime, Empty, Facts, PageHeader, Panel, Spinner, Stat, Tabs, Toast, useRowLink } from "../ui/index.jsx";
+import { Avatar, Badge, date, dateTime, Empty, Facts, PageHeader, Panel, Spinner, Stat, Tabs, useRowLink } from "../ui/index.jsx";
 import { UserBadges } from "../users/parts.jsx";
 
 const DIALS = [...new Set(DIAL_COUNTRIES.map((c) => c.dial))].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
@@ -103,7 +103,6 @@ export default function UserPage() {
   const { id } = useParams();
   const [data, setData] = useState(null);
   const [failure, setFailure] = useState(null);
-  const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState("");
   const [tab, setTab] = useState("orders");
 
@@ -111,7 +110,7 @@ export default function UserPage() {
   useEffect(() => { setData(null); load(); }, [load]);
   useEffect(() => { if (data) document.title = `${data.user.name} | ${PRODUCT.name} admin`; }, [data]);
 
-  const saved = (r) => { setData(r); setNotice(r.message); };
+  const saved = (r) => setData(r);
 
   if (!data) {
     return failure
@@ -139,7 +138,6 @@ export default function UserPage() {
         </div>
       </section>
 
-      <Toast message={notice} onClose={() => setNotice("")} />
       {failure && <ErrorNote error={failure} />}
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">

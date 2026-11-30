@@ -9,6 +9,8 @@ const unitsKept = (item) => item.quantity - unitsGivenBack(item);
 
 /* What the order's kept items cost now. Cart orders store it; a single printed-book order is worked out. */
 export const keptFigures = (order) => {
+  // A download order's lines already hold what was paid for each, coupon included.
+  if (order.kind !== "physical") return { subtotal: order.items.reduce((t, i) => t + i.pricePaise * unitsKept(i), 0), discount: 0, shipping: 0 };
   if (order.cart) return { subtotal: order.cart.subtotalPaise, discount: order.cart.discountPaise, shipping: order.cart.shippingPaise };
   const subtotal = order.items.reduce((t, i) => t + i.pricePaise * unitsKept(i), 0);
   const given = order.items.reduce((t, i) => t + couponSlice(i, 0, unitsGivenBack(i)), 0);

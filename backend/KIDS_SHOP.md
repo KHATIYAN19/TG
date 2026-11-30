@@ -87,9 +87,21 @@ A printed bundle is one cart line (`kind: "bundle"`); one unit is one whole set.
 - Cancelled, returned and replaced only as whole sets. Sets aren't rated; each book can be rated from its own page.
 - Admin → Bundles creates printed bundles. Public: `/store/bundles?format=physical` (without it, digital bundles).
 
-**The shop website sells printed books only.** Digital copies and digital bundles still work in the backend, and
-earlier buyers keep their downloads in My orders. To refuse new digital orders on the server too, switch off
-Settings → Selling → "Sell digital copies".
+## Printable books (digital copies)
+
+The website calls a book's digital copy a **printable book**. It can be bought on its own or in the cart
+(`kind: "printable"`, one copy per book). Digital bundles still work in the backend but aren't shown.
+
+- **Printable-only cart:** a normal download order (`kind: "digital"`): no delivery, files at once. Each line's
+  `pricePaise` is what was paid for it (coupon already taken off).
+- **Mixed cart:** a parcel order whose printable lines have `format: "digital"`. Their files open at payment. They
+  take no stock, don't count towards delivery or free delivery, and a buyer can't cancel them (only on a double
+  payment). If the buyer cancels everything else, the parcel is closed (`delivery.status: "cancelled"`, no
+  `cancellation`) and the downloads stay. A store cancellation of the whole order removes them too.
+- **Refunds:** set per book (`formats.digital.returnDays`, `returnFeeType`, `returnFeeValue`; 0 days = not allowed,
+  the default), counted from payment, and copied onto the order. Settings → Refunds & replacements must be on.
+  Staff approve and "Record refund"; that switches the download off. No replacement for a download.
+- Signed-in buyers can't buy a printable book they already own (`ALREADY_OWNED`).
 
 **Not reopened:** a cart order with cancellations can't be "un-cancelled" by editing it. Order again.
 
@@ -119,4 +131,4 @@ and `SAMPLE10`. `npm run kids:shop-sample -- --remove` takes them out (ordered o
 ## Not built
 
 Cash on delivery, courier integration, product variants (size or colour), 
-digital items in the cart, one parcel split into several shipments, a cart saved to the account (it stays on the device).
+one parcel split into several shipments, a cart saved to the account (it stays on the device).

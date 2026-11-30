@@ -13,7 +13,7 @@ Scope: everything under `/admin`. The shop is not changed. Light theme only.
 | Flat rectangular status tags, many of them tinted | Status does not stand out | Pill with a dot **and** a word; colour used only for status |
 | Order page is lists of "label: value" | The next step is hidden | Status header with **one primary action**, visual stepper, activity timeline |
 | Long edit forms in a small centred popup | Cramped | Right-hand **drawer** with a fixed header |
-| Success messages push the page down | Layout jumps | **Toasts** in the corner |
+| Success messages push the page down | Layout jumps | **Toasts** that float over the page |
 | A spinner on a blank page | Feels slow and unfinished | **Skeletons** shaped like the content |
 
 ## 2. What the research says, and what we do with it
@@ -132,7 +132,7 @@ Icons: Phosphor, 18 px in navigation and buttons, 20 px in icon tiles.
 | Selection bar | floats at the bottom while rows are selected |
 | Drawer | right side, 560 px, title fixed; for editing |
 | Dialog | centred, for confirmations only |
-| Toast | bottom right, closes by itself after 5 s, can be closed |
+| Toast | `react-hot-toast`, top centre; success closes after 3.5 s, errors after 5.5 s. Admin and buyer actions get theirs from the API layer (`src/lib/notify.js`) |
 | Skeleton | grey blocks in the shape of the content |
 | Empty state | icon in a soft circle, what is empty, what to do |
 

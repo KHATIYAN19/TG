@@ -13,6 +13,7 @@ import { useCartQuote } from "../../hooks/useCartQuote.js";
 import { cart } from "../../lib/cart.js";
 import { rupees } from "../../lib/money.js";
 import { feeRuleText, returnPolicyLine } from "../../lib/policy.js";
+import { PrintableTag } from "../../components/store/PrintableArt.jsx";
 
 const Chip = ({ tone, children }) => <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${tone}`}>{children}</span>;
 
@@ -21,16 +22,19 @@ function Line({ line, wanted }) {
   const step = "grid h-10 w-10 place-items-center text-primary hover:bg-grape-soft disabled:opacity-35";
   const quantity = wanted?.quantity ?? line.quantity;
   const offersReturn = line.returnPolicy?.returnDays > 0 || line.returnPolicy?.replacementDays > 0;
+  const printable = line.kind === "printable";
   return (
-    <li className="card p-4 sm:p-5">
+    <li className={`card p-4 sm:p-5 ${printable ? "!border-primary/30" : ""}`}>
       <div className="flex gap-4">
-        <Link to={line.path || "/cart"} tabIndex={-1} aria-hidden="true" className="grid h-24 w-24 shrink-0 grid-cols-1 grid-rows-1 place-items-center overflow-hidden rounded-2xl bg-sky-soft sm:h-32 sm:w-32">
+        <Link to={line.path || "/cart"} tabIndex={-1} aria-hidden="true" className={`grid h-24 w-24 shrink-0 grid-cols-1 grid-rows-1 place-items-center overflow-hidden rounded-2xl sm:h-32 sm:w-32 ${printable ? "bg-gradient-to-br from-grape-soft to-sun-soft" : "bg-sky-soft"}`}>
           {line.cover?.url
             ? <img src={line.cover.variants?.[0]?.url || line.cover.url} alt="" className="h-full w-full object-contain p-1.5" />
             : <Package size={32} weight="duotone" className="text-primary" />}
         </Link>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-extrabold uppercase tracking-wide text-muted">{line.kind === "book" ? "Printed book" : line.kind === "bundle" ? "Book bundle" : "Toy or game"}</p>
+          {printable
+            ? <PrintableTag />
+            : <p className="text-xs font-extrabold uppercase tracking-wide text-muted">{line.kind === "book" ? "Printed book" : line.kind === "bundle" ? "Book bundle" : "Toy or game"}</p>}
           <h2 className="break-words text-lg font-semibold leading-snug">{line.path ? <Link to={line.path} className="hover:text-primary">{name}</Link> : name}</h2>
           {line.includes && <p className="text-sm text-muted">Includes {line.includes.join(", ")}</p>}
           {!line.problem && (
@@ -50,17 +54,18 @@ function Line({ line, wanted }) {
 
       {!line.problem && (
         <p className="mt-3 flex flex-wrap gap-2">
+          {printable && <Chip tone="bg-sky-soft">Download right after paying</Chip>}
           {line.cancellable ? <Chip tone="bg-sun-soft">{feeRuleText(line.feeRule)}</Chip> : <Chip tone="bg-coral-soft">Not cancellable</Chip>}
-          <Chip tone={offersReturn ? "bg-mint-soft" : "bg-surface-2"}>{returnPolicyLine(line.returnPolicy)}</Chip>
+          <Chip tone={offersReturn ? "bg-mint-soft" : "bg-surface-2"}>{printable ? (offersReturn ? `${line.returnPolicy.returnDays}-day refund after paying` : "No refund") : returnPolicyLine(line.returnPolicy)}</Chip>
         </p>
       )}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-        <div role="group" aria-label={`Quantity of ${name}`} className="flex items-center overflow-hidden rounded-full border border-line">
+        {printable ? <p className="text-sm font-bold text-muted">1 download copy</p> : <div role="group" aria-label={`Quantity of ${name}`} className="flex items-center overflow-hidden rounded-full border border-line">
           <button type="button" className={step} aria-label={`One less of ${name}`} disabled={quantity <= 1} onClick={() => cart.setQuantity(line, quantity - 1)}><Minus size={16} weight="bold" aria-hidden="true" /></button>
           <output aria-live="polite" className="w-10 text-center font-display text-lg font-bold">{quantity}</output>
           <button type="button" className={step} aria-label={`One more of ${name}`} disabled={Boolean(line.maxPerOrder) && quantity >= line.maxPerOrder} onClick={() => cart.setQuantity(line, quantity + 1)}><Plus size={16} weight="bold" aria-hidden="true" /></button>
-        </div>
+        </div>}
         <button type="button" className="flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-extrabold text-danger hover:bg-danger-soft" aria-label={`Remove ${name}`} onClick={() => cart.remove(line)}><Trash size={18} aria-hidden="true" /> Remove</button>
       </div>
     </li>
@@ -75,7 +80,7 @@ export default function CartPage() {
   if (!items.length) {
     return (
       <div className="container-page py-12">
-        <EmptyState Icon={ShoppingBag} title="Your cart is empty" text="Add toys, flash cards, books and bundles, then pay once.">
+        <EmptyState Icon={ShoppingBag} title="Your cart is empty" text="Add toys, flash cards, printed or printable books and bundles, then pay once.">
           <Button to="/shop" variant="buy">Shop toys & games</Button>
           <Button to="/books" variant="outline">Shop books</Button>
         </EmptyState>
@@ -123,14 +128,15 @@ export default function CartPage() {
             {quote.ready && !loading && !error
               ? <Button to="/cart/checkout" variant="buy" size="lg" block>Checkout <ArrowRight size={20} weight="bold" aria-hidden="true" /></Button>
               : <Button type="button" variant="buy" size="lg" block disabled busy={loading}>Checkout</Button>}
-            <p className="flex items-center justify-center gap-1.5 text-sm text-muted"><LockSimple size={16} weight="fill" aria-hidden="true" /> Secure payment. Address comes after.</p>
+            <p className="flex items-center justify-center gap-1.5 text-sm text-muted"><LockSimple size={16} weight="fill" aria-hidden="true" /> Secure payment. {quote.printableOnly ? "No address needed." : "Address comes after."}</p>
           </aside>
         </div>
 
-        <section className="mt-14">
+        {/* These are rules for parcels. A printable book shows its own rule on its line. */}
+        {!quote.printableOnly && <section className="mt-14">
           <SectionHeading eyebrow="Good to know" title="Cancellations, returns and offers" text="These rules are saved with your order, so they stay the same for it." />
           <PolicyGrid items={cartPolicies(quote.cancellation)} columns="sm:grid-cols-2 xl:grid-cols-3" />
-        </section>
+        </section>}
       </div>
     </>
   );

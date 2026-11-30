@@ -8,7 +8,7 @@
   Penalties (fee, delivery now due, coupon taken back) apply when the BUYER chooses to cancel, or when the
   store cancels for them and ticks "keep the fee". Never when it is our fault (sold out, paid twice).
 */
-import { activeQuantity } from "./itemRef.js";
+import { activeQuantity, isDownload } from "./itemRef.js";
 import { couponSlice, rechecksCoupon, ruleFee, settleKept, unitsGivenBack } from "./money.js";
 
 const HOUR = 3600_000;
@@ -26,6 +26,8 @@ export const planCancel = (order, selection, { by, chargeFee = false, customFeeP
   const chosen = order.items.filter((i) => wanted.get(i.lineId) > 0);
   const keptAfter = order.items.map((i) => ({ item: i, units: activeQuantity(i) - (wanted.get(i.lineId) || 0) })).filter((k) => k.units > 0);
   const full = keptAfter.length === 0;
+  // Nothing left to send (printable books may remain): delivery is judged as for a whole cancellation.
+  const parcelEmpty = keptAfter.every((k) => isDownload(k.item)) && chosen.some((i) => !isDownload(i));
 
   const soldOut = Boolean(delivery.stockShort) && (full || chosen.every((i) => i.short));
   const ourFault = Boolean(order.duplicateOf) || soldOut;
@@ -62,7 +64,9 @@ export const planCancel = (order, selection, { by, chargeFee = false, customFeeP
   }
 
   let shipping = before.shipping;
-  if (full) {
+  // What the kept parcel is worth: downloads don't count towards free delivery.
+  const parcelPaise = subtotal - keptAfter.reduce((t, k) => t + (isDownload(k.item) ? k.item.pricePaise * k.units : 0), 0);
+  if (full || parcelEmpty) {
     // A parcel already sent has used its delivery, unless the fault is ours or the store chose to cancel.
     const giveBack = !penalise || (!shipped && rules.refundDeliveryOnFullCancel);
     if (giveBack) shipping = 0;
@@ -70,7 +74,7 @@ export const planCancel = (order, selection, { by, chargeFee = false, customFeeP
     // An order that shipped free by amount owes the whole charge once it drops below it. If an earlier,
     // cheaper cancellation could only cover part of the charge, the rest is collected now.
     penalise && rules.recoverDeliveryBelowFree && rules.wasFreeByAmount && rules.freeAbovePaise > 0 &&
-    shipping < rules.deliveryChargePaise && subtotal < rules.freeAbovePaise && !keptAfter.every((k) => k.item.freeShipping)
+    shipping < rules.deliveryChargePaise && parcelPaise < rules.freeAbovePaise && !keptAfter.every((k) => k.item.freeShipping)
   ) {
     shipping = rules.deliveryChargePaise;
   }
@@ -87,6 +91,7 @@ export const planCancel = (order, selection, { by, chargeFee = false, customFeeP
 
   return {
     full,
+    parcelEmpty,
     lines,
     itemsPaise,
     couponSharePaise,

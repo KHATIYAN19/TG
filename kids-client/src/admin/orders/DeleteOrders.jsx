@@ -14,7 +14,7 @@ const OWED = ["requested", "failed"];
 
 /*
   Permanent delete of one order or several, with its payment record. One order: type its ID. Several: type DELETE.
-  onDone(message, failures) runs after anything was removed.
+  onDone(failures) runs after anything was removed.
 */
 export default function DeleteOrders({ orders, onDone, onClose }) {
   const one = orders.length === 1 ? orders[0] : null;
@@ -32,11 +32,11 @@ export default function DeleteOrders({ orders, onDone, onClose }) {
     event.preventDefault();
     run(async () => {
       if (one) {
-        const r = await adminApi.deleteOrder(one.orderId, { confirm: typed.trim(), acknowledgeRefundOwed: ack });
-        onDone(r.message, []);
+        await adminApi.deleteOrder(one.orderId, { confirm: typed.trim(), acknowledgeRefundOwed: ack });
+        onDone([]);
       } else {
         const r = await adminApi.bulkDeleteOrders({ orderIds: orders.map((o) => o.orderId), confirm: typed.trim(), acknowledgeRefundOwed: ack });
-        onDone(r.done ? `${r.done} deleted for good.` : "", r.results.filter((x) => !x.ok));
+        onDone(r.results.filter((x) => !x.ok));
       }
       onClose();
     });

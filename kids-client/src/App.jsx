@@ -1,3 +1,4 @@
+import { Toaster } from "react-hot-toast";
 import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from "react-router-dom";
 
 import { AuthProvider } from "./auth/AuthContext.jsx";
@@ -88,6 +89,8 @@ export default function App() {
   return (
     <AuthProvider>
       <RouterProvider router={router} />
+      {/* At the top, clear of the bottom navigation and the sticky pay and save bars. */}
+      <Toaster position="top-center" toastOptions={{ duration: 3500, error: { duration: 5500 }, className: "!rounded-2xl !bg-surface !text-ink !font-bold !shadow-soft" }} />
     </AuthProvider>
   );
 }

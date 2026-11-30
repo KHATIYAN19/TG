@@ -62,6 +62,8 @@ export const formFromBook = (book = {}) => {
         enabled: Boolean(d.enabled), mrp: toRupeeText(d.mrpPaise), price: toRupeeText(d.pricePaise), isFree: Boolean(d.isFree),
         files: (d.files || []).map(assetState), accessDays: s(d.accessDays ?? 0), maxDownloads: s(d.maxDownloads ?? 5),
         allowOnlineReading: d.allowOnlineReading ?? true,
+        returnDays: s(d.returnDays ?? 0), returnFeeType: d.returnFeeType || "none",
+        returnFee: d.returnFeeType === "flat" ? toRupeeText(d.returnFeeValue) : d.returnFeeType === "percent" ? s(d.returnFeeValue) : "",
       },
     },
     merchandising: {
@@ -130,6 +132,8 @@ export const toPayload = (f) => {
         enabled: d.enabled, mrpPaise: toPaise(d.mrp), pricePaise: d.isFree ? 0 : toPaise(d.price), isFree: d.isFree,
         files: d.files.map(assetPayload), accessDays: numberOr(d.accessDays, 0), maxDownloads: numberOr(d.maxDownloads, 5),
         allowOnlineReading: d.allowOnlineReading,
+        returnDays: d.isFree ? 0 : numberOr(d.returnDays, 0), returnFeeType: d.returnFeeType,
+        returnFeeValue: d.returnFeeType === "flat" ? toPaise(d.returnFee) || 0 : d.returnFeeType === "percent" ? Number(d.returnFee) || 0 : 0,
       },
     },
     merchandising: { ...f.merchandising, badge: trimmed(f.merchandising.badge), position: numberOr(f.merchandising.position, 9999), reviewsShown: numberOr(f.merchandising.reviewsShown, 5) },
@@ -185,7 +189,9 @@ export const formProblems = (f) => {
   whole("pageCount", f.pageCount);
   for (const k of ["ageMin", "ageMax", "readingTimeMinutes"]) whole(`audience.${k}`, f.audience[k]);
   for (const k of ["weightGrams", "stock", "lowStockAt", "maxPerOrder", "dispatchDays", "returnDays", "replacementDays", "cancellationFeePercent"]) whole(`formats.physical.${k}`, p[k]);
-  for (const k of ["accessDays", "maxDownloads"]) whole(`formats.digital.${k}`, d[k]);
+  if (d.returnFeeType === "flat") money("formats.digital.returnFeeValue", d.returnFee);
+  if (d.returnFeeType === "percent" && !(Number(d.returnFee || 0) >= 0 && Number(d.returnFee || 0) <= 100)) out["formats.digital.returnFeeValue"] = "A whole number from 0 to 100";
+  for (const k of ["accessDays", "maxDownloads", "returnDays"]) whole(`formats.digital.${k}`, d[k]);
   whole("merchandising.position", f.merchandising.position);
   const sizes = [p.lengthMm, p.widthMm, p.heightMm].map((v) => String(v).trim());
   sizes.forEach((v, i) => whole(`formats.physical.dimensions.${["lengthMm", "widthMm", "heightMm"][i]}`, v));
@@ -224,8 +230,8 @@ export const requirements = (f) => {
     );
   }
   if (d.enabled) {
-    rows.push(["formats.digital.files", "Digital file", d.files.length > 0]);
-    if (!d.isFree) rows.push(["formats.digital.pricePaise", "Digital price", paid(d.price)]);
+    rows.push(["formats.digital.files", "Printable file", d.files.length > 0]);
+    if (!d.isFree) rows.push(["formats.digital.pricePaise", "Printable price", paid(d.price)]);
   }
   return rows.map(([path, label, ok]) => ({ path, label, ok, section: sectionOf(path) }));
 };

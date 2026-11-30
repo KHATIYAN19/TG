@@ -46,7 +46,7 @@ export const checkoutSchema = z.strictObject({
 });
 
 /* ---- the cart: only what and how many. Prices are never accepted from the browser. ---- */
-const cartLine = z.strictObject({ kind: z.enum(["book", "product", "bundle"]), slug, quantity: z.number().int().min(1, "Choose at least one").max(1000) });
+const cartLine = z.strictObject({ kind: z.enum(["book", "printable", "product", "bundle"]), slug, quantity: z.number().int().min(1, "Choose at least one").max(1000) });
 const cartItemsList = z.array(cartLine).max(LIMITS.maxCartLines, `A cart can hold ${LIMITS.maxCartLines} different items`);
 
 export const cartQuoteSchema = z.strictObject({ items: cartItemsList, couponCode, email: buyerEmail.optional().catch(undefined) });

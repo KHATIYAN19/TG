@@ -1,8 +1,10 @@
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
+import toast from "react-hot-toast";
 import { ArrowSquareOut, CaretDown, EnvelopeSimple, MapPin, PencilSimple, Receipt, ShoppingBag, Star, Truck } from "@phosphor-icons/react";
 
 import { checkoutApi, reviewsApi } from "../../api/checkout.js";
+import Files from "../library/Files.jsx";
 import { ordersApi } from "../../api/orders.js";
 import { rupees } from "../../lib/money.js";
 import { printedCancelPolicy } from "../../lib/policy.js";
@@ -54,14 +56,16 @@ export default function PrintedOrder({ order: given, orderKey, onChange, onPaid,
   const [order, setOrder] = useState(given);
   const [editing, setEditing] = useState(openForm);
   const [open, setOpen] = useState(defaultOpen);
-  const [notice, setNotice] = useState("");
   const panel = useId();
   const { delivery } = order;
   const item = order.items[0];
   const cart = Boolean(order.isCart);
   const stage = stageOf(order);
-  const look = STAGES[stage];
+  // The parcel was cancelled but printable books remain: the order itself is not cancelled.
+  const parcelOnly = stage === "cancelled" && !order.cancellation;
+  const look = parcelOnly ? { ...STAGES.cancelled, label: "Parcel cancelled", title: "Your printable books are still yours" } : STAGES[stage];
   const cancelled = stage === "cancelled";
+  const downloads = order.status === "paid" ? order.items.filter((i) => i.printable && i.files.length) : [];
   const unpaid = stage === "unpaid";
   const waiting = stage === "awaiting_address";
   const removed = order.access === "removed";
@@ -70,11 +74,11 @@ export default function PrintedOrder({ order: given, orderKey, onChange, onPaid,
   const names = cart ? order.items.map((i) => i.title) : [item.title];
 
   const update = (next) => { setOrder(next); onChange?.(next); };
-  const afterCancel = (next) => { update(next); setEditing(false); setNotice(""); };
+  const afterCancel = (next) => { update(next); setEditing(false); };
   const save = async (address) => {
     const result = await (orderKey ? checkoutApi.address(order.orderId, orderKey, address) : ordersApi.address(order.orderId, address));
     setEditing(false);
-    setNotice(waiting ? "Your order is placed. We'll email you when it is sent." : "Address updated.");
+    toast.success(waiting ? "Your order is placed. We'll email you when it is sent." : "Address updated.");
     update(result.order);
   };
   const review = async (fields) =>
@@ -96,7 +100,7 @@ export default function PrintedOrder({ order: given, orderKey, onChange, onPaid,
           <div className="min-w-0">
             <p className="text-xs font-extrabold uppercase tracking-wider text-muted">{look.label}</p>
             <Heading className="text-xl font-semibold leading-snug">{look.title}</Heading>
-            <p className="text-sm">{statusLine(order)}</p>
+            <p className="text-sm">{parcelOnly ? "The items we were going to send have been cancelled." : statusLine(order)}</p>
           </div>
         </div>
 
@@ -110,8 +114,19 @@ export default function PrintedOrder({ order: given, orderKey, onChange, onPaid,
 
         {delivery && !removed && !cancelled && <Tracker delivery={delivery} />}
 
+        {downloads.length > 0 && !removed && (
+          <section aria-label="Your printable books" className="space-y-3 rounded-2xl bg-gradient-to-br from-grape-soft via-sun-soft to-mint-soft p-4">
+            <h3 className="text-base font-semibold">Your printable books are ready</h3>
+            {downloads.map((i) => (
+              <div key={i.lineId} className="space-y-2">
+                <p className="break-words text-sm font-extrabold">{i.title}</p>
+                <Files files={i.files} getLink={(fileId) => (orderKey ? checkoutApi.download(order.orderId, orderKey, fileId) : ordersApi.download(order.orderId, fileId))} />
+              </div>
+            ))}
+          </section>
+        )}
+
         {removed && <Alert>This order was closed. Please contact support.</Alert>}
-        {notice && <Alert tone="success">{notice}</Alert>}
 
         {unpaid && <PayNowButton orderId={order.orderId} orderKey={orderKey} onPaid={onPaid} />}
 
@@ -135,7 +150,7 @@ export default function PrintedOrder({ order: given, orderKey, onChange, onPaid,
         )}
 
         {cancelled && !(cart && order.status === "paid") && <Cancelled cancellation={order.cancellation} refund={order.refund} />}
-        {delivery?.status === "delivered" && !removed && <Returns order={order} orderKey={orderKey} onChange={update} />}
+        {!removed && (delivery?.status === "delivered" || order.returns?.length > 0 || order.items.some((i) => i.returnOptions)) && <Returns order={order} orderKey={orderKey} onChange={update} />}
         {cart && <CartCancellations order={order} />}
 
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
@@ -180,7 +195,7 @@ export default function PrintedOrder({ order: given, orderKey, onChange, onPaid,
             </Box>
             {delivery?.address && !editing && (
               <Box title="Delivery address" Icon={MapPin} action={delivery.canEditAddress && !cancelled && !removed && (
-                <Button type="button" variant="ghost" size="sm" onClick={() => { setNotice(""); setEditing(true); }}><PencilSimple size={16} weight="bold" aria-hidden="true" /> Change</Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}><PencilSimple size={16} weight="bold" aria-hidden="true" /> Change</Button>
               )}>
                 <Address a={delivery.address} />
                 {!delivery.canEditAddress && delivery.status === "shipped" && <p className="mt-1 text-xs text-muted">The parcel has been sent, so the address can't be changed now.</p>}
