@@ -84,6 +84,12 @@ export const accountHttp = axios.create({
   withCredentials: true,
   timeout: 30000,
 });
+// Admin-only: Case Files (printable murder mysteries): cases, uploads, payment gateway and orders.
+export const caseFilesAdminHttp = axios.create({
+  baseURL: `${API_ROOT}/api/admin/case-files`,
+  withCredentials: true,
+  timeout: 60000,
+});
 export const uploadsHttp = axios.create({
   baseURL: `${API_ROOT}/api/uploads`,
   withCredentials: true,
@@ -119,7 +125,7 @@ const isPublicCall = (config) => /^\/(public|signup|password|google)(\/|$|\?)/.t
    tabs, so this client and the main app never rotate the same refresh cookie at the same moment. */
 const refreshAccessToken = () => sharedRefresh();
 
-for (const instance of [http, adminHttp, mailHttp, bookStorageHttp, campaignHttp, membershipHttp, memoriesHttp, resumeHttp, resumeAdminHttp, referralHttp, referralAdminHttp, uploadsHttp, accountHttp]) {
+for (const instance of [http, adminHttp, mailHttp, bookStorageHttp, campaignHttp, membershipHttp, memoriesHttp, resumeHttp, resumeAdminHttp, referralHttp, referralAdminHttp, uploadsHttp, caseFilesAdminHttp, accountHttp]) {
   instance.interceptors.request.use((config) => {
     const token = getToken();
     if (token) {

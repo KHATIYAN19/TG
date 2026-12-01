@@ -286,6 +286,13 @@ const sections = [
     sub: "Same rule everywhere, with a few product-specific details.",
     body: (
       <>
+        <H3>Target Trek Cases (printable murder mysteries)</H3>
+        <UL
+          items={[
+            "Case purchases are non-refundable once payment is confirmed, because the PDF files are available to download right away.",
+            "If you paid and didn't get your files, or a file won't open or is broken, email us and we will send a working copy or restore access. If we can't, we refund you.",
+          ]}
+        />
         <H3>Ebooks & All Access</H3>
         <UL
           items={[

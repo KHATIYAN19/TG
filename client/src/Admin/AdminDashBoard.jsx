@@ -76,6 +76,7 @@ const PRODUCTS = [
 
 /* ---------- 2. essentials ---------- */
 const ESSENTIALS = [
+  { path: "/admin/cases", name: "Target Trek Cases", icon: FileText, area: "Books & Products", description: "Printable murder mysteries: cases, PDFs, prices, gateway and orders.", keywords: "case files murder mystery detective pdf razorpay cashfree orders" },
   { path: "/admin/books", name: "Books", icon: BookOpen, area: "Books & Products", description: "Listings, prices, covers, files and publishing.", keywords: "books products ebook manage publishing" },
   { path: "/admin/daily-payments", name: "Daily Payments", icon: CreditCard, area: "Finance & Revenue", description: "Every payment for a chosen day.", keywords: "daily payments orders cashfree payu razorpay" },
   { path: "/admin/transactions", name: "All Transactions", icon: Receipt, area: "Finance & Revenue", description: "Every order with filters and actions.", keywords: "transactions payments history refund access mail" },

@@ -126,6 +126,9 @@ import caRoutes from "./routes/ca/caRoutes.js";
 import { paymentWebhook as caPaymentWebhook } from "./controllers/ca/booking/paymentController.js";
 import { startCaBookingJobs } from "./services/ca/booking/jobs.js";
 import { bodyParsers } from "./Middleware/bodyLimits.js";
+import { shopRouter as caseFileRoutes, adminRouter as caseFileAdminRoutes } from "./routes/caseFiles/caseFileRoutes.js";
+import { paymentWebhook as caseFilePaymentWebhook } from "./controllers/caseFiles/shopController.js";
+import { startCaseOrderJobs } from "./services/caseFiles/orders.js";
 
 /* =====================================================
    MOCK INTERVIEW ROUTES
@@ -349,6 +352,7 @@ const GATEWAY_RETURN_PATHS = [
   /^\/api\/resume\/payments\/callback\/[A-Za-z0-9_-]+\/?$/,
   /^\/api\/referral\/payments\/callback\/[A-Za-z0-9_-]+\/?$/,
   /^\/api\/ca\/payments\/callback\/[A-Za-z0-9_-]+\/?$/,
+  /^\/api\/case-files\/payments\/return\/?$/,
 ];
 
 const corsMiddleware = cors(corsOptions);
@@ -459,6 +463,13 @@ app.post(
   "/api/ca/payments/webhook/:gateway",
   express.raw({ type: "*/*", limit: "1mb" }),
   caPaymentWebhook
+);
+
+/* Case file payment webhooks (Razorpay, Cashfree): raw body for signature checks. */
+app.post(
+  "/api/case-files/payments/webhook/:gateway",
+  express.raw({ type: "*/*", limit: "1mb" }),
+  caseFilePaymentWebhook
 );
 
 /* Book payment webhooks (any gateway): raw body for signature checks, so it stays above express.json(). */
@@ -630,6 +641,10 @@ app.use("/api/admin/arena", arenaAdminRoutes);
 app.use("/api/admin/mail", mailSettingsRoutes);
 app.use("/api/admin/book-storage", bookStorageRoutes);
 app.use("/api/uploads", uploadRoutes);
+
+/* CASE FILES: printable murder-mystery cases, bought without an account. */
+app.use("/api/case-files", caseFileRoutes);
+app.use("/api/admin/case-files", caseFileAdminRoutes);
 
 /* MEMORY PAGES (birthday / proposal / sorry pages with photos + videos)
    public viewer is mounted first: it must not sit behind the login middleware. */
@@ -947,6 +962,7 @@ const startServer = async () => {
     startExpirySweeper();
     startKidsVideoWorker();
     startKidsOrderJobs();
+    startCaseOrderJobs();
 
     // Background email: consumes the Amazon SQS email queue (no-op if SQS is not configured).
     startMailWorker();

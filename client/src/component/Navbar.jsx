@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight, BarChart3, BookOpen, CalendarCheck2, ChevronDown, Code2, Contact, DollarSign, Edit3,
-  FileText, GraduationCap, Handshake, Heart, LayoutDashboard, LogOut, Mail, Menu, Sparkles, UserRound,
+  FileText, GraduationCap, Handshake, LayoutDashboard, LogOut, Mail, Menu, Sparkles, UserRound,
   Users, X,
 } from "lucide-react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
@@ -33,7 +33,7 @@ const ROUTES = {
   mockInterviews: "/mock-interviews",
   resumeLab: "/resume-review", // the page keeps its URL; only the name changed
   referrals: "/referral",
-  memories: "/memories",
+  cases: "/cases",
   resources: "/resources",
   blogs: "/blogs",
   about: "/about",
@@ -74,7 +74,7 @@ function buildModel(active) {
       { title: "Interviews", path: ROUTES.interviews, icon: Users, selected: active("/interviews") || active("/interview") },
       { title: "Mock Interviews", path: ROUTES.mockInterviews, icon: CalendarCheck2, selected: active(ROUTES.mockInterviews) },
     ],
-    memories: { title: "Memories", path: ROUTES.memories, icon: Heart, selected: active(ROUTES.memories) },
+    cases: { title: "Cases", path: ROUTES.cases, selected: active(ROUTES.cases) },
     more: [
       { title: "Resources", path: ROUTES.resources, icon: FileText, selected: active("/resources") || active("/resource") },
       { title: "Blogs", path: ROUTES.blogs, icon: Edit3, selected: active("/blogs") || active("/blog") },
@@ -253,6 +253,21 @@ const ServicesMenu = memo(function ServicesMenu({ pathname, onNavigate }) {
   );
 });
 
+/* The Target Trek Cases logo, the same on every screen size. */
+const CasesLogoLink = memo(function CasesLogoLink({ active, className = "", onClick, tabIndex }) {
+  return (
+    <Link to={ROUTES.cases} onClick={onClick} tabIndex={tabIndex} className={`tt-cases-logo ${className}`} data-active={active} aria-current={active ? "page" : undefined} aria-label="Target Trek Cases">
+      <img src="/brand/target-trek-cases-mark.svg" alt="" width="30" height="30" />
+      <span aria-hidden="true">
+        <b>
+          Target<em>Trek</em>
+        </b>
+        <i>Cases</i>
+      </span>
+    </Link>
+  );
+});
+
 /* ---------- desktop bar (>= 1280px) ---------- */
 
 const DesktopBar = memo(function DesktopBar({ pathname, isLearn, isAdmin, user, isAuthenticated, loginTo, onNavigate, onLogout }) {
@@ -271,9 +286,7 @@ const DesktopBar = memo(function DesktopBar({ pathname, isLearn, isAdmin, user, 
                 {item.title}
               </NavLink>
             ))}
-            <NavLink to={model.memories.path} className="tt-chip-memories" data-active={model.memories.selected} aria-current={model.memories.selected ? "page" : undefined}>
-              <Heart size={14} fill="currentColor" aria-hidden="true" /> Memories
-            </NavLink>
+            <CasesLogoLink active={model.cases.selected} className="tt-cases-logo--desk" />
             <MoreMenu items={model.more} isAdmin={isAdmin} pathname={pathname} onNavigate={onNavigate} />
           </>
         ) : (
@@ -312,7 +325,7 @@ const CompactBar = memo(function CompactBar({ isLearn, pathname, isAuthenticated
       </button>
       <Brand isLearn={isLearn} />
       <div className="tt-mob-right">
-        <ReferralsButton compact active={routeMatches(pathname, ROUTES.referrals)} />
+        <CasesLogoLink active={routeMatches(pathname, ROUTES.cases)} className="tt-cases-logo--bar" />
         <ResumeLabButton compact active={routeMatches(pathname, ROUTES.resumeLab)} />
         {!isAuthenticated && <LoginButton compact to={loginTo} />}
       </div>
@@ -380,7 +393,7 @@ const MobileDrawer = memo(function MobileDrawer({ open, pathname, isLearn, isAdm
                 <Tile to={ROUTES.books} icon={BookOpen} label="Books" active={model.primary[1].selected} onClick={onClose} />
                 <Tile to={ROUTES.interviews} icon={Users} label="Interviews" active={model.primary[2].selected} onClick={onClose} />
                 <Tile to={ROUTES.mockInterviews} icon={CalendarCheck2} label="Mock Interviews" active={model.primary[3].selected} onClick={onClose} />
-                <Tile to={ROUTES.memories} icon={Heart} label="Memories" tone="heart" active={model.memories.selected} onClick={onClose} />
+                <CasesLogoLink active={model.cases.selected} className="tt-cases-logo--tile" onClick={onClose} />
               </div>
 
               <div className="tt-dr-label">More</div>

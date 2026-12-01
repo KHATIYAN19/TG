@@ -1,0 +1,53 @@
+import mongoose from "mongoose";
+
+const caseOrderSchema = new mongoose.Schema(
+  {
+    orderId: { type: String, required: true, unique: true },
+    // What was bought, as it was named and priced then. One order can hold several cases.
+    items: [{ _id: false, caseId: { type: mongoose.Schema.Types.ObjectId, ref: "CaseFile" }, title: String, slug: String, caseNumber: String, pricePaise: Number }],
+    subtotalPaise: Number,
+    discountPaise: { type: Number, default: 0 },
+    // Orders made before carts held one case here. Read through itemsOf().
+    caseId: { type: mongoose.Schema.Types.ObjectId, ref: "CaseFile", index: true },
+    caseSnapshot: { title: String, slug: String, caseNumber: String },
+    buyer: { name: String, email: { type: String, index: true }, phone: String },
+    amountPaise: { type: Number, required: true },
+    currency: { type: String, default: "INR" },
+
+    gateway: { type: String, required: true }, // fixed at creation: always checked on this gateway
+    mode: { type: String, default: "" }, // "test" | "live"
+    gatewayOrderId: { type: String, default: "", index: true },
+    paymentId: { type: String, default: "" },
+    method: { type: String, default: "" },
+
+    status: { type: String, enum: ["PENDING", "PAID", "FAILED"], default: "PENDING", index: true },
+    failureReason: { type: String, default: "" },
+    paidAt: Date,
+    lastCheckedAt: Date,
+
+    accessNonce: { type: String, required: true }, // the buyer's private link is derived from this
+    blocked: { type: Boolean, default: false }, // set by an admin, e.g. after a refund
+    downloadCount: { type: Number, default: 0 },
+    lastDownloadAt: Date,
+
+    emailSentAt: Date, // set only when an email provider has accepted the message
+    emailProvider: { type: String, default: "" },
+    emailMessageId: { type: String, default: "" }, // to look it up in the provider's logs
+    emailNextTryAt: Date,
+    emailAttempts: { type: Number, default: 0 },
+    emailClaimedAt: Date,
+    emailError: { type: String, default: "" },
+
+    attribution: mongoose.Schema.Types.Mixed,
+  },
+  { timestamps: true, collection: "case_file_orders" }
+);
+
+caseOrderSchema.index({ status: 1, createdAt: -1 });
+caseOrderSchema.index({ "items.caseId": 1 });
+
+export const itemsOf = (order) => (order.items?.length ? order.items : [{ ...order.caseSnapshot, caseId: order.caseId, pricePaise: order.amountPaise }]);
+/** Query for the orders that include a case. */
+export const containingCase = (caseId) => ({ $or: [{ "items.caseId": caseId }, { caseId }] });
+
+export default mongoose.models.CaseOrder || mongoose.model("CaseOrder", caseOrderSchema);

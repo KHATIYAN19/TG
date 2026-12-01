@@ -1,0 +1,547 @@
+/*
+  Case Files (integration): the real routes, admin session check and Razorpay + Cashfree adapters (signature checks included).
+  Only the outside world is fake: both gateways' HTTP APIs, the mail provider, S3, Cloudinary and Redis.
+  Needs: npm i -D --no-save mongodb-memory-server      Run: npm run test:casefiles
+*/
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { createRequire } from "node:module";
+import redisServer from "../kids/fakeRedis.mjs";
+
+Object.assign(process.env, {
+  MONGO_URI: "mongodb://x/x", JWT_SECRET: "0123456789012345678901234567890123456789",
+  UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${redisServer.address().port}`, UPSTASH_REDIS_REST_TOKEN: "fake",
+  FRONTEND_URL: "http://localhost:5173", BACKEND_URL: "https://api.example.test", COOKIE_SECURE: "false", BCRYPT_ROUNDS: "6", LOGIN_OTP_ROLES: "",
+  AMAZON_ACCESS_KEY_ID: "AKIDEXAMPLE", AMAZON_SECRET_ACCESS_KEY: "secret", AMAZON_REGION: "ap-south-1", S3_REGION: "ap-south-1", S3_BUCKET_NAME: "test-bucket", S3_KEY_PREFIX: "", MEDIA_CDN_DOMAIN: "",
+  CLOUDINARY_CLOUD_NAME: "test", CLOUDINARY_API_KEY: "k", CLOUDINARY_API_SECRET: "s",
+  PAYMENT_GATEWAY: "razorpay", CASEFILES_PAYMENT_GATEWAY: "", PAY_CREATE_HOURLY_LIMIT: "1000", PAY_CREATE_DAILY_LIMIT: "1000", PAY_VERIFY_HOURLY_LIMIT: "1000", PAY_STATUS_LIMIT: "1000",
+  RAZORPAY_KEY_ID: "rzp_test_abc", RAZORPAY_KEY_SECRET: "rzp_secret", RAZORPAY_WEBHOOK_SECRET: "rzp_hook",
+  CASEFILES_RAZORPAY_KEY_ID: "", CASEFILES_RAZORPAY_KEY_SECRET: "", CASEFILES_RAZORPAY_WEBHOOK_SECRET: "",
+  CASHFREE_APP_ID: "cf_app", CASHFREE_SECRET_KEY: "cf_secret", CASHFREE_ENV: "sandbox", CASHFREE_API_VERSION: "2025-01-01",
+  SQS_EMAIL_QUEUE_NAME: "", SQS_EMAIL_QUEUE_URL: "", MAIL_DISABLE_SEND: "false", RESEND_API_KEY: "re_test", MAILTRAP_TOKEN: "", MAIL_PROVIDER: "resend", NODE_ENV: "test",
+});
+
+/* ---------- fake gateways ---------- */
+const gateway = { orders: new Map(), down: false };
+const fakeHttp = async (config) => {
+  const url = new URL(config.url, config.baseURL);
+  const body = config.data ? (typeof config.data === "string" ? (() => { try { return JSON.parse(config.data); } catch { return Object.fromEntries(new URLSearchParams(config.data)); } })() : config.data) : null;
+  const answer = (data, status = 200) => {
+    const response = { data, status, statusText: "OK", headers: {}, config, request: {} };
+    return status >= 400 ? Promise.reject(Object.assign(new Error("gateway error"), { response, config, isAxiosError: true })) : Promise.resolve(response);
+  };
+  if (gateway.down) return answer({ message: "down" }, 503);
+  if (url.host === "api.razorpay.com") {
+    if (url.pathname === "/v1/orders") {
+      const id = `order_${gateway.orders.size + 1}`;
+      gateway.orders.set(id, { amount: Number(body.amount), payments: [] });
+      return answer({ id, amount: Number(body.amount), currency: body.currency });
+    }
+    const list = /^\/v1\/orders\/([^/]+)\/payments$/.exec(url.pathname);
+    if (list) return answer({ items: gateway.orders.get(list[1]).payments });
+    const one = /^\/v1\/payments\/([^/]+)$/.exec(url.pathname);
+    if (one) return answer([...gateway.orders.values()].flatMap((o) => o.payments).find((p) => p.id === one[1]));
+  }
+  if (url.host === "sandbox.cashfree.com") {
+    if (url.pathname === "/pg/orders") {
+      gateway.orders.set(body.order_id, { amount: Math.round(body.order_amount * 100), payments: [], body });
+      return answer({ payment_session_id: "session_abc" });
+    }
+    const list = /^\/pg\/orders\/([^/]+)\/payments$/.exec(url.pathname);
+    if (list) return answer(gateway.orders.get(decodeURIComponent(list[1])).payments);
+  }
+  return answer({ message: `unexpected ${url}` }, 404);
+};
+const require = createRequire(import.meta.url);
+require(require.resolve("axios", { paths: [require.resolve("razorpay")] })).defaults.adapter = fakeHttp;
+(await import("axios")).default.defaults.adapter = fakeHttp;
+
+const rzpPay = (orderId, { amount, status = "captured" } = {}) => {
+  const order = gateway.orders.get(orderId);
+  const payment = { id: `pay_${crypto.randomBytes(5).toString("hex")}`, order_id: orderId, amount: amount ?? order.amount, currency: "INR", status, method: "upi" };
+  order.payments.push(payment);
+  return { razorpay_payment_id: payment.id, razorpay_order_id: orderId, razorpay_signature: crypto.createHmac("sha256", "rzp_secret").update(`${orderId}|${payment.id}`).digest("hex") };
+};
+
+/* ---------- fake mail provider ---------- */
+const mails = [];
+let mailDown = false;
+let queueCalls = 0;
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init = {}) => {
+  if (String(url).startsWith("https://sqs.")) queueCalls += 1;
+  if (String(url).includes("amazonaws.com")) return new Response(JSON.stringify({ message: "provider down" }), { status: 500 });
+  if (String(url).startsWith("https://api.resend.com")) {
+    if (mailDown) return new Response(JSON.stringify({ message: "provider down" }), { status: 500 });
+    mails.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ id: `r${mails.length}` }), { status: 200 });
+  }
+  return realFetch(url, init);
+};
+
+/* ---------- fake S3 + Cloudinary ---------- */
+const { S3Client } = await import("@aws-sdk/client-s3");
+const bucket = new Map();
+S3Client.prototype.send = async (command) => {
+  if (command.constructor.name === "HeadObjectCommand") {
+    const size = bucket.get(command.input.Key);
+    if (!size) throw Object.assign(new Error("NotFound"), { name: "NotFound" });
+    return { ContentLength: size, ContentType: "application/pdf" };
+  }
+  throw new Error(`unexpected S3 ${command.constructor.name}`);
+};
+const { v2: cloudinary } = await import("cloudinary");
+cloudinary.uploader.upload_stream = (options, done) => ({ end: () => done(null, { secure_url: "https://res.cloudinary.com/test/image/upload/case-files/a.png" }) });
+
+const { MongoMemoryServer } = await import("mongodb-memory-server");
+const mongod = await MongoMemoryServer.create();
+const mongoose = (await import("mongoose")).default;
+await mongoose.connect(mongod.getUri(), { dbName: "casefiles" });
+
+const express = (await import("express")).default;
+const jwt = (await import("jsonwebtoken")).default;
+const { default: redis } = await import("../../utils/redis.js");
+const { authRedisKeys } = await import("../../Middleware/auth.js");
+const cookieParser = (await import("cookie-parser")).default;
+const { shopRouter, adminRouter } = await import("../../routes/caseFiles/caseFileRoutes.js");
+const { paymentWebhook } = await import("../../controllers/caseFiles/shopController.js");
+const { default: CaseFile } = await import("../../models/caseFiles/CaseFile.js");
+const { default: CaseOrder } = await import("../../models/caseFiles/CaseOrder.js");
+const { sweepCaseOrders } = await import("../../services/caseFiles/orders.js");
+await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
+
+const app = express();
+app.post("/api/case-files/payments/webhook/:gateway", express.raw({ type: "*/*" }), paymentWebhook);
+app.use(express.json(), express.urlencoded({ extended: true }), cookieParser());
+app.use("/api/case-files", shopRouter);
+app.use("/api/admin/case-files", adminRouter);
+app.use((err, req, res, next) => { console.error(err); res.status(500).json({ success: false, message: "Internal server error" }); });
+const server = app.listen(0, "127.0.0.1");
+await new Promise((r) => server.once("listening", r));
+const BASE = `http://127.0.0.1:${server.address().port}`;
+
+const request = async (method, path, { body, token, headers, raw } = {}) => {
+  const res = await realFetch(BASE + path, {
+    method, redirect: "manual",
+    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
+    body: raw ?? (body ? JSON.stringify(body) : undefined),
+  });
+  const text = await res.text();
+  let json = {};
+  try { json = JSON.parse(text); } catch { /* redirect */ }
+  return { status: res.status, body: json, text, location: res.headers.get("location") };
+};
+
+/* A signed-in session exactly as Middleware/auth.js reads it. */
+const signIn = async (role) => {
+  const id = new mongoose.Types.ObjectId().toString();
+  const sid = crypto.randomUUID();
+  await redis.set(authRedisKeys.user(id), JSON.stringify({ role, status: "active", isDeleted: false, mustChangePassword: false, tokenVersion: 0 }));
+  await redis.set(authRedisKeys.session(sid), JSON.stringify({ userId: id, tokenVersion: 0, state: "active", expiresAt: Date.now() + 3600_000 }));
+  return jwt.sign({ sub: id, sid, tv: 0 }, process.env.JWT_SECRET, { algorithm: "HS256", expiresIn: "1h" });
+};
+
+let failed = 0;
+const test = async (name, fn) => {
+  try { await fn(); console.log(`  ✓ ${name}`); } catch (e) { failed++; console.error(`  ✗ ${name}\n    ${e.stack || e}`); }
+};
+const settle = () => new Promise((r) => setTimeout(r, 150)); // the email goes out after the response
+const waitFor = async (fn) => { for (let i = 0; i < 40; i++) { if (await fn()) return true; await settle(); } return false; };
+
+const adminToken = await signIn("admin");
+const memberToken = await signIn("normal");
+const asAdmin = (method, path, body) => request(method, `/api/admin/case-files${path}`, { body, token: adminToken });
+
+const PDF_KEY = "case-files/pdf/abc-evidence.pdf";
+const base = {
+  title: "The Quiet House", tagline: "Nobody heard a thing.", story: ["A body in the hall."], pricePaise: 49900, mrpPaise: 79900,
+  files: [{ kind: "case", source: "upload", key: PDF_KEY, fileName: "evidence.pdf" }, { kind: "solution", source: "link", url: "https://drive.example.com/solution" }],
+};
+
+console.log("Case Files");
+
+await test("only an admin can reach the admin API", async () => {
+  assert.equal((await request("GET", "/api/admin/case-files")).status, 401);
+  assert.equal((await request("GET", "/api/admin/case-files", { token: memberToken })).status, 403);
+  assert.equal((await request("POST", "/api/admin/case-files", { token: memberToken, body: base })).status, 403);
+});
+
+let item;
+await test("publishing needs a real uploaded file, a price and https links", async () => {
+  assert.equal((await asAdmin("POST", "", { ...base, status: "published" })).status, 400); // not uploaded yet
+  bucket.set(PDF_KEY, 1234);
+  assert.match((await asAdmin("POST", "", { ...base, files: [], status: "published" })).body.message, /both PDFs/);
+  for (const one of base.files) assert.match((await asAdmin("POST", "", { ...base, files: [one], status: "published" })).body.message, /both PDFs|uploaded|found/);
+  assert.equal((await asAdmin("POST", "", { ...base, files: [base.files[1], base.files[1]] })).status, 400, "two of the same kind");
+  assert.match((await asAdmin("POST", "", { ...base, pricePaise: 0, status: "published" })).body.message, /price/i);
+  assert.match((await asAdmin("POST", "", { ...base, mrpPaise: 100, status: "published" })).body.message, /regular price/);
+  assert.equal((await asAdmin("POST", "", { ...base, files: [{ kind: "case", source: "link", url: "javascript:alert(1)" }] })).status, 400);
+  assert.equal((await asAdmin("POST", "", { ...base, files: [{ kind: "case", source: "upload", key: "uploads/someone/resume.pdf" }] })).status, 400);
+  const made = await asAdmin("POST", "", base);
+  assert.equal(made.status, 201, made.text);
+  item = made.body.data;
+  assert.equal(item.slug, "the-quiet-house");
+  assert.equal(item.files[0].size, 1234);
+  assert.equal((await asAdmin("POST", "", base)).status, 409);
+});
+
+await test("drafts are hidden; published cases never expose file keys or links", async () => {
+  assert.equal((await request("GET", "/api/case-files")).body.data.length, 0);
+  assert.equal((await request("GET", "/api/case-files/the-quiet-house")).status, 404);
+  const saved = await asAdmin("PUT", `/${item._id}`, { ...item, status: "published" });
+  assert.equal(saved.status, 200, saved.text);
+  for (const path of ["/api/case-files", "/api/case-files/the-quiet-house"]) {
+    const out = await request("GET", path);
+    assert.equal(out.status, 200);
+    for (const secret of [PDF_KEY, "drive.example.com", "salesCount"]) assert.ok(!out.text.includes(secret), `${path} leaked ${secret}`);
+  }
+  assert.deepEqual((await request("GET", "/api/case-files/the-quiet-house")).body.data.fileTitles, ["Case file", "Hints & solution"]);
+});
+
+await test("admin uploads: PDF target is private and capped, pictures are checked by content", async () => {
+  const target = await asAdmin("POST", "/uploads/pdf", { filename: "My Case.pdf", size: 5000, contentType: "application/pdf" });
+  assert.equal(target.status, 201, target.text);
+  assert.match(target.body.data.key, /^case-files\/pdf\/.+-my-case\.pdf$/);
+  assert.equal((await asAdmin("POST", "/uploads/pdf", { filename: "a.exe", size: 5, contentType: "application/zip" })).status, 400);
+  const send = async (bytes) => {
+    const form = new FormData();
+    form.append("image", new Blob([bytes], { type: "image/png" }), "a.png");
+    const res = await realFetch(`${BASE}/api/admin/case-files/uploads/image`, { method: "POST", headers: { authorization: `Bearer ${adminToken}` }, body: form });
+    return res.status;
+  };
+  assert.equal(await send(Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])), 201);
+  assert.equal(await send(Buffer.from("<script>alert(1)</script>")), 400);
+});
+
+const buyer = { slugs: ["the-quiet-house"], name: "Asha Rao", email: "asha@example.com", phone: "9876543210" };
+const start = async () => {
+  const out = await request("POST", "/api/case-files/orders", { body: { ...buyer, amountPaise: 1, pricePaise: 1 } });
+  assert.equal(out.status, 201, out.text);
+  return out.body.data;
+};
+const status = (o, extra = {}) => request("POST", `/api/case-files/orders/${o.orderId}/status`, { body: { token: o.token, ...extra } });
+const filesOf = (out) => out.body.data.cases.flatMap((c) => c.files);
+const download = (o, fileId, token = o.token) => request("POST", `/api/case-files/orders/${o.orderId}/download`, { body: { token, fileId } });
+const row = (o) => CaseOrder.findOne({ orderId: o.orderId }).lean();
+
+await test("bad buyer details are refused", async () => {
+  for (const bad of [{ email: "nope" }, { phone: "12345" }, { name: "" }]) assert.equal((await request("POST", "/api/case-files/orders", { body: { ...buyer, ...bad } })).status, 400);
+});
+
+await test("Razorpay: server price, nothing unlocks before payment, then success, download and one email", async () => {
+  const o = await start();
+  assert.equal(o.checkout.type, "razorpay");
+  assert.equal(o.checkout.amount, 49900);
+  const before = await status(o);
+  assert.equal(before.body.data.status, "PENDING");
+  assert.equal(before.body.data.progress, "none");
+  assert.deepEqual(filesOf(before), []);
+  const files = (await CaseFile.findById(item._id).lean()).files;
+  assert.equal((await download(o, String(files[0]._id))).status, 402);
+
+  const mailsBefore = mails.length;
+  const proof = rzpPay((await row(o)).gatewayOrderId);
+  const [a, b] = await Promise.all([status(o, { payload: proof }), status(o)]); // browser and a second check at once
+  assert.equal(a.body.data.status, "PAID");
+  assert.equal(b.body.data.status, "PAID");
+  assert.equal(filesOf(a).length, 2);
+  assert.equal(a.body.data.email, "as•••@example.com");
+  assert.ok(await waitFor(async () => (await row(o)).emailSentAt));
+  await status(o);
+  assert.equal(mails.length, mailsBefore + 1);
+  assert.ok(JSON.stringify(mails.at(-1)).includes(`/cases/order/${o.orderId}?token=${o.token}`));
+  assert.equal((await CaseFile.findById(item._id)).salesCount, 1);
+
+  const pdf = await download(o, String(files[0]._id));
+  assert.equal(pdf.status, 200, pdf.text);
+  assert.match(pdf.body.data.url, /test-bucket.*case-files\/pdf\/abc-evidence\.pdf/);
+  assert.match(pdf.body.data.url, /X-Amz-Expires=300/);
+  assert.match(pdf.body.data.url, /response-content-disposition=attachment/);
+  assert.equal((await download(o, String(files[1]._id))).body.data.url, "https://drive.example.com/solution");
+  assert.equal((await row(o)).downloadCount, 2);
+  assert.equal((await download(o, "000000000000000000000000")).status, 404);
+});
+
+await test("a wrong or missing token opens nothing", async () => {
+  const o = await start();
+  for (const token of ["", "a".repeat(64), undefined]) {
+    assert.equal((await request("POST", `/api/case-files/orders/${o.orderId}/status`, { body: { token } })).status, 404);
+    assert.equal((await download(o, "x", token ?? "")).status, 404);
+  }
+});
+
+await test("a forged signature or a wrong amount unlocks nothing", async () => {
+  const o = await start();
+  const forged = await status(o, { payload: { razorpay_payment_id: "pay_fake", razorpay_order_id: (await row(o)).gatewayOrderId, razorpay_signature: "0".repeat(64) } });
+  assert.equal(forged.body.data.status, "PENDING");
+  const cheap = await start();
+  rzpPay((await row(cheap)).gatewayOrderId, { amount: 100 });
+  const out = await status(cheap);
+  assert.equal(out.body.data.status, "FAILED");
+  assert.deepEqual(filesOf(out), []);
+  assert.equal((await row(cheap)).failureReason, "AMOUNT_MISMATCH");
+});
+
+const hook = (gw, text, headers) => request("POST", `/api/case-files/payments/webhook/${gw}`, { raw: text, headers });
+
+await test("Razorpay webhook settles a buyer who closed the tab; bad signatures are refused", async () => {
+  const o = await start();
+  const gid = (await row(o)).gatewayOrderId;
+  rzpPay(gid);
+  const text = JSON.stringify({ event: "payment.captured", payload: { payment: { entity: { order_id: gid } } } });
+  assert.equal((await hook("razorpay", text, { "x-razorpay-signature": "bad" })).status, 400);
+  assert.equal((await row(o)).status, "PENDING");
+  const signature = crypto.createHmac("sha256", "rzp_hook").update(text).digest("hex");
+  assert.equal((await hook("razorpay", text, { "x-razorpay-signature": signature })).status, 200);
+  assert.equal((await hook("razorpay", text, { "x-razorpay-signature": signature })).status, 200);
+  assert.equal((await row(o)).status, "PAID");
+  assert.equal((await CaseFile.findById(item._id)).salesCount, 2);
+});
+
+await test("the admin picks Cashfree: new orders use it, the return page settles success and failure", async () => {
+  assert.equal((await asAdmin("PUT", "/settings", { gateway: "payu" })).status, 400);
+  const saved = await asAdmin("PUT", "/settings", { gateway: "cashfree" });
+  assert.equal(saved.body.data.gateway, "cashfree");
+  assert.match(saved.body.data.webhookUrls.razorpay, /\/api\/case-files\/payments\/webhook\/razorpay$/);
+
+  const bad = await start();
+  assert.equal(bad.checkout.type, "cashfree");
+  gateway.orders.get(bad.orderId).payments.push({ cf_payment_id: 1, payment_status: "USER_DROPPED", payment_amount: 499, payment_currency: "INR" });
+  const back = await request("GET", `/api/case-files/payments/return?order=${bad.orderId}&token=${bad.token}&order_id=${bad.orderId}`);
+  assert.equal(back.status, 303);
+  assert.equal(back.location, `http://localhost:5173/cases/order/${bad.orderId}?token=${bad.token}`);
+  assert.equal((await status(bad)).body.data.status, "FAILED");
+  const sneaky = await request("GET", `/api/case-files/payments/return?order=${bad.orderId}&token=wrong`);
+  assert.equal(sneaky.location, "http://localhost:5173/cases");
+
+  // the buyer retries inside the same Cashfree order and it works
+  gateway.orders.get(bad.orderId).payments.push({ cf_payment_id: 2, payment_status: "SUCCESS", payment_amount: 499, payment_currency: "INR", payment_group: "upi" });
+  const at = String(Date.now());
+  const text = JSON.stringify({ data: { order: { order_id: bad.orderId }, payment: { payment_status: "SUCCESS" } } });
+  const signature = crypto.createHmac("sha256", "cf_secret").update(at + text).digest("base64");
+  assert.equal((await hook("cashfree", text, { "x-webhook-signature": signature, "x-webhook-timestamp": at })).status, 200);
+  assert.equal((await row(bad)).status, "PAID");
+});
+
+await test("gateway outage: no order is lost, and the buyer sees 'confirming'", async () => {
+  const o = await start();
+  gateway.down = true;
+  const out = await status(o);
+  assert.equal(out.body.data.status, "PENDING");
+  assert.equal(out.body.data.progress, "processing");
+  const create = await request("POST", "/api/case-files/orders", { body: buyer });
+  assert.equal(create.status, 502);
+  gateway.down = false;
+});
+
+await test("the sweeper settles forgotten payments and retries failed emails", async () => {
+  await asAdmin("PUT", "/settings", { gateway: "razorpay" });
+  const o = await start();
+  rzpPay((await row(o)).gatewayOrderId);
+  await CaseOrder.collection.updateOne({ orderId: o.orderId }, { $set: { createdAt: new Date(Date.now() - 10 * 60 * 1000) } });
+  mailDown = true;
+  await sweepCaseOrders();
+  await settle(); await settle();
+  assert.equal((await row(o)).status, "PAID");
+  assert.ok(!(await row(o)).emailSentAt);
+  const failed = await row(o);
+  assert.match(failed.emailError, /provider down/);
+  assert.equal(failed.emailAttempts, 1);
+  assert.ok(failed.emailNextTryAt > new Date(), "the next try waits a little");
+  mailDown = false;
+  await sweepCaseOrders();
+  assert.ok(!(await row(o)).emailSentAt, "not before its time");
+  await CaseOrder.updateOne({ orderId: o.orderId }, { $set: { emailNextTryAt: new Date() } }); // time passes
+  await sweepCaseOrders();
+  const done = await row(o);
+  assert.ok(done.emailSentAt);
+  assert.equal(done.emailError, "");
+  assert.ok(done.emailMessageId, "the provider's id is kept for looking it up");
+});
+
+await test("case emails go straight to the provider even when the shared mail queue is set up", async () => {
+  Object.assign(process.env, { SQS_EMAIL_QUEUE_NAME: "shared-queue", SQS_REGION: "ap-south-1" });
+  try {
+    const o = await start();
+    const [sentBefore, queueBefore] = [mails.length, queueCalls];
+    const paid = await status(o, { payload: rzpPay((await row(o)).gatewayOrderId) });
+    assert.equal(paid.body.data.status, "PAID");
+    assert.equal(mails.length, sentBefore + 1, "sent before the buyer got the answer");
+    assert.equal(queueCalls, queueBefore, "the queue was not used");
+    assert.ok((await row(o)).emailSentAt);
+
+    mailDown = true; // the admin sees why a send failed, and can try again at once
+    const refused = await asAdmin("POST", `/orders/${o.orderId}/resend`);
+    assert.equal(refused.status, 502);
+    assert.match(refused.body.message, /provider down/);
+    mailDown = false;
+    assert.equal((await asAdmin("POST", `/orders/${o.orderId}/resend`)).status, 200);
+  } finally {
+    mailDown = false;
+    process.env.SQS_EMAIL_QUEUE_NAME = "";
+  }
+});
+
+await test("admin: orders, resend, copy link, turn downloads off", async () => {
+  const list = await asAdmin("GET", "/orders?status=PAID&q=asha");
+  assert.equal(list.status, 200);
+  assert.ok(list.body.data.total >= 3);
+  assert.equal(list.body.data.revenuePaise, 0, "test-mode payments are not revenue");
+  assert.ok(!list.text.includes("accessNonce"));
+  const id = list.body.data.orders[0].orderId;
+  const count = mails.length;
+  assert.equal((await asAdmin("POST", `/orders/${id}/resend`)).status, 200);
+  assert.equal(mails.length, count + 1);
+  const link = new URL((await asAdmin("GET", `/orders/${id}/link`)).body.data.url);
+  const mine = { orderId: id, token: link.searchParams.get("token") };
+  assert.equal((await asAdmin("PATCH", `/orders/${id}/access`, { blocked: true })).status, 200);
+  const view = await status(mine);
+  assert.equal(view.body.data.blocked, true);
+  assert.deepEqual(filesOf(view), []);
+  const files = (await CaseFile.findById(item._id).lean()).files;
+  assert.equal((await download(mine, String(files[0]._id))).status, 403);
+});
+
+await test("a sold case can't be deleted or emptied; archived cases stay downloadable for buyers", async () => {
+  assert.equal((await asAdmin("DELETE", `/${item._id}`)).status, 409);
+  const fresh = (await asAdmin("GET", "")).body.data[0];
+  assert.equal((await asAdmin("PUT", `/${item._id}`, { ...fresh, status: "draft", files: [] })).status, 400);
+  const archived = await asAdmin("PUT", `/${item._id}`, { ...fresh, status: "archived" });
+  assert.equal(archived.status, 200, archived.text);
+  assert.equal((await request("POST", "/api/case-files/orders", { body: buyer })).body.code, "CASE_UNAVAILABLE");
+  const paid = await CaseOrder.findOne({ status: "PAID", blocked: false }).lean();
+  const link = new URL((await asAdmin("GET", `/orders/${paid.orderId}/link`)).body.data.url);
+  assert.equal((await download({ orderId: paid.orderId }, String(fresh.files[0]._id), link.searchParams.get("token"))).status, 200);
+});
+
+await test("cart: buy 3 get 1 free, one payment unlocks every chosen case and nothing else", async () => {
+  const make = async (n, pricePaise = 39900) => {
+    const out = await asAdmin("POST", "", { title: `Cart Case ${n}`, story: ["x"], pricePaise, status: "published", files: [{ kind: "solution", source: "link", url: `https://files.example.com/${n}-solution` }, { kind: "case", source: "link", url: `https://files.example.com/${n}` }] });
+    assert.equal(out.status, 201, out.text);
+    return out.body.data;
+  };
+  const cases = [];
+  for (const n of [1, 2, 3, 4, 5, 6]) cases.push(await make(n));
+  const slugs = (count) => cases.slice(0, count).map((c) => c.slug);
+  const order = (list, extra = {}) => request("POST", "/api/case-files/orders", { body: { ...buyer, slugs: list, ...extra } });
+
+  const offer = (await request("GET", "/api/case-files")).body.offer;
+  assert.deepEqual(offer, { enabled: true, size: 3, type: "free", amountPaise: 39900, repeat: true });
+  assert.equal((await request("GET", `/api/case-files/${cases[0].slug}`)).body.offer.size, 3);
+
+  for (const [count, total] of [[1, 39900], [2, 79800], [3, 79800], [4, 119700], [6, 159600]]) {
+    const out = await order(slugs(count), { amountPaise: 1, discountPaise: 999999 });
+    assert.equal(out.status, 201, out.text);
+    assert.equal(out.body.data.checkout.amount, total, `${count} cases`);
+  }
+  // the same case twice is one copy, so it can't be used to reach the offer
+  assert.equal((await order([cases[0].slug, cases[0].slug, cases[0].slug])).body.data.checkout.amount, 39900);
+  assert.equal((await order([])).status, 400);
+  assert.equal((await order(Array.from({ length: 11 }, (_, i) => `x${i}`))).status, 400);
+  const gone = await order([cases[0].slug, "the-quiet-house"]); // archived
+  assert.equal(gone.status, 409);
+  assert.deepEqual(gone.body.missing, ["the-quiet-house"]);
+  const stale = await order(slugs(3), { expectedTotalPaise: 119700 });
+  assert.equal(stale.body.code, "PRICE_CHANGED");
+
+  const o = (await order(slugs(3), { expectedTotalPaise: 79800 })).body.data;
+  const locked = (await status(o)).body.data;
+  assert.equal(locked.discountPaise, 39900);
+  assert.ok(locked.cases.every((c) => !c.files.length));
+  const before = mails.length;
+  const paid = (await status(o, { payload: rzpPay((await row(o)).gatewayOrderId) })).body.data;
+  assert.equal(paid.status, "PAID");
+  assert.deepEqual(paid.cases.map((c) => c.files.map((f) => f.kind)), Array(3).fill(["case", "solution"]));
+  for (const [i, c] of paid.cases.entries()) assert.equal((await download(o, c.files[0].id)).body.data.url, `https://files.example.com/${i + 1}`);
+  assert.equal((await download(o, cases[3].files[0]._id)).status, 404, "a case that wasn't bought stays locked");
+  assert.deepEqual((await CaseFile.find({ _id: { $in: cases.map((c) => c._id) } }).sort({ createdAt: 1 }).lean()).map((c) => c.salesCount), [1, 1, 1, 0, 0, 0]);
+  assert.ok(await waitFor(async () => mails.length === before + 1));
+  assert.match(mails.at(-1).subject, /Your 3 cases are ready/);
+  assert.equal((await asAdmin("DELETE", `/${cases[2]._id}`)).status, 409, "any case inside a cart is protected");
+  assert.ok((await asAdmin("GET", "/orders?q=Cart%20Case%203")).body.data.total >= 1);
+});
+
+await test("admin changes the offer and the price; the shop follows", async () => {
+  const slugs = (await request("GET", "/api/case-files")).body.data.slice(0, 3).map((c) => c.slug);
+  const total = async () => (await request("POST", "/api/case-files/orders", { body: { ...buyer, slugs } })).body.data.checkout.amount;
+  const offer = { enabled: true, size: 3, type: "amount", amountPaise: 20000, repeat: false };
+  assert.equal((await request("PUT", "/api/admin/case-files/settings/offer", { token: memberToken, body: offer })).status, 403);
+  assert.equal((await asAdmin("PUT", "/settings/offer", { ...offer, size: 1 })).status, 400);
+  assert.equal((await asAdmin("PUT", "/settings/offer", { ...offer, amountPaise: 0 })).status, 400);
+  assert.equal((await asAdmin("PUT", "/settings/offer", offer)).status, 200);
+  assert.equal(await total(), 99700);
+  await asAdmin("PUT", "/settings/offer", { ...offer, amountPaise: 10_000_000 });
+  assert.equal(await total(), 100, "a discount can never make an order free or negative");
+  await asAdmin("PUT", "/settings/offer", { ...offer, enabled: false });
+  assert.equal(await total(), 119700);
+
+  assert.equal((await asAdmin("PUT", "/settings/price", { defaultPricePaise: 0 })).status, 400);
+  const kept = await asAdmin("PUT", "/settings/price", { defaultPricePaise: 45000 });
+  assert.equal(kept.body.data.updated, 0);
+  assert.equal(await total(), 119700);
+  const applied = await asAdmin("PUT", "/settings/price", { defaultPricePaise: 39900, applyToAll: true });
+  assert.ok(applied.body.data.updated >= 1);
+  assert.equal(await CaseFile.countDocuments({ pricePaise: { $ne: 39900 } }), 0);
+  assert.equal(await CaseFile.countDocuments({ mrpPaise: { $ne: 0 } }), 0);
+});
+
+await test("a case's own page sections are saved, shown only on that case, and survive an edit", async () => {
+  const extra = {
+    scene: "A foggy hill town.", buyLine: "Can you prove it?", goodFor: "Date nights.",
+    stages: [{ title: "Envelope A", text: "The morning after." }, { title: "", text: "ignored" }],
+    peek: ["🎥 CCTV stills", ""], included: ["50-page case file"], playSteps: ["Read the briefing."],
+  };
+  const all = (await asAdmin("GET", "")).body.data.filter((c) => c.status === "published");
+  const saved = await asAdmin("PUT", `/${all[0]._id}`, { ...all[0], ...extra });
+  assert.equal(saved.status, 200, saved.text);
+  const page = (await request("GET", `/api/case-files/${all[0].slug}`)).body.data;
+  assert.deepEqual([page.scene, page.buyLine, page.stages.length, page.peek], ["A foggy hill town.", "Can you prove it?", 1, ["🎥 CCTV stills"]]);
+  const other = (await request("GET", `/api/case-files/${all[1].slug}`)).body.data;
+  assert.deepEqual([other.scene, other.stages, other.peek], ["", [], []]);
+});
+
+await test("the offer is only advertised when there are enough cases to get it", async () => {
+  await asAdmin("PUT", "/settings/offer", { enabled: true, size: 10, type: "free", amountPaise: 0, repeat: true });
+  const published = await CaseFile.countDocuments({ status: "published" });
+  assert.ok(published < 10);
+  assert.equal((await request("GET", "/api/case-files")).body.offer.enabled, false);
+  await asAdmin("PUT", "/settings/offer", { enabled: true, size: 3, type: "free", amountPaise: 0, repeat: true });
+  assert.equal((await request("GET", "/api/case-files")).body.offer.enabled, true);
+});
+
+await test("PAYMENT_GATEWAY decides who takes the payment, and checkout is told its name", async () => {
+  const before = process.env.PAYMENT_GATEWAY;
+  assert.equal((await asAdmin("PUT", "/settings", { gateway: "" })).status, 200); // follow the variable
+  assert.equal((await asAdmin("PUT", "/settings", {})).status, 400);
+  const slug = (await request("GET", "/api/case-files")).body.data[0].slug;
+  for (const name of ["cashfree", "razorpay"]) {
+    process.env.PAYMENT_GATEWAY = name;
+    const list = await request("GET", "/api/case-files");
+    assert.deepEqual(list.body.payment, { gateway: name });
+    assert.ok(!/rzp_|cf_app|secret/i.test(list.text), "no keys in the public answer");
+    const made = await request("POST", "/api/case-files/orders", { body: { ...buyer, slugs: [slug] } });
+    assert.equal(made.body.data.checkout.type, name, made.text);
+    assert.equal((await row(made.body.data)).gateway, name);
+  }
+  process.env.PAYMENT_GATEWAY = before;
+  await asAdmin("PUT", "/settings", { gateway: "cashfree" }); // an admin choice overrides the variable...
+  assert.equal((await request("GET", "/api/case-files")).body.payment.gateway, "cashfree");
+  const cleared = await asAdmin("PUT", "/settings", { gateway: "" }); // ...until it is cleared
+  assert.deepEqual([cleared.body.data.gateway, cleared.body.data.saved], [before, false]);
+});
+
+await test("sample cases arrive as drafts, once", async () => {
+  assert.equal((await asAdmin("POST", "/samples")).body.data.added, 3);
+  assert.equal((await asAdmin("POST", "/samples")).body.data.added, 0);
+  assert.equal(await CaseFile.countDocuments({ slug: { $in: ["last-toast-at-hillview", "death-before-demo-day", "the-stepwell-ledger"] }, status: "draft", pricePaise: 39900, mrpPaise: 0 }), 3);
+  const sample = (await asAdmin("GET", "")).body.data.find((c) => c.slug === "death-before-demo-day");
+  const again = await asAdmin("PUT", `/${sample._id}`, sample); // a sample can be edited and saved as it is
+  assert.equal(again.status, 200, again.text);
+});
+
+server.close();
+await mongoose.disconnect();
+await mongod.stop();
+redisServer.close();
+console.log(failed ? `\n${failed} failed` : "\nAll Case Files tests passed");
+process.exit(failed ? 1 : 0);

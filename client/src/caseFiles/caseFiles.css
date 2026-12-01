@@ -1,0 +1,189 @@
+/* Target Trek Cases. Light "paper and ink" detective look; everything is scoped under .cf */
+.cf {
+  --paper: #f6f1e7;
+  --card: #fffdf8;
+  --ink: #211c17;
+  --muted: #5f564b;
+  --line: #ddd2bd;
+  --red: #a3261d;
+  --serif: "Playfair Display", Georgia, serif;
+  --type: "Special Elite", "Courier New", monospace;
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 100vh;
+  font-family: Inter, system-ui, sans-serif;
+  line-height: 1.6;
+}
+.cf h1, .cf h2, .cf h3 { font-family: var(--serif); line-height: 1.2; margin: 0; }
+.cf h1 { font-size: clamp(30px, 5.4vw, 52px); font-weight: 800; }
+.cf h2 { font-size: clamp(23px, 3.4vw, 32px); }
+.cf h3 { font-size: 19px; }
+.cf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.cf a:focus-visible, .cf button:focus-visible, .cf summary:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+
+.cf-wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+
+.cf-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border: 1.5px solid var(--red); border-radius: 8px; background: var(--red); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: filter .15s; }
+.cf-btn:hover { filter: brightness(1.1); }
+.cf-btn--ghost { background: transparent; border-color: var(--ink); color: var(--ink); }
+.cf-btn--ghost:hover { background: var(--card); filter: none; }
+.cf-btn--block { width: 100%; }
+
+.cf-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+
+/* Cover: a tilted case folder on a coloured desk */
+.cf-cover { display: grid; place-items: center; padding: 28px; background: var(--tone); background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.04) 0 2px, transparent 2px 7px); }
+.cf-cover--lg { width: 100%; max-width: 460px; margin: 0 auto; padding: 44px 36px; border-radius: 14px; box-shadow: 0 18px 40px rgba(33,28,23,.22); }
+.cf-folder { position: relative; display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 270px; aspect-ratio: 4 / 4.6; padding: 22px 20px; background: #e9d9ae; background-image: linear-gradient(160deg, #f1e4bd, #dfcb98); border-radius: 4px 10px 6px 6px; box-shadow: 0 12px 26px rgba(0,0,0,.35); transform: rotate(-2.5deg); color: #2b2317; }
+.cf-folder::before { content: ""; position: absolute; top: -11px; left: 0; width: 44%; height: 12px; background: #efe1b8; border-radius: 6px 12px 0 0; }
+.cf-cover-no, .cf-cover-meta { font-family: var(--type); font-size: 13px; text-transform: uppercase; }
+.cf-cover-no { padding-bottom: 8px; border-bottom: 1px dashed rgba(43,35,23,.45); }
+.cf-cover-title { font-family: var(--serif); font-size: 25px; font-weight: 800; line-height: 1.2; }
+.cf-stamp { margin-top: auto; align-self: flex-end; padding: 3px 12px; border: 3px solid var(--red); border-radius: 5px; color: var(--red); font-family: var(--type); font-size: 18px; text-transform: uppercase; letter-spacing: .08em; transform: rotate(-9deg); }
+
+/* the whole card is clickable through the title link */
+
+.cf-level { display: inline-flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.cf-dots { display: inline-flex; gap: 4px; }
+.cf-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.cf-dots i.on { background: var(--red); }
+
+.cf .cf-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; color: var(--ink); }
+.cf-price strong { font-size: 24px; }
+.cf-price s { color: var(--muted); font-size: 15px; }
+.cf-price em { color: #1c6b34; font-size: 13px; font-weight: 700; font-style: normal; }
+
+
+
+
+/* Detail page */
+.cf-crumbs { display: flex; flex-wrap: wrap; gap: 8px; padding: 20px 0; font-size: 13px; color: var(--muted); }
+.cf-crumbs a { color: var(--red); font-weight: 600; }
+
+.cf-more-link { margin-top: 48px; }
+.cf-more-link a { color: var(--red); font-weight: 700; }
+
+.cf-buybar { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(33,28,23,.1); }
+.cf-buybar .cf-price { gap: 8px; }
+.cf-buybar .cf-price em { display: none; }
+.cf-buybar .cf-btn { flex: none; }
+
+
+.cf-fine { margin-top: 12px; color: var(--muted); font-size: 13px; }
+.cf-fine a { color: var(--red); text-decoration: underline; }
+.cf-btn:disabled { opacity: .6; cursor: progress; }
+.cf-error { margin: 0 0 14px; padding: 10px 14px; border: 1px solid #e7b4ae; border-radius: 8px; background: #fbeae8; color: #7c1c15; font-size: 14px; }
+.cf-error button { color: inherit; font-weight: 700; text-decoration: underline; }
+
+.cf-photo { overflow: hidden; aspect-ratio: 4 / 5; background: #2a201a; }
+.cf-photo img { width: 100%; height: 100%; object-fit: contain; }
+.cf-photo--lg { width: 100%; max-width: 460px; margin: 0 auto; border-radius: 14px; box-shadow: 0 18px 40px rgba(33,28,23,.22); }
+
+.cf-notice { max-width: 640px; padding-top: 80px; padding-bottom: 120px; text-align: center; }
+.cf-notice h1 { font-size: 30px; }
+.cf-notice p { margin: 12px 0 22px; color: var(--muted); }
+
+.cf-order { max-width: 720px; padding-top: 36px; padding-bottom: 80px; }
+.cf-banner { margin-bottom: 28px; padding: 30px 22px; border: 1px solid var(--line); border-top: 5px solid var(--tone); border-radius: 12px; background: var(--card); text-align: center; }
+.cf-banner--ok { --tone: #1c6b34; }
+.cf-banner--wait { --tone: #b7791f; }
+.cf-banner--fail { --tone: var(--red); }
+.cf-banner > span { display: grid; place-items: center; width: 54px; height: 54px; margin: 0 auto 14px; border-radius: 50%; background: var(--tone); color: #fff; font-size: 26px; font-weight: 800; }
+.cf-banner h1 { font-size: clamp(23px, 4vw, 30px); }
+.cf-banner p { margin-top: 10px; color: var(--muted); }
+.cf-banner .cf-actions { justify-content: center; }
+.cf-order h2 { margin-bottom: 14px; font-size: 22px; }
+.cf-downloads { display: grid; gap: 12px; margin: 0 0 14px; padding: 0; list-style: none; }
+.cf-downloads li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.cf-downloads li > div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.cf-downloads span { color: var(--muted); font-size: 13px; }
+.cf-receipt { margin: 28px 0 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.cf-receipt div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 11px 16px; }
+.cf-receipt div + div { border-top: 1px solid var(--line); }
+.cf-receipt dt { color: var(--muted); }
+.cf-receipt dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+/* "For any help" line */
+.cf .cf-helpline { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; padding: 13px 14px; border: 1.5px dashed #cbbd9f; border-radius: 12px; background: var(--card); color: var(--ink); font-size: 15px; line-height: 1.5; text-align: left; }
+.cf-helpline > span:first-child { flex: none; font-size: 22px; line-height: 1; }
+.cf-helpline a { overflow-wrap: anywhere; color: var(--red); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Offer */
+.cf-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px; padding: 16px 18px; border: 2px dashed var(--red); border-radius: 12px; background: #fff7e8; }
+.cf-offer > div { display: flex; flex: 1 1 220px; flex-direction: column; }
+.cf-offer strong { font-family: var(--serif); font-size: 20px; line-height: 1.3; }
+.cf-offer span { color: var(--muted); font-size: 14px; }
+
+.cf-receipt .cf-saving dt, .cf-receipt .cf-saving dd { color: #1c6b34; font-weight: 700; }
+.cf-receipt .cf-total dt, .cf-receipt .cf-total dd { color: var(--ink); font-size: 18px; font-weight: 800; }
+.cf-downloads .cf-spoiler { color: var(--red); font-weight: 600; }
+.cf-dl-case { margin: 20px 0 10px; font-size: 17px; }
+
+/* Phones */
+.cf { overflow-wrap: break-word; -webkit-tap-highlight-color: rgba(163,38,29,.15); }
+.cf a, .cf button, .cf summary { touch-action: manipulation; }
+.cf img { max-width: 100%; }
+@media (max-width: 480px) {
+  .cf-actions > .cf-btn, .cf-offer > .cf-btn { width: 100%; }
+  .cf-cover--lg { padding: 28px 20px; }
+  .cf-stamp { font-size: 15px; }
+  .cf-receipt div { padding: 11px 14px; }
+  .cf-downloads li > .cf-btn { width: 100%; }
+}
+
+@media (min-width: 860px) {
+  .cf-buybar { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+}
+
+/* ---------- Target Trek Cases header and footer ---------- */
+.cf { display: flex; flex-direction: column; }
+.cf > main { flex: 1; }
+.cf-header { position: sticky; top: 0; z-index: 30; border-bottom: 1px solid var(--line); background: var(--card); }
+.cf-header::before { content: ""; display: block; height: 3px; background: var(--red); }
+.cf-header .cf-wrap { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 61px; }
+/* Logo: magnifier-target mark, the name, and "Cases" as a rubber stamp */
+.cf-logo { display: inline-flex; flex: none; align-items: center; gap: 10px; min-height: 44px; }
+.cf-logo img { width: 42px; height: 42px; }
+.cf-logo span { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.cf-logo b { font-family: var(--serif); font-size: 19px; font-weight: 800; line-height: 1; letter-spacing: -.01em; white-space: nowrap; }
+.cf-logo em { color: var(--red); font-style: normal; }
+.cf-logo i { padding: 2px 5px 1px 8px; border: 1.5px solid var(--red); border-radius: 3px; color: var(--red); font-family: var(--type); font-size: 11px; font-style: normal; line-height: 1.15; letter-spacing: .3em; text-transform: uppercase; transform: rotate(-2deg); }
+.cf-header nav { display: flex; align-items: center; gap: 4px; }
+.cf-header nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 8px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.cf-header nav a:hover { color: var(--red); }
+.cf-header nav a.cf-header-cta { background: var(--red); color: #fff; }
+@media (max-width: 559px) { .cf-header .cf-header-how { display: none; } }
+@media (max-width: 359px) {
+  .cf-header nav a { padding: 0 8px; font-size: 13px; }
+  .cf-logo { gap: 7px; }
+  .cf-logo img { width: 36px; height: 36px; }
+  .cf-logo b { font-size: 16px; }
+  .cf-logo i { font-size: 9px; }
+}
+
+.cf-footer { border-top: 3px solid var(--red); background: #efe6d3; font-size: 14px; }
+.cf-footer > .cf-wrap { padding-top: 36px; padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+.cf-help { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; padding: 24px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); scroll-margin-top: 84px; }
+.cf .cf-help h2 { font-size: 26px; }
+.cf-help p { margin-top: 6px; color: var(--muted); }
+.cf-help-mail { display: inline-flex; align-items: center; justify-content: center; max-width: 100%; min-height: 48px; margin-top: 14px; padding: 8px 18px; border-radius: 8px; background: var(--red); color: #fff; font-weight: 700; overflow-wrap: anywhere; }
+.cf-help ul { margin: 10px 0 0; padding-left: 20px; list-style: disc; }
+.cf-help li { margin-top: 4px; }
+.cf-help .cf-help-tip { margin-top: 12px; font-size: 13px; }
+.cf-footer h3 { margin-bottom: 8px; font-size: 16px; }
+.cf-footer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; padding: 32px 0; }
+.cf-footer-brand, .cf-footer-grid > div:last-child { grid-column: 1 / -1; }
+.cf-footer-grid p { margin-top: 8px; color: var(--muted); }
+.cf-footer-grid nav { display: flex; flex-direction: column; align-items: flex-start; }
+.cf-footer-grid nav a, .cf-footer-grid nav button { display: inline-flex; align-items: center; min-height: 36px; color: var(--muted); text-align: left; cursor: pointer; }
+.cf-footer-grid nav a:hover, .cf-footer-grid nav button:hover { color: var(--red); text-decoration: underline; }
+.cf-legal { padding-top: 18px; border-top: 1px solid #d3c5a6; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.cf-legal p + p { margin-top: 6px; }
+.cf-legal a { text-decoration: underline; }
+@media (min-width: 760px) {
+  .cf-help { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 28px 30px; }
+  .cf-footer-grid { grid-template-columns: 1.4fr .8fr .8fr 1.1fr; }
+  .cf-footer-brand, .cf-footer-grid > div:last-child { grid-column: auto; }
+}

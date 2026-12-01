@@ -11,6 +11,7 @@ several products:
 | **Resume Lab** | AI + human resume / LinkedIn review, resume builder, vault, ATS checker | `/resume-review` | `/api/resume` |
 | **Referrals** | Members refer each other into companies, chat, monthly subscriptions | `/referral` | `/api/referral`, `ws://…/ws/referral` |
 | **Memories** | Paid personalised pages (birthday, proposal, sorry…) with photos/videos | `/memories`, `/m/:code` | `/api/memories` |
+| **Target Trek Cases** | Printable murder-mystery PDFs, bought without an account (private download link by email) | `/cases`, `/admin/cases` | `/api/case-files`, `/api/admin/case-files` |
 | **Content** | Blogs (with an AI blog-draft agent), interview experiences, free resources | `/blogs`, `/interviews`, `/resources` | `/blogs`, `/api/interview` |
 | **Admin / partners / affiliates** | Admin console, partner revenue dashboard, affiliate dashboard, campaigns, analytics, invoices, finance | `/admin/*`, `/partners`, `/dashboard` | `/api/admin/*`, `/api/partner`, `/api/affiliate` |
 
@@ -605,6 +606,7 @@ unset, the endpoint responds with a configuration error instead of reporting a b
 | Memories | `{BACKEND_URL}/api/memories/payments/webhook/razorpay` |
 | Resume Lab | `{BACKEND_URL}/api/resume/payments/webhook/razorpay` |
 | Referrals (one-time + subscriptions) | `{BACKEND_URL}/api/referral/payments/webhook/razorpay` |
+| Target Trek Cases | `{BACKEND_URL}/api/case-files/payments/webhook/razorpay` |
 
 For one-time orders, enable **`payment.captured`** and **`order.paid`**. The server verifies the
 `x-razorpay-signature` against the exact raw request body, then fetches the payment/order from Razorpay and checks
@@ -626,6 +628,29 @@ errors so the gateway can retry. A missing Razorpay webhook secret returns 503; 
 **Local testing:** use sandbox keys (`CASHFREE_ENV=sandbox`, `PAYU_MODE=test`, `rzp_test_…`). Gateways must reach
 `BACKEND_URL`, so expose your local backend with a tunnel (e.g. ngrok / cloudflared) when testing returns and
 webhooks. For Memories you can set `MEMORY_ALLOW_MOCK_PAYMENTS=true` locally.
+
+---
+
+### Target Trek Cases (code folders are named `caseFiles`)
+
+- Admin (`/admin/cases`) manages cases, pictures (Cloudinary), PDFs, orders, . **Razorpay or Cashfree** comes from
+  `CASEFILES_PAYMENT_GATEWAY` / `PAYMENT_GATEWAY`; the admin can override it, or go back to the variable. Checkout shows
+  "Secure checkout by …" with the server's answer.
+- One order can hold up to 10 different cases (`/cases/checkout?cases=slug,slug`). **Price & offer** in the admin sets the
+  price for new cases (default ₹399, can be applied to all) and the offer (default: every 3 cases, the cheapest is free;
+  or a fixed amount off). The total is worked out in `backend/services/caseFiles/pricing.js`; keep its display copy
+  `client/src/caseFiles/pricing.js` the same. An order is refused if the total differs from what the buyer saw.
+- Optional per-case page sections (scene, line above the buy button, evidence stages, peek inside, what you get, how to play,
+  good for) are under **More page sections** in the case editor. Case sales are non-refundable (see the Refund Policy page).
+- Each case sells exactly two PDFs, **Case file** and **Hints & solution**; both are needed to publish.
+- PDFs are uploaded from the browser to private S3 under `case-files/pdf/` (up to 100 MB; needs the S3 CORS rule), or added
+  as an `https` link. A link is handed to buyers as it is.
+- The buyer's page is `/cases/order/:orderId?token=…`. The server unlocks it only after the gateway confirms the
+  payment and amount. A job in the backend re-checks open orders and retries unsent emails every 5 minutes.
+- Case emails are sent **directly**, not through the SQS mail queue: an order shows "sent" only when a provider accepted it.
+  Failures keep the provider's error on the order (Admin → Orders) and are retried up to 8 times over about four hours.
+- Refunds are made in the gateway dashboard; then use **Turn downloads off** on the order.
+- Tests: `npm run test:casefiles` (in-memory MongoDB, fake gateways, storage and mail).
 
 ---
 

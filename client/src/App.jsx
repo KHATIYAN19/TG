@@ -141,6 +141,12 @@ const BookReview = lazy(() =>
 const SetPassword = lazy(() =>
   import("./component/SetPassword.jsx")
 );
+/* Case Files: printable murder mysteries (shop, private order page, admin). */
+const CaseFilesPage = lazy(() => import("./caseFiles/CaseFilesPage.jsx"));
+const CaseDetailPage = lazy(() => import("./caseFiles/CaseDetailPage.jsx"));
+const CaseCheckoutPage = lazy(() => import("./caseFiles/CaseCheckoutPage.jsx"));
+const CaseOrderPage = lazy(() => import("./caseFiles/CaseOrderPage.jsx"));
+const AdminCaseFiles = lazy(() => import("./Admin/AdminCaseFiles.jsx"));
 /* ============================================================
    BOOK PAGES
 ============================================================ */
@@ -211,6 +217,13 @@ const MemoriesPaymentResult = lazy(() =>
   import("./memories/MemoriesPaymentResult.jsx")
 );
 /* Links made before the address changed (/m/<code>) keep working: they forward to /memories/<code>. */
+/* The shop moved from /case-files to /cases. Links already sent out (order emails) must keep working. */
+function LegacyCasesRedirect({ to = "/cases" }) {
+  const rest = useParams()["*"];
+  const { search, hash } = useLocation();
+  return <Navigate to={`${to}${rest ? `/${rest}` : ""}${search}${hash}`} replace />;
+}
+
 function LegacyMemoryLink() {
   const { code } = useParams();
   return <Navigate to={`/memories/${code}`} replace />;
@@ -649,6 +662,8 @@ function ProtectedRoute({
 ============================================================ */
 // Memories has its own header and footer (and is light-only), so the site chrome is hidden there.
 const NO_NAVBAR_ROUTES = [
+  "/case-files/*",
+  "/cases/*", // its own header and footer
   "/login",
   "/signup",
   "/others/book/how-to-sell-ebook",
@@ -657,6 +672,8 @@ const NO_NAVBAR_ROUTES = [
 ];
 // /admin/resume-reviews keeps the site navbar on top (the console makes room for it) but has no footer
 const NO_FOOTER_ROUTES = [
+  "/case-files/*",
+  "/cases/*", // its own header and footer
   "/login",
   "/signup",
   "/others/book/how-to-sell-ebook",
@@ -682,6 +699,7 @@ function App() {
   const hideNavbar = matchesLayoutRoute(location.pathname, NO_NAVBAR_ROUTES);
   const hideFooter = matchesLayoutRoute(location.pathname, NO_FOOTER_ROUTES);
   const onMemories = location.pathname === "/memories" || location.pathname.startsWith("/memories/");
+  const onCaseFiles = location.pathname === "/cases" || location.pathname.startsWith("/cases/");
   // The prerendered snapshot is only for the first page view.
   const firstPath = useRef(location.pathname);
   useEffect(() => {
@@ -951,8 +969,8 @@ function App() {
           <span className="truncate">Maintenance ON: {adminMaintenanceOn.map((m) => m.label).join(", ")} · you see the live site as admin</span>
         </div>
       )}
-      {/* Book promos and sale popups are for the Target Trek store, not for Memories. */}
-      {!onMemories && !maintenanceBlock && (
+      {/* Book promos and sale popups are for the Target Trek store, not for Memories or Case Files. */}
+      {!onMemories && !onCaseFiles && !maintenanceBlock && (
         <Suspense fallback={null}>
           <SaleCampaign />
         </Suspense>
@@ -1726,6 +1744,13 @@ function App() {
           {/* ========================================
               404
           ======================================== */}
+          <Route path="/cases" element={<CaseFilesPage />} />
+          <Route path="/cases/checkout" element={<CaseCheckoutPage />} />
+          <Route path="/cases/:slug" element={<CaseDetailPage />} />
+          <Route path="/cases/order/:orderId" element={<CaseOrderPage />} />
+          <Route path="/admin/cases" element={requireAdmin(<AdminCaseFiles />)} />
+          <Route path="/case-files/*" element={<LegacyCasesRedirect />} />
+          <Route path="/admin/case-files" element={<LegacyCasesRedirect to="/admin/cases" />} />
           <Route
             path="*"
             element={<NotFoundPage />}

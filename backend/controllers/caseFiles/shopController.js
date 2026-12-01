@@ -1,0 +1,247 @@
+import crypto from "node:crypto";
+import { z } from "zod";
+import CaseFile from "../../models/caseFiles/CaseFile.js";
+import CaseOrder, { itemsOf } from "../../models/caseFiles/CaseOrder.js";
+import { BACKEND_URL, FRONTEND_URL } from "../../config/urls.js";
+import { buildAttribution } from "../../utils/attribution.js";
+import { createPayment, parseWebhook, parseCallback, newOrderRef, PaymentError } from "../../services/payments/index.js";
+import { PRODUCT, CASE_GATEWAYS, gatewaySettings } from "../../services/caseFiles/gateway.js";
+import { pdfDownloadLink } from "../../services/caseFiles/files.js";
+import { quote, MAX_CART } from "../../services/caseFiles/pricing.js";
+import { shopSettings, publicOffer } from "../../services/caseFiles/settings.js";
+import { accessToken, tokenMatches, reconcileOrder, orderLink } from "../../services/caseFiles/orders.js";
+
+/*
+  CASE FILES SHOP (public, no account needed)
+    GET  /api/case-files                          published cases
+    GET  /api/case-files/:slug                    one published case
+    POST /api/case-files/orders                   {slugs, name, email, phone, expectedTotalPaise?} start one payment for them all
+    POST /api/case-files/orders/:id/status        {token, payload?}  ask the gateway, return the order
+    POST /api/case-files/orders/:id/download      {token, fileId}    a short-lived link to one file
+    ALL  /api/case-files/payments/return          Cashfree sends the buyer back here
+    POST /api/case-files/payments/webhook/:gw     raw body (mounted in index.js)
+*/
+
+const money = (c) => ({ pricePaise: c.pricePaise, mrpPaise: c.mrpPaise });
+
+/* Allow-lists: a file's key or link must never reach the public. */
+const card = (c) => ({
+  slug: c.slug, caseNumber: c.caseNumber, title: c.title, tagline: c.tagline, place: c.place, year: c.year,
+  level: c.level, levelName: c.levelName, players: c.players, duration: c.duration, age: c.age, tone: c.tone,
+  cover: c.images?.[0] ? { url: c.images[0].url, alt: c.images[0].alt } : null,
+  ...money(c),
+});
+const detail = (c) => ({
+  ...card(c),
+  images: (c.images || []).map((i) => ({ url: i.url, alt: i.alt })),
+  story: c.story, victim: c.victim, suspects: c.suspects, exhibit: c.exhibit, objectives: c.objectives, contents: c.contents,
+  fileTitles: (c.files || []).map((f) => f.title),
+  scene: c.scene || "", buyLine: c.buyLine || "", goodFor: c.goodFor || "",
+  stages: c.stages || [], peek: c.peek || [], included: c.included || [], playSteps: c.playSteps || [],
+});
+
+/* Don't advertise "choose 3" while there aren't 3 cases to choose from. */
+const offerFor = (offer, casesOnSale) => publicOffer({ ...offer, enabled: offer.enabled && casesOnSale >= offer.size });
+
+export const listCases = async (req, res) => {
+  const [cases, { offer }, { gateway }] = await Promise.all([
+    // Only what a card shows, to keep the list small on phone networks.
+    CaseFile.find({ status: "published" }).sort({ sortOrder: 1, createdAt: 1 }).limit(100)
+      .select({ slug: 1, caseNumber: 1, title: 1, tagline: 1, place: 1, year: 1, level: 1, levelName: 1, players: 1, duration: 1, age: 1, tone: 1, pricePaise: 1, mrpPaise: 1, images: { $slice: 1 } })
+      .lean(),
+    shopSettings(),
+    gatewaySettings(),
+  ]);
+  res.set("Cache-Control", "public, max-age=60");
+  // only the gateway's name, so checkout can say who handles the payment
+  return res.json({ success: true, data: cases.map(card), offer: offerFor(offer, cases.length), payment: { gateway } });
+};
+
+export const getCase = async (req, res) => {
+  const found = await CaseFile.findOne({ slug: String(req.params.slug).toLowerCase(), status: "published" }).lean();
+  if (!found) return res.status(404).json({ success: false, message: "Case not found." });
+  const [{ offer }, onSale] = await Promise.all([shopSettings(), CaseFile.countDocuments({ status: "published" })]);
+  res.set("Cache-Control", "public, max-age=60");
+  return res.json({ success: true, data: detail(found), offer: offerFor(offer, onSale) });
+};
+
+const orderInput = z.object({
+  slugs: z.array(z.string().trim().toLowerCase().min(1).max(80)).min(1, "Choose at least one case").max(MAX_CART, `Choose up to ${MAX_CART} cases at a time`),
+  name: z.string().trim().min(2, "Enter your name").max(80),
+  email: z.string().trim().toLowerCase().email("Enter a valid email address").max(120),
+  phone: z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number"),
+  expectedTotalPaise: z.number().int().optional(), // what the buyer saw
+  attribution: z.any().optional(),
+});
+
+export const createOrder = async (req, res) => {
+  const parsed = orderInput.safeParse(req.body || {});
+  if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message || "Check your details." });
+  const input = parsed.data;
+
+  const slugs = [...new Set(input.slugs)]; // one copy of each: it is the same download
+  const found = await CaseFile.find({ slug: { $in: slugs }, status: "published" }).lean();
+  const bySlug = new Map(found.filter((c) => c.files.length && c.pricePaise >= 100).map((c) => [c.slug, c]));
+  const missing = slugs.filter((s) => !bySlug.has(s));
+  if (missing.length) {
+    return res.status(409).json({ success: false, code: "CASE_UNAVAILABLE", missing, message: "A case in your order isn't available any more. We've removed it: please check your total." });
+  }
+
+  let order = null;
+  try {
+    const [{ gateway }, { offer }] = await Promise.all([gatewaySettings(), shopSettings()]);
+    if (!CASE_GATEWAYS.includes(gateway)) throw new PaymentError(503, "Payments are not available right now.", "GATEWAY_NOT_CONFIGURED");
+
+    const chosen = slugs.map((s) => bySlug.get(s));
+    const price = quote(chosen.map((c) => c.pricePaise), offer); // prices and offer always come from the database
+    // Never charge a total the buyer didn't see.
+    if (input.expectedTotalPaise !== undefined && input.expectedTotalPaise !== price.totalPaise) {
+      return res.status(409).json({ success: false, code: "PRICE_CHANGED", message: "The price or offer has just changed. Please check your new total." });
+    }
+
+    order = await CaseOrder.create({
+      orderId: newOrderRef("CASE"),
+      items: chosen.map((c) => ({ caseId: c._id, title: c.title, slug: c.slug, caseNumber: c.caseNumber, pricePaise: c.pricePaise })),
+      subtotalPaise: price.subtotalPaise,
+      discountPaise: price.discountPaise,
+      buyer: { name: input.name, email: input.email, phone: input.phone },
+      amountPaise: price.totalPaise,
+      gateway,
+      accessNonce: crypto.randomBytes(16).toString("hex"),
+      attribution: buildAttribution(input.attribution, {}),
+    });
+    const token = accessToken(order);
+
+    const payment = await createPayment({
+      product: PRODUCT,
+      gateway,
+      orderRef: order.orderId,
+      amountPaise: order.amountPaise,
+      currency: order.currency,
+      customer: { id: order.orderId, name: input.name, email: input.email, phone: input.phone, rawPhone: input.phone },
+      returnUrl: `${BACKEND_URL}/api/case-files/payments/return?order=${encodeURIComponent(order.orderId)}&token=${token}`,
+      webhookUrl: `${BACKEND_URL}/api/case-files/payments/webhook/${gateway}`,
+      description: (chosen.length > 1 ? `${chosen.length} cases` : `Case: ${chosen[0].title}`).slice(0, 100),
+      notes: { cases: String(chosen.length) },
+    });
+
+    order.gatewayOrderId = payment.gatewayOrderId;
+    order.mode = payment.mode;
+    await order.save();
+
+    return res.status(201).json({ success: true, data: { orderId: order.orderId, token, gateway, checkout: payment.checkout } });
+  } catch (error) {
+    console.error("[case-files] create failed:", error?.detail || error?.message || error);
+    if (order) await CaseOrder.updateOne({ _id: order._id, status: "PENDING" }, { $set: { status: "FAILED", failureReason: "CREATE_FAILED" } }).catch(() => {});
+    const known = error instanceof PaymentError;
+    return res.status(known ? error.status : 502).json({ success: false, code: known ? error.code : undefined, message: known ? error.message : "We couldn't start the payment. Please try again." });
+  }
+};
+
+/* Order id + the private token. A wrong token and a missing order look the same. */
+const findOwnOrder = async (req) => {
+  const order = await CaseOrder.findOne({ orderId: String(req.params.orderId || "") });
+  return order && tokenMatches(order, req.body?.token) ? order : null;
+};
+const NOT_FOUND = { success: false, message: "We couldn't find that order. Check that you opened the full link." };
+
+const maskEmail = (email = "") => email.replace(/^(.{2})[^@]*(?=@)/, "$1•••");
+
+/* The order's cases as they are now: archived ones stay downloadable for their buyers. */
+const casesOf = async (order) => {
+  const found = await CaseFile.find({ _id: { $in: itemsOf(order).map((i) => i.caseId) } }).lean();
+  const byId = new Map(found.map((c) => [String(c._id), c]));
+  return itemsOf(order).map((item) => ({ item, current: byId.get(String(item.caseId)) }));
+};
+
+const orderView = async (order, progress) => {
+  const unlocked = order.status === "PAID" && !order.blocked;
+  return {
+    orderId: order.orderId,
+    status: order.status,
+    progress: order.status === "PENDING" ? progress || "none" : undefined,
+    blocked: order.blocked,
+    amountPaise: order.amountPaise,
+    subtotalPaise: order.subtotalPaise || order.amountPaise,
+    discountPaise: order.discountPaise || 0,
+    email: maskEmail(order.buyer.email),
+    cases: (await casesOf(order)).map(({ item, current }) => ({
+      title: item.title,
+      slug: current?.status === "published" ? current.slug : null,
+      pricePaise: item.pricePaise,
+      files: unlocked ? (current?.files || []).map((f) => ({ id: String(f._id), kind: f.kind, title: f.title, size: f.size, external: f.source === "link" })) : [],
+    })),
+  };
+};
+
+export const orderStatus = async (req, res) => {
+  let order = await findOwnOrder(req);
+  if (!order) return res.status(404).json(NOT_FOUND);
+  let progress;
+  try {
+    const payload = req.body?.payload;
+    ({ order, progress } = await reconcileOrder(order, { proof: payload && typeof payload === "object" ? payload : undefined }));
+  } catch (error) {
+    // The gateway can't be reached: report what we know. The order stays open and is checked again.
+    console.error("[case-files] status check failed:", error?.detail || error?.message || error);
+    progress = "processing";
+  }
+  res.set("Cache-Control", "no-store");
+  return res.json({ success: true, data: await orderView(order, progress) });
+};
+
+export const downloadFile = async (req, res) => {
+  const order = await findOwnOrder(req);
+  if (!order) return res.status(404).json(NOT_FOUND);
+  if (order.status !== "PAID") return res.status(402).json({ success: false, message: "This order hasn't been paid yet." });
+  if (order.blocked) return res.status(403).json({ success: false, message: "Downloads for this order are turned off. Please contact support." });
+
+  const wanted = String(req.body?.fileId || "");
+  // Looked up only inside the cases this order paid for.
+  const file = (await casesOf(order)).flatMap(({ current }) => current?.files || []).find((f) => String(f._id) === wanted);
+  if (!file) return res.status(404).json({ success: false, message: "That file has changed. Refresh the page and try again." });
+
+  try {
+    const url = file.source === "link" ? file.url : await pdfDownloadLink(file);
+    await CaseOrder.updateOne({ _id: order._id }, { $inc: { downloadCount: 1 }, $set: { lastDownloadAt: new Date() } });
+    res.set("Cache-Control", "no-store");
+    return res.json({ success: true, data: { url, external: file.source === "link" } });
+  } catch (error) {
+    console.error("[case-files] download link failed:", error.message);
+    return res.status(502).json({ success: false, message: "We couldn't prepare the download. Please try again." });
+  }
+};
+
+/* The query is only a hint: the gateway is asked directly. */
+export const paymentReturn = async (req, res) => {
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  try {
+    const order = await CaseOrder.findOne({ orderId: String(req.query.order || "") });
+    if (!order || !tokenMatches(order, req.query.token)) return res.redirect(303, `${FRONTEND_URL}/cases`);
+    const claimed = parseCallback({ product: PRODUCT, gateway: order.gateway, mode: order.mode, body: { ...req.query, ...body } })?.gatewayOrderId;
+    if (!claimed || claimed === order.gatewayOrderId) {
+      await reconcileOrder(order).catch((e) => console.error("[case-files] return check failed:", e.message));
+    }
+    return res.redirect(303, orderLink(order)); // the order page shows success, pending or failure
+  } catch (error) {
+    console.error("[case-files] return failed:", error.message);
+    return res.redirect(303, `${FRONTEND_URL}/cases`);
+  }
+};
+
+export const paymentWebhook = async (req, res) => {
+  const gateway = String(req.params.gateway || "").toLowerCase();
+  if (!CASE_GATEWAYS.includes(gateway) || !Buffer.isBuffer(req.body)) return res.status(404).json({ success: false });
+  try {
+    const parsed = parseWebhook({ product: PRODUCT, gateway, rawBody: req.body.toString("utf8"), headers: req.headers });
+    if (parsed.reason === "WEBHOOK_SECRET_MISSING") return res.status(503).json({ success: false, message: "Webhook configuration unavailable" });
+    if (!parsed.valid) return res.status(400).json({ success: false, message: "Invalid signature" });
+    if (parsed.ignore) return res.json({ success: true });
+    const order = await CaseOrder.findOne({ gateway, gatewayOrderId: parsed.gatewayOrderId });
+    if (order) await reconcileOrder(order); // re-checked with the gateway, not taken from the webhook body
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("[case-files] webhook failed:", error?.detail || error?.message || error);
+    return res.status(500).json({ success: false }); // the gateway will retry
+  }
+};
