@@ -300,7 +300,7 @@ const bundleBody = async (books, extra = {}) => ({
   description: "Two cheerful bedtime stories together, at a friendlier price.",
   books,
   media: { cover: { key: await upload("cover") } },
-  formats: { physical: { enabled: true, pricePaise: 49900, sku: "kb-pack-1" }, digital: { enabled: true, pricePaise: 24900 } },
+  formats: { physical: { enabled: true, pricePaise: 49900, sku: "kb-pack-1" } },
   ...extra,
 });
 
@@ -354,8 +354,31 @@ await t("a price drop flags the live bundle; its toggle and update still enforce
   let b = ok(await admin("GET", `/bundles/${bundle.id}`)).bundle;
   b = ok(await admin("PATCH", `/bundles/${bundle.id}`, { version: b.version, formats: { physical: { pricePaise: 30000 } } })).bundle;
   assert.deepEqual(b.publishIssues, []);
-  assert.equal(ok(await admin("PATCH", `/bundles/${bundle.id}/formats/physical`, { enabled: false })).bundle.pricing.physical.enabled, false);
-  fails(await admin("PATCH", `/bundles/${bundle.id}/formats/digital`, { enabled: false }), 422, "NOT_READY");
+  fails(await admin("PATCH", `/bundles/${bundle.id}/formats/physical`, { enabled: false }), 422, "NOT_READY");
+  assert.ok(paths(fails(await admin("PATCH", `/bundles/${bundle.id}/formats/digital`, { enabled: true }), 422, "NOT_READY")).includes("formats"));
+});
+
+await t("bundles are one kind: switched whole, listed with their books, and copied as a draft", async () => {
+  let b = ok(await admin("GET", `/bundles/${bundle.id}`)).bundle;
+  assert.deepEqual([b.books[0].id, b.books[0].authors.length >= 0, "cover" in b.books[0], "ageMin" in b.books[0]], [moon.id, true, true, true]);
+  const pdf = async () => ({ digital: { enabled: true, pricePaise: 9900, files: [{ key: await upload("ebook", "application/pdf") }] } });
+  const pages = [await makeBook("set-pdf-a", { formats: await pdf() }), await makeBook("set-pdf-b", { formats: await pdf() })];
+  const body = await bundleBody(pages.map((x) => x.id), { title: "Printable Pack", formats: { digital: { enabled: true, pricePaise: 14900 } } });
+  let { bundle: printable } = ok(await admin("POST", "/bundles", body), 201);
+  printable = ok(await admin("POST", `/bundles/${printable.id}/publish`)).bundle;
+  assert.equal(ok(await admin("GET", "/bundles?format=digital")).bundles.find((x) => x.id === printable.id).kind, "digital");
+  // these books have no printed copy, so the live set can't become a printed one
+  const swap = { physical: { enabled: true, pricePaise: 14900, sku: "kb-swap" }, digital: { enabled: false } };
+  assert.ok(paths(fails(await admin("PATCH", `/bundles/${printable.id}`, { version: printable.version, formats: swap }), 422, "NOT_READY")).includes("formats.physical.enabled"));
+  ok(await admin("DELETE", `/bundles/${printable.id}`));
+
+  const row = ok(await admin("GET", "/bundles?format=physical")).bundles.find((x) => x.id === bundle.id);
+  assert.deepEqual([row.kind, row.bookCovers.length], ["physical", 2]);
+  const { bundle: copy } = ok(await admin("POST", `/bundles/${bundle.id}/duplicate`), 201);
+  assert.deepEqual([copy.status, copy.formats.physical.sku ?? null, copy.books.length], ["draft", null, 2]);
+  assert.notEqual(copy.slug, b.slug);
+  ok(await admin("DELETE", `/bundles/${copy.id}`));
+  ok(await admin("DELETE", `/bundles/${copy.id}/permanent`, { confirmSlug: copy.slug }));
 });
 
 await t("list: search, filters, paging, reorder", async () => {

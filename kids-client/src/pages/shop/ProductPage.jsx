@@ -159,7 +159,7 @@ function Content({ product, related, info }) {
       {related.length > 0 && (
         <section className="mt-14">
           <SectionHeading eyebrow="Keep playing" title="You may also like" action="All toys & games" to="/shop" />
-          <ul className="tile-grid">{related.map((p) => <ProductCard key={p.slug} product={p} />)}</ul>
+          <ul className="tile-grid tile-row">{related.map((p) => <ProductCard key={p.slug} product={p} />)}</ul>
         </section>
       )}
 
@@ -188,7 +188,7 @@ export default function ProductPage() {
     return () => { current = false; };
   }, [slug]);
 
-  useEffect(() => { window.scrollTo(0, 0); return load(); }, [load]);
+  useEffect(() => load(), [load]);
   useEffect(() => { storeApi.shop().then(setInfo, () => {}); }, []);
   const { product } = state;
   useSeo(product && product.slug === slug.toLowerCase() ? productSeo(product) : state.error?.status === 404 ? notFoundSeo() : null);

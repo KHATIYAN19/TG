@@ -3,7 +3,7 @@ import { rupees } from "./money.js";
 
 /* A printable book's refund rule in one sentence. policy = { returnDays, returnFeeType, returnFeeValue } or nothing. */
 export const printableRefundText = (p) => {
-  if (!(p?.returnDays > 0)) return "Printable books can't be cancelled or refunded after payment. Only a double payment for the same book is refunded.";
+  if (!(p?.returnDays > 0)) return "No return, no replacement. Printable books can't be cancelled after payment.";
   const fee = p.returnFeeType === "flat" && p.returnFeeValue > 0 ? ` A fee of ${rupees(p.returnFeeValue)} is kept.`
     : p.returnFeeType === "percent" && p.returnFeeValue > 0 ? ` A fee of ${p.returnFeeValue}% is kept.` : " No fee.";
   return `You can ask for a refund within ${p.returnDays} day${p.returnDays === 1 ? "" : "s"} of paying. We check each request.${fee}`;
@@ -27,7 +27,7 @@ const days = (n) => `${n} day${n === 1 ? "" : "s"}`;
 /* What an item offers once it has arrived, as one sentence. policy = { returnDays, replacementDays, ... } */
 export const returnPolicyLine = (p) => {
   const parts = [p?.returnDays > 0 && `${days(p.returnDays)} refund`, p?.replacementDays > 0 && `${days(p.replacementDays)} replacement`].filter(Boolean);
-  return parts.length ? `${parts.join(" and ")} after delivery` : "No refund or replacement after delivery";
+  return parts.length ? `${parts.join(" and ")} after delivery` : "No return, no replacement";
 };
 
 export const returnFeeLines = (p) => [

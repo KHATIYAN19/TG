@@ -24,7 +24,7 @@ export default async function handler(req, res) {
 
 Prices and availability change. The page of each item is the up-to-date source. Support: ${SUPPORT_EMAIL}
 
-${list("Books", books.map((b) => item(b.title, `/books/${b.slug}`, [ageText(b), b.physical && `Printed ${rupees(b.physical.pricePaise)}`, b.digital && `Printable download ${b.digital.isFree ? "free" : rupees(b.digital.pricePaise)}`], b.shortDescription)))}${list("Toys, games and flash cards", products.map((x) => item(x.title, `/shop/${x.slug}`, [ageText(x), rupees(x.pricePaise)], x.shortDescription)))}${list("Book bundles", bundles.map((b) => item(b.title, `/bundles/${b.slug}`, [`${b.bookCount} books`, rupees(b.pricePaise)], b.summary)))}## Common questions
+${list("Books", books.map((b) => item(b.title, `/books/${b.slug}`, [ageText(b), b.physical && `Printed ${rupees(b.physical.pricePaise)}`, b.digital && `Printable download ${b.digital.isFree ? "free" : rupees(b.digital.pricePaise)}`], b.shortDescription)))}${list("Toys, games and flash cards", products.map((x) => item(x.title, `/shop/${x.slug}`, [ageText(x), rupees(x.pricePaise)], x.shortDescription)))}${list("Book bundles", bundles.map((b) => item(b.title, `/bundles/${b.slug}`, [`${b.bookCount} ${b.format === "digital" ? "printable" : "printed"} books`, rupees(b.pricePaise)], b.summary)))}## Common questions
 
 ${siteFaq(shop).flatMap(([, qa]) => qa).map(({ q, a }) => `### ${q}\n${a}`).join("\n\n")}
 

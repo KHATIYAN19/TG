@@ -1,15 +1,17 @@
 import { COUNTRIES } from "../../config/countries.js";
+import Dropdown from "../ui/Dropdown.jsx";
 import TextField from "../ui/TextField.jsx";
 
 export default function MobileField({ countryCode, onCountryCode, value, onChange, error }) {
   return (
     <div className="flex items-start gap-2">
-      <label className="block">
+      <div>
         <span className="mb-1.5 block text-sm font-bold">Code</span>
-        <select className="field w-[7.25rem] px-2" value={countryCode} onChange={(e) => onCountryCode(e.target.value)}>
-          {COUNTRIES.map((c) => <option key={c.dial} value={c.dial}>{c.label}</option>)}
-        </select>
-      </label>
+        <Dropdown
+          title="Country code" value={countryCode} onChange={onCountryCode} className="!w-[7.25rem]" display={countryCode}
+          options={COUNTRIES.map((c) => ({ value: c.dial, label: c.label }))}
+        />
+      </div>
       <TextField
         className="min-w-0 flex-1"
         label="Mobile"

@@ -77,7 +77,6 @@ export default function PolicyPage({ slug }) {
   useSeo(policySeo(slug));
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
-    else window.scrollTo(0, 0);
   }, [slug, hash]);
 
   return (

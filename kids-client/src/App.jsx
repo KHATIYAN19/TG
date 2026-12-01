@@ -1,8 +1,9 @@
 import { Toaster } from "react-hot-toast";
-import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from "react-router-dom";
+import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from "react-router-dom";
 
 import { AuthProvider } from "./auth/AuthContext.jsx";
 import { GuestOnly, RequireAdmin, RequireAuth } from "./auth/guards.jsx";
+import { useScrollMemory } from "./hooks/useScrollMemory.js";
 import SiteLayout from "./components/layout/SiteLayout.jsx";
 import Spinner from "./components/ui/Spinner.jsx";
 import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage.jsx";
@@ -25,17 +26,23 @@ import SearchPage from "./pages/SearchPage.jsx";
 import LibraryPage from "./pages/LibraryPage.jsx";
 import PaymentResultPage from "./pages/PaymentResultPage.jsx";
 
+/* Wraps every page, so scrolling behaves the same on all of them. */
+function Root() {
+  useScrollMemory();
+  return <Outlet />;
+}
+
 /* Admin code is downloaded only when an admin opens it. */
 const page = (load) => async () => ({ Component: (await load()).default });
 
 const router = createBrowserRouter(
   createRoutesFromElements(
-    <Route HydrateFallback={() => <Spinner full />}>
+    <Route element={<Root />} HydrateFallback={() => <Spinner full />}>
       <Route element={<SiteLayout />}>
         <Route index element={<HomePage />} />
         <Route path="books" element={<StorePage />} />
         <Route path="books/:slug" element={<BookDetailPage />} />
-        <Route path="bundles" element={<Navigate to="/books#bundles" replace />} />
+        <Route path="bundles" element={<Navigate to="/books?format=bundles" replace />} />
         <Route path="bundles/:slug" element={<BundlePage />} />
         <Route path="checkout" element={<CheckoutPage />} />
         <Route path="search" element={<SearchPage />} />
@@ -70,9 +77,14 @@ const router = createBrowserRouter(
           <Route path="fulfilment" lazy={page(() => import("./admin/pages/FulfilmentPage.jsx"))} />
           <Route path="returns" lazy={page(() => import("./admin/pages/ReturnsPage.jsx"))} />
           <Route path="payments" lazy={page(() => import("./admin/pages/PaymentsPage.jsx"))} />
+          <Route path="finance" lazy={page(() => import("./admin/pages/FinancePage.jsx"))} />
+          <Route path="finance/entries" lazy={page(() => import("./admin/pages/FinanceEntriesPage.jsx"))} />
+          <Route path="finance/orders" lazy={page(() => import("./admin/pages/OrderProfitPage.jsx"))} />
           <Route path="users" lazy={page(() => import("./admin/pages/UsersPage.jsx"))} />
           <Route path="users/:id" lazy={page(() => import("./admin/pages/UserPage.jsx"))} />
           <Route path="bundles" lazy={page(() => import("./admin/pages/BundlesPage.jsx"))} />
+          <Route path="bundles/new" lazy={page(() => import("./admin/pages/BundleEditorPage.jsx"))} />
+          <Route path="bundles/:id" lazy={page(() => import("./admin/pages/BundleEditorPage.jsx"))} />
           <Route path="coupons" lazy={page(() => import("./admin/pages/CouponsPage.jsx"))} />
           <Route path="reviews" lazy={page(() => import("./admin/pages/ReviewsPage.jsx"))} />
           <Route path="settings" lazy={page(() => import("./admin/pages/SettingsPage.jsx"))} />

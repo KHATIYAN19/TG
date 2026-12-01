@@ -1,12 +1,13 @@
 /* Public store, no sign-in. The site-wide per-IP rate limit applies. */
 import express from "express";
 
-import { recommendations, storeBook, storeBooks, storeBundle, storeBundles, storeFilters } from "../../controllers/kids/storeController.js";
+import { recommendations, storeBook, storeBooks, storeBundle, storeBundles, storeFilters, storeShelf } from "../../controllers/kids/storeController.js";
 import { bookReviews, productReviews } from "../../controllers/kids/reviewController.js";
 import { shopInfo, storeProduct, storeProducts } from "../../controllers/kids/productStoreController.js";
 
 const router = express.Router();
 
+router.get("/shelf", storeShelf);
 router.get("/books", storeBooks);
 router.get("/books/:slug", storeBook);
 router.get("/books/:slug/reviews", bookReviews);

@@ -7,6 +7,7 @@ import { useSubmit } from "../../hooks/useSubmit.js";
 import { rupees } from "../../lib/money.js";
 import { FAULT_REASONS, REASONS } from "../../lib/policy.js";
 import RefundBreakdown from "../shop/RefundBreakdown.jsx";
+import Dropdown from "../ui/Dropdown.jsx";
 import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
 import Modal from "../ui/Modal.jsx";
@@ -64,7 +65,7 @@ export default function ReturnDialog({ order, orderKey, onDone, onClose }) {
   };
 
   return (
-    <Modal title={canReplace ? "Return or replace" : "Ask for a refund"} onClose={busy ? () => {} : onClose}>
+    <Modal sheet title={canReplace ? "Return or replace" : "Ask for a refund"} onClose={busy ? () => {} : onClose}>
       <form onSubmit={submit} className="space-y-4">
         <fieldset>
           <legend className="mb-1.5 text-sm font-bold">What would you like?</legend>
@@ -79,10 +80,10 @@ export default function ReturnDialog({ order, orderKey, onDone, onClose }) {
 
         <div>
           <label htmlFor={`${id}-r`} className="mb-1.5 block text-sm font-bold">Why?</label>
-          <select id={`${id}-r`} className="field" value={reason} onChange={(e) => setReason(e.target.value)}>
-            <option value="">Choose a reason</option>
-            {REASONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-          </select>
+          <Dropdown
+            id={`${id}-r`} title="Why?" placeholder="Choose a reason" value={reason} onChange={setReason}
+            options={REASONS.map(([v, label]) => ({ value: v, label }))}
+          />
         </div>
 
         <ul className="space-y-2">
@@ -93,11 +94,11 @@ export default function ReturnDialog({ order, orderKey, onDone, onClose }) {
                 <span className="min-w-0 flex-1 break-words text-sm font-bold">{item.title}{item.printable ? " (printable)" : ""}
                   <span className="block font-medium text-muted">{end ? `Until ${day(end)}` : `No ${type === "refund" ? "refund" : "replacement"} for this${reason ? "" : " (choose a reason)"}`}</span>
                 </span>
-                <label className="text-sm"><span className="sr-only">How many of {item.title}</span>
-                  <select className="field !w-20" disabled={!end} value={end ? picked[item.returnLineId] || 0 : 0} onChange={(e) => setPicked((p) => ({ ...p, [item.returnLineId]: Number(e.target.value) }))}>
-                    {Array.from({ length: item.returnOptions.units + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                </label>
+                <Dropdown
+                  title={`How many of ${item.title}`} className="!w-20 shrink-0" disabled={!end}
+                  value={end ? picked[item.returnLineId] || 0 : 0} onChange={(n) => setPicked((p) => ({ ...p, [item.returnLineId]: n }))}
+                  options={Array.from({ length: item.returnOptions.units + 1 }, (_, n) => ({ value: n, label: String(n) }))}
+                />
               </li>
             );
           })}

@@ -17,6 +17,7 @@ import { buyerMobileProblem, dialOfIso, isoForDial } from "../../config/dialCode
 import { preferredGateway } from "../../config/payment.js";
 import { PRODUCT } from "../../config/product.js";
 import { emailError, onlyErrors } from "../../config/validation.js";
+import { useLiveRefresh } from "../../hooks/useLiveRefresh.js";
 import { useSubmit } from "../../hooks/useSubmit.js";
 import { rupees } from "../../lib/money.js";
 import { printableRefundText, printedCancelPolicy } from "../../lib/policy.js";
@@ -40,7 +41,7 @@ function Quantity({ value, max, busy, onChange }) {
 function Summary({ quote, quantity }) {
   const printed = quote.format === "physical";
   return (
-    <section aria-label="Order summary" className="card p-5">
+    <section aria-label="Order summary" className="card p-4 sm:p-6">
       <h2 className="text-lg font-extrabold">{quote.title}</h2>
       <ul className="mt-3 space-y-2">
         {quote.books.map((book) => (
@@ -55,22 +56,29 @@ function Summary({ quote, quantity }) {
         ))}
       </ul>
       {quantity}
-      <dl className="mt-3 space-y-1 border-t border-edge pt-3 text-sm" aria-live="polite">
-        <div className="flex justify-between"><dt>Price{quote.quantity > 1 ? ` (${quote.quantity} copies)` : ""}</dt><dd className="font-bold">{rupees(quote.subtotalPaise)}</dd></div>
-        {quote.discountPaise > 0 && <div className="flex justify-between text-success"><dt>Coupon {quote.couponCode}</dt><dd className="font-bold">− {rupees(quote.discountPaise)}</dd></div>}
-        {printed && <div className="flex justify-between"><dt>Delivery</dt><dd className="font-bold">{quote.shippingPaise ? rupees(quote.shippingPaise) : "Free"}</dd></div>}
-        <div className="flex items-baseline justify-between pt-1 text-base font-extrabold">
-          <dt>Total</dt><dd className="text-2xl text-sale">{quote.totalPaise ? rupees(quote.totalPaise) : "Free"}</dd>
-        </div>
-      </dl>
     </section>
   );
 }
 
-/* Buying one book straight away: its printed copy or its printable one. Bundles are bought from the cart. */
+/* What is to be paid, shown right above the pay button. */
+function Totals({ quote }) {
+  const printed = quote.format === "physical";
+  return (
+    <dl aria-label="Payment summary" className="space-y-1 border-t border-line pt-4 text-sm" aria-live="polite">
+      <div className="flex justify-between"><dt>Price{quote.quantity > 1 ? ` (${quote.quantity} copies)` : ""}</dt><dd className="font-bold">{rupees(quote.subtotalPaise)}</dd></div>
+      {quote.discountPaise > 0 && <div className="flex justify-between text-success"><dt>Coupon {quote.couponCode}</dt><dd className="font-bold">− {rupees(quote.discountPaise)}</dd></div>}
+      {printed && <div className="flex justify-between"><dt>Delivery</dt><dd className="font-bold">{quote.shippingPaise ? rupees(quote.shippingPaise) : "Free"}</dd></div>}
+      <div className="flex items-baseline justify-between pt-1 text-base font-extrabold">
+        <dt>Total</dt><dd className="text-2xl text-sale">{quote.totalPaise ? rupees(quote.totalPaise) : "Free"}</dd>
+      </div>
+    </dl>
+  );
+}
+
+/* Buying straight away: one book (printed or printable) or a printable set. Printed sets are bought from the cart. */
 export default function CheckoutPage() {
   const [query] = useSearchParams();
-  if (query.get("type") === "bundle") return <Navigate to={`/bundles/${encodeURIComponent(query.get("slug") || "")}`} replace />;
+  if (query.get("type") === "bundle" && query.get("format") === "physical") return <Navigate to={`/bundles/${encodeURIComponent(query.get("slug") || "")}`} replace />;
   return <Checkout />;
 }
 
@@ -97,6 +105,7 @@ function Checkout() {
   const { busy, errors, failure, run, clearError } = useSubmit();
   const [paying, setPaying] = useState(false); // the payment window is open
   const filled = useRef(false);
+  const [soldOut, setSoldOut] = useState(false); // sold out while this page was open
 
   const set = (field) => (value) => {
     setForm((f) => ({ ...f, [field]: value }));
@@ -127,8 +136,28 @@ function Checkout() {
     checkoutApi.quote(what(), signedIn).then(setQuote, setLoadError);
   }, [what, signedIn, status]);
 
-  useEffect(() => { document.title = `Checkout | ${PRODUCT.name}`; window.scrollTo(0, 0); }, []);
+  useEffect(() => { document.title = `Checkout | ${PRODUCT.name}`; }, []);
   useEffect(() => { loadQuote(); }, [loadQuote]);
+
+  /* Checks the stock again: others may have bought copies since the price was shown. */
+  const checkStock = async () => {
+    const ask = (quantity) => checkoutApi.quote({ ...what(quantity), ...(quote.couponCode ? { couponCode: quote.couponCode } : {}) }, signedIn);
+    try {
+      setQuote(await ask(copies.current));
+      setSoldOut(false);
+    } catch (error) {
+      if (!["OUT_OF_STOCK", "QUANTITY_LIMIT"].includes(error.code)) return; // tried again on the next round
+      if (!error.maxQuantity) { setSoldOut(true); return; }
+      try {
+        const next = await ask(error.maxQuantity);
+        copies.current = error.maxQuantity;
+        setQuote(next);
+        setSoldOut(false);
+        setCounting({ busy: false, error: `Only ${error.maxQuantity} available now, so we changed your copies.` });
+      } catch { /* tried again on the next round */ }
+    }
+  };
+  useLiveRefresh(checkStock, printed && Boolean(quote) && !busy && !paying && !counting.busy);
 
   const changeQuantity = async (quantity) => {
     setCounting({ busy: true, error: "" });
@@ -140,6 +169,7 @@ function Checkout() {
       setCounting({ busy: false, error: "" });
     } catch (error) {
       setCounting({ busy: false, error: error.message });
+      if (error.code === "OUT_OF_STOCK") await checkStock();
     }
   };
 
@@ -180,6 +210,7 @@ function Checkout() {
         }, signedIn);
       } catch (error) {
         if (error.code === "ALREADY_OWNED") { setOwnedOrder(true); return; }
+        if (printed && ["OUT_OF_STOCK", "QUANTITY_LIMIT"].includes(error.code)) await checkStock();
         if (error.code === "INVALID_COUPON") { loadQuote(); setCoupon({ busy: false, error: error.message }); }
         throw error;
       }
@@ -227,18 +258,16 @@ function Checkout() {
   const likes = quote.books.map((b) => b.slug).join(",");
 
   return (
-    <div className="container-page max-w-5xl py-5">
-      <Link to={back} className="link inline-flex min-h-11 items-center gap-1 text-sm"><ArrowLeft size={16} weight="bold" aria-hidden="true" /> Back</Link>
-      <h1 className="mb-3 text-2xl font-extrabold sm:text-3xl">Checkout</h1>
+    <div className="container-page max-w-2xl py-3">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <Link to={back} className="link inline-flex min-h-11 items-center gap-1 text-sm"><ArrowLeft size={16} weight="bold" aria-hidden="true" /> Back</Link>
+        <h1 className="text-xl font-extrabold sm:text-2xl">Checkout</h1>
+      </div>
       <div className="mb-4"><Steps current={paying ? 1 : 0} printed={printed} /></div>
 
-      <div className="grid items-start gap-5 md:grid-cols-[1.15fr_1fr]">
-        <div className="md:order-2">
-          <Summary quote={quote} quantity={printed && quote.maxQuantity > 1 && <Quantity value={quote.quantity} max={quote.maxQuantity} busy={counting.busy || busy} onChange={changeQuantity} />} />
-          {counting.error && <p role="alert" className="mt-2 text-sm font-bold text-danger">{counting.error}</p>}
-        </div>
-
-        <form onSubmit={submit} noValidate className="card space-y-4 p-4 sm:p-6 md:order-1">
+      {/* Details and payment first; what is being bought comes below. */}
+      <div className="space-y-4">
+        <form onSubmit={submit} noValidate className="card space-y-4 p-4 sm:p-6">
           <div>
             <h2 className="text-lg font-extrabold">Your details</h2>
             {!signedIn && status !== "loading" && (
@@ -285,16 +314,24 @@ function Checkout() {
           )}
           {failure && failure.code !== "INVALID_COUPON" && <Alert retryAfter={failure.retryAfter}>{failure.message}</Alert>}
 
+          <Totals quote={quote} />
+
           <PolicyNotice />
 
           {/* On phones the pay button stays in view while the form scrolls. */}
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 rounded-b-blob border-t-2 border-sun bg-surface px-4 pt-3 sm:static sm:m-0 sm:border-0 sm:p-0 [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))] sm:[padding-bottom:0]">
-            <Button variant="buy" size="lg" block busy={busy} disabled={status === "loading" || counting.busy}>
-              <LockSimple size={22} weight="fill" aria-hidden="true" /> {payText}
+            <Button variant="buy" size="lg" block busy={busy} disabled={status === "loading" || counting.busy || soldOut}>
+              <LockSimple size={22} weight="fill" aria-hidden="true" /> {soldOut ? "Sold out" : payText}
             </Button>
             <p className="mt-1.5 text-center text-xs text-muted">{quote.totalPaise ? "Secure payment." : "Nothing to pay."} {after}</p>
           </div>
         </form>
+
+        <div>
+          <Summary quote={quote} quantity={printed && <Quantity value={soldOut ? 0 : quote.quantity} max={soldOut ? 0 : quote.maxQuantity} busy={counting.busy || busy} onChange={changeQuantity} />} />
+          {soldOut && <p role="alert" className="mt-2 text-sm font-bold text-danger">This printed book just sold out.</p>}
+          {counting.error && <p role="alert" className="mt-2 text-sm font-bold text-danger">{counting.error}</p>}
+        </div>
       </div>
 
       <Recommendations like={likes} format={printed ? "physical" : "digital"} />

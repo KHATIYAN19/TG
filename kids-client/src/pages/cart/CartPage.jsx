@@ -6,11 +6,11 @@ import { CartOffers, CartTotals, DeliveryProgress } from "../../components/shop/
 import { cartPolicies, PolicyGrid } from "../../components/shop/Policies.jsx";
 import Alert from "../../components/ui/Alert.jsx";
 import Button from "../../components/ui/Button.jsx";
-import PageHero, { EmptyState, SectionHeading } from "../../components/ui/PageHero.jsx";
+import { EmptyState, SectionHeading } from "../../components/ui/PageHero.jsx";
 import Spinner from "../../components/ui/Spinner.jsx";
 import { PRODUCT } from "../../config/product.js";
 import { useCartQuote } from "../../hooks/useCartQuote.js";
-import { cart } from "../../lib/cart.js";
+import { cart, useCart, useCartCount } from "../../lib/cart.js";
 import { rupees } from "../../lib/money.js";
 import { feeRuleText, returnPolicyLine } from "../../lib/policy.js";
 import { PrintableTag } from "../../components/store/PrintableArt.jsx";
@@ -19,8 +19,11 @@ const Chip = ({ tone, children }) => <span className={`rounded-full px-3 py-1 te
 
 function Line({ line, wanted }) {
   const name = line.title || line.slug;
-  const step = "grid h-10 w-10 place-items-center text-primary hover:bg-grape-soft disabled:opacity-35";
-  const quantity = wanted?.quantity ?? line.quantity;
+  const step = "grid h-10 w-10 place-items-center text-primary enabled:hover:bg-grape-soft disabled:cursor-not-allowed disabled:opacity-35";
+  const soldOut = line.maxQuantity === 0;
+  const quantity = soldOut ? 0 : wanted?.quantity ?? line.quantity;
+  const max = line.maxQuantity ?? Infinity;
+  const note = useCart().notes[`${line.kind}:${line.slug}`];
   const offersReturn = line.returnPolicy?.returnDays > 0 || line.returnPolicy?.replacementDays > 0;
   const printable = line.kind === "printable";
   return (
@@ -43,12 +46,9 @@ function Line({ line, wanted }) {
               {quantity > 1 && <span className="text-sm text-muted">{rupees(line.unitPricePaise)} each</span>}
             </p>
           )}
-          {line.problem && (
-            <div className="mt-2 space-y-2">
-              <p role="alert" className="font-extrabold text-danger">{line.problem.message}</p>
-              {line.problem.maxQuantity && <Button type="button" size="sm" variant="outline" onClick={() => cart.setQuantity(line, line.problem.maxQuantity)}>Change to {line.problem.maxQuantity}</Button>}
-            </div>
-          )}
+          {/* A quantity above the limit is lowered by itself, so only a line that can't be had at all shows a problem. */}
+          {soldOut && line.problem && <p role="alert" className="mt-2 font-extrabold text-danger">{line.problem.message} Remove it to check out.</p>}
+          {!soldOut && note && <p role="status" className="mt-2 rounded-xl bg-sun-soft px-3 py-2 text-sm font-extrabold">{note}</p>}
         </div>
       </div>
 
@@ -56,7 +56,7 @@ function Line({ line, wanted }) {
         <p className="mt-3 flex flex-wrap gap-2">
           {printable && <Chip tone="bg-sky-soft">Download right after paying</Chip>}
           {line.cancellable ? <Chip tone="bg-sun-soft">{feeRuleText(line.feeRule)}</Chip> : <Chip tone="bg-coral-soft">Not cancellable</Chip>}
-          <Chip tone={offersReturn ? "bg-mint-soft" : "bg-surface-2"}>{printable ? (offersReturn ? `${line.returnPolicy.returnDays}-day refund after paying` : "No refund") : returnPolicyLine(line.returnPolicy)}</Chip>
+          <Chip tone={offersReturn ? "bg-mint-soft" : "bg-surface-2"}>{printable ? (offersReturn ? `${line.returnPolicy.returnDays}-day refund after paying` : "No return, no replacement") : returnPolicyLine(line.returnPolicy)}</Chip>
         </p>
       )}
 
@@ -64,8 +64,9 @@ function Line({ line, wanted }) {
         {printable ? <p className="text-sm font-bold text-muted">1 download copy</p> : <div role="group" aria-label={`Quantity of ${name}`} className="flex items-center overflow-hidden rounded-full border border-line">
           <button type="button" className={step} aria-label={`One less of ${name}`} disabled={quantity <= 1} onClick={() => cart.setQuantity(line, quantity - 1)}><Minus size={16} weight="bold" aria-hidden="true" /></button>
           <output aria-live="polite" className="w-10 text-center font-display text-lg font-bold">{quantity}</output>
-          <button type="button" className={step} aria-label={`One more of ${name}`} disabled={Boolean(line.maxPerOrder) && quantity >= line.maxPerOrder} onClick={() => cart.setQuantity(line, quantity + 1)}><Plus size={16} weight="bold" aria-hidden="true" /></button>
+          <button type="button" className={step} aria-label={`One more of ${name}`} disabled={soldOut || quantity >= max} onClick={() => cart.setQuantity(line, quantity + 1, line.maxQuantity)}><Plus size={16} weight="bold" aria-hidden="true" /></button>
         </div>}
+        {!printable && !soldOut && quantity >= max && <p className="mr-auto text-xs font-extrabold text-muted">Maximum reached: {max}</p>}
         <button type="button" className="flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-extrabold text-danger hover:bg-danger-soft" aria-label={`Remove ${name}`} onClick={() => cart.remove(line)}><Trash size={18} aria-hidden="true" /> Remove</button>
       </div>
     </li>
@@ -75,7 +76,8 @@ function Line({ line, wanted }) {
 export default function CartPage() {
   const { quote, loading, error, reload, items, couponCode } = useCartQuote();
   const [code, setCode] = useState("");
-  useEffect(() => { document.title = `Your cart | ${PRODUCT.name}`; window.scrollTo(0, 0); }, []);
+  const count = useCartCount();
+  useEffect(() => { document.title = `Your cart | ${PRODUCT.name}`; }, []);
 
   if (!items.length) {
     return (
@@ -94,14 +96,21 @@ export default function CartPage() {
   }
 
   const wanted = (line) => items.find((i) => i.kind === line.kind && i.slug === line.slug);
-  // A line just removed is hidden while the new price is on its way.
-  const lines = quote.lines.filter(wanted);
-  const count = items.reduce((t, i) => t + i.quantity, 0);
+  // A line just removed is already left out of the quote.
+  const { lines } = quote;
+  // A re-price doesn't hold the button: checkout asks again, and an order must match the server's total.
+  const canCheckout = quote.ready && !error;
 
   return (
     <>
-      <PageHero title="Your cart" text={`${count} item${count === 1 ? "" : "s"}, one payment`} tone="mint" Icon={ShoppingBag} crumbs={[["Cart"]]} />
-      <div className="container-page py-8">
+      <header className="border-b border-line bg-gradient-to-r from-mint-soft via-surface to-sky-soft">
+        <div className="container-page flex items-center gap-2.5 py-2.5">
+          <ShoppingBag size={24} weight="duotone" className="shrink-0 text-primary" aria-hidden="true" />
+          <h1 className="text-xl font-bold leading-tight">Your cart</h1>
+          <span className="ml-auto text-sm font-bold text-muted">{count} item{count === 1 ? "" : "s"}</span>
+        </div>
+      </header>
+      <div className="container-page py-5">
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="min-w-0 space-y-4">
             <DeliveryProgress quote={quote} />
@@ -125,7 +134,7 @@ export default function CartPage() {
             <CartTotals quote={quote} />
             {error && <Alert retryAfter={error.retryAfter}>{error.message}</Alert>}
             {quote.blocked && !loading && <p className="text-sm font-bold text-danger">{quote.blocked}</p>}
-            {quote.ready && !loading && !error
+            {canCheckout
               ? <Button to="/cart/checkout" variant="buy" size="lg" block>Checkout <ArrowRight size={20} weight="bold" aria-hidden="true" /></Button>
               : <Button type="button" variant="buy" size="lg" block disabled busy={loading}>Checkout</Button>}
             <p className="flex items-center justify-center gap-1.5 text-sm text-muted"><LockSimple size={16} weight="fill" aria-hidden="true" /> Secure payment. {quote.printableOnly ? "No address needed." : "Address comes after."}</p>
@@ -137,6 +146,22 @@ export default function CartPage() {
           <SectionHeading eyebrow="Good to know" title="Cancellations, returns and offers" text="These rules are saved with your order, so they stay the same for it." />
           <PolicyGrid items={cartPolicies(quote.cancellation)} columns="sm:grid-cols-2 xl:grid-cols-3" />
         </section>}
+      </div>
+
+      {/* On phones and tablets the total and pay button stay in view, just above the bottom menu. */}
+      <div role="region" aria-label="Total and pay" className="sticky bottom-[calc(4rem+1px+env(safe-area-inset-bottom))] z-20 border-t-2 border-sun bg-surface shadow-soft md:bottom-0 lg:hidden">
+        <div className="container-page py-1.5">
+          {quote.blocked && !loading && <p className="mb-1 text-xs font-bold text-danger">{quote.blocked}</p>}
+          <div className="flex items-center justify-between gap-3">
+            <p className="leading-tight">
+              <span className="block text-[0.65rem] font-extrabold uppercase tracking-wide text-muted">To pay</span>
+              <span className="font-display text-lg font-bold">{rupees(quote.totalPaise)}</span>
+            </p>
+            {canCheckout
+              ? <Button to="/cart/checkout" variant="buy" className="!min-h-11">{quote.totalPaise ? "Proceed to pay" : "Checkout"} <ArrowRight size={20} weight="bold" aria-hidden="true" /></Button>
+              : <Button type="button" variant="buy" className="!min-h-11" disabled busy={loading}>{quote.totalPaise ? "Proceed to pay" : "Checkout"}</Button>}
+          </div>
+        </div>
       </div>
     </>
   );

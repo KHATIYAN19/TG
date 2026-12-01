@@ -13,6 +13,12 @@
        RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET
        PAYU_KEY, PAYU_SALT, PAYU_MODE (test | production)
 
+     A product can have its OWN Razorpay account:
+       <PRODUCT>_RAZORPAY_KEY_ID, <PRODUCT>_RAZORPAY_KEY_SECRET, <PRODUCT>_RAZORPAY_WEBHOOK_SECRET
+       e.g. KIDS_RAZORPAY_KEY_ID for the kids store (thedoodle).
+     If ANY of the three is set, only that set is used: the two accounts are never mixed, so an incomplete
+     set means "not configured". If none is set, the product uses the shared RAZORPAY_* keys.
+
   3. TEST OR LIVE  is read from the gateway's own variable, so the mode can never disagree with the keys:
        Cashfree: CASHFREE_ENV  (production = live, sandbox = test)
        PayU:     PAYU_MODE     (production = live, otherwise test)
@@ -46,11 +52,21 @@ const normMode = (v) => {
   return "";
 };
 
+const RAZORPAY_VARS = ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"];
+
+/** The Razorpay account of a product: its own set when it has one, else the shared one. */
+const razorpayKeys = (product) => {
+  const p = productKey(product);
+  const prefix = p && RAZORPAY_VARS.some((name) => env(`${p}_${name}`)) ? `${p}_` : "";
+  const [keyId, secret, webhookSecret] = RAZORPAY_VARS.map((name) => env(prefix + name));
+  return { keyId, secret, webhookSecret };
+};
+
 /** Mode of one gateway, from its own variable. */
-const gatewayMode = (gateway) => {
+const gatewayMode = (gateway, product) => {
   if (gateway === "cashfree") return normMode(env("CASHFREE_ENV")) || "test";
   if (gateway === "payu") return normMode(env("PAYU_MODE")) || "test";
-  if (gateway === "razorpay") return env("RAZORPAY_KEY_ID").startsWith("rzp_live_") ? "live" : "test";
+  if (gateway === "razorpay") return razorpayKeys(product).keyId.startsWith("rzp_live_") ? "live" : "test";
   return "test";
 };
 
@@ -62,11 +78,13 @@ export const resolveGatewayId = (product, override) => {
   return id;
 };
 
-export const resolveMode = (_product, gateway) => gatewayMode(gateway);
+export const resolveMode = (product, gateway) => gatewayMode(gateway, product);
 
 /** Credentials for one gateway, or null when they are not set. `mode` is the one the keys belong to. */
-export const credentialsFor = (gateway, mode = gatewayMode(gateway)) => {
-  if (mode !== gatewayMode(gateway)) return null; // e.g. a live payment can never use sandbox keys
+export const credentialsFor = (gateway, mode, product) => {
+  const own = gatewayMode(gateway, product);
+  mode ||= own;
+  if (mode !== own) return null; // e.g. a live payment can never use sandbox keys
 
   if (gateway === "cashfree") {
     const appId = first("CASHFREE_APP_ID", "CASHFREE_CLIENT_ID");
@@ -83,10 +101,8 @@ export const credentialsFor = (gateway, mode = gatewayMode(gateway)) => {
   }
 
   if (gateway === "razorpay") {
-    const keyId = first("RAZORPAY_KEY_ID");
-    const secret = first("RAZORPAY_KEY_SECRET");
-    if (!keyId || !secret) return null;
-    return { keyId, secret, webhookSecret: first("RAZORPAY_WEBHOOK_SECRET") };
+    const keys = razorpayKeys(product);
+    return keys.keyId && keys.secret ? keys : null;
   }
 
   if (gateway === "payu") {
@@ -107,8 +123,8 @@ export const credentialsFor = (gateway, mode = gatewayMode(gateway)) => {
 /** Everything the processor needs for one call: which gateway, which mode, which keys. */
 export const resolvePayment = (product, { gateway: override, mode: modeOverride } = {}) => {
   const gateway = resolveGatewayId(product, override);
-  const mode = normMode(modeOverride) || gatewayMode(gateway);
-  return { product: productKey(product), gateway, mode, credentials: credentialsFor(gateway, mode) };
+  const mode = normMode(modeOverride) || gatewayMode(gateway, product);
+  return { product: productKey(product), gateway, mode, credentials: credentialsFor(gateway, mode, product) };
 };
 
 /** Public base URL of this backend (for callbacks and webhooks). */

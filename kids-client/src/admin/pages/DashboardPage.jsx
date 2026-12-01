@@ -120,7 +120,7 @@ const BestSellers = ({ books }) => {
             <li key={b.bookId} className="flex items-center gap-3">
               <Thumb cover={b.cover} size="sm" />
               <div className="min-w-0 flex-1">
-                <p className="flex justify-between gap-3"><Link to={b.kind === "bundle" ? "/admin/bundles" : `/admin/${b.kind === "product" ? "products" : "books"}/${b.bookId}`} className="truncate font-semibold hover:text-primary">{b.title}</Link><span className="num shrink-0 font-semibold">{b.units} sold</span></p>
+                <p className="flex justify-between gap-3"><Link to={`/admin/${b.kind === "product" ? "products" : b.kind === "bundle" ? "bundles" : "books"}/${b.bookId}`} className="truncate font-semibold hover:text-primary">{b.title}</Link><span className="num shrink-0 font-semibold">{b.units} sold</span></p>
                 <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-surface-2"><span className="block h-full rounded-full bg-primary" style={{ width: `${(b.units / most) * 100}%` }} /></span>
                 <p className="num mt-1 text-xs text-muted">{rupees(b.revenuePaise)} before coupons</p>
               </div>

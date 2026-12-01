@@ -143,7 +143,7 @@ export const bundleSeo = (bundle) => {
   const path = `/bundles/${bundle.slug}`;
   const url = abs(path);
   const image = bundle.cover ? imageUrl("bundle", bundle.slug) : DEFAULT_IMAGE;
-  const description = bundle.summary || `${bundle.title}: ${bundle.bookCount} books in one set.`;
+  const description = bundle.summary || `${bundle.title}: ${bundle.bookCount} ${bundle.format === "digital" ? "printable" : "printed"} books in one set.`;
   return page({
     path, title: branded(`${bundle.title}: ${bundle.bookCount}-book bundle`), description, image, imageAlt: bundle.title, type: "product",
     graph: [

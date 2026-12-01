@@ -3,9 +3,9 @@ import { useParams } from "react-router-dom";
 import { CheckCircle, Package } from "@phosphor-icons/react";
 
 import { storeApi } from "../../api/store.js";
-import AddToCart from "../../components/shop/AddToCart.jsx";
-import { itemPolicies, PolicyGrid } from "../../components/shop/Policies.jsx";
+import { itemPolicies, PolicyGrid, printablePolicies } from "../../components/shop/Policies.jsx";
 import BookTile from "../../components/store/BookTile.jsx";
+import { BuyBundle } from "../../components/store/BundleAction.jsx";
 import BuyBar from "../../components/store/BuyBar.jsx";
 import Recommendations from "../../components/store/Recommendations.jsx";
 import SmartImage from "../../components/store/SmartImage.jsx";
@@ -18,13 +18,14 @@ import { bundleSeo, notFoundSeo } from "../../seo/head.js";
 import { useSeo } from "../../seo/useSeo.js";
 
 function Content({ bundle }) {
-  const own = bundle.books.filter((b) => b.soldAlone && b.physical);
+  const printable = bundle.format === "digital";
+  const kind = printable ? "digital" : "physical";
+  const own = bundle.books.filter((b) => b.soldAlone && b[kind]);
   const only = bundle.books.filter((b) => !own.includes(b));
-  const closed = bundle.soldOut ? "Sold out" : "Ordering opens soon";
 
   return (
     <>
-      <Crumbs items={[["Books", "/books"], ["Bundles", "/books#bundles"], [bundle.title]]} />
+      <Crumbs items={[["Books", "/books"], ["Bundles", "/books?format=bundles"], [bundle.title]]} />
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-10">
         <div className="grid aspect-square grid-cols-1 grid-rows-1 place-items-center overflow-hidden rounded-[2rem] bg-sun-soft lg:sticky lg:top-24 lg:self-start">
           {bundle.cover
@@ -34,7 +35,7 @@ function Content({ bundle }) {
         <div className="min-w-0 space-y-5">
           <header>
             <p className="flex flex-wrap gap-2 text-xs font-extrabold uppercase tracking-wide">
-              <span className="rounded-full bg-primary px-3 py-1.5 text-on-primary">{bundle.bookCount} printed books</span>
+              <span className="rounded-full bg-primary px-3 py-1.5 text-on-primary">{bundle.bookCount} {printable ? "printable" : "printed"} books</span>
               {bundle.badge && <span className="rounded-full bg-sun px-3 py-1.5 text-on-accent">{bundle.badge}</span>}
             </p>
             <h1 className="mt-3 break-words text-3xl font-bold leading-tight sm:text-4xl">{bundle.title}</h1>
@@ -51,18 +52,25 @@ function Content({ bundle }) {
               {bundle.savingsPaise > 0 && <p className="font-extrabold text-success">You save {rupees(bundle.savingsPaise)} compared with buying one by one</p>}
             </div>
             <ul className="space-y-2">
-              {bundle.bookTitles.map((title) => <li key={title} className="flex gap-2 font-bold"><CheckCircle size={22} weight="fill" className="shrink-0 text-cta" aria-hidden="true" /> {title}</li>)}
+              {bundle.items.map((item, i) => (
+                <li key={`${item.title}-${i}`} className="flex items-center gap-3 font-bold">
+                  <span className="grid h-14 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface-2">
+                    {item.cover ? <img src={item.cover.url} srcSet={item.cover.srcset || undefined} sizes="44px" alt="" className="h-full w-full object-cover" /> : <CheckCircle size={22} weight="fill" className="text-cta" aria-hidden="true" />}
+                  </span>
+                  <span className="min-w-0 break-words">{item.title}</span>
+                </li>
+              ))}
             </ul>
-            {bundle.canBuy
-              ? <AddToCart kind="bundle" slug={bundle.slug} title={bundle.title} max={bundle.maxPerOrder} size="lg" showCartLink />
-              : <Button type="button" variant="outline" size="lg" block disabled>{closed}</Button>}
-            <p className="text-center text-sm text-muted">The set is cancelled, returned or replaced as a whole.</p>
+            <BuyBundle bundle={bundle} size="lg" />
+            <p className="text-center text-sm text-muted">{printable ? "No account needed. Download every book right after paying." : "The set is cancelled, returned or replaced as a whole."}</p>
           </section>
 
-          <PolicyGrid label="Delivery, cancellation and returns" items={itemPolicies({
-            cancellable: bundle.cancellable, feeRule: bundle.feeRule, returnPolicy: bundle.returnPolicy, dispatchDays: bundle.dispatchDays,
-            deliveryText: bundle.freeShipping ? "Ships free when everything in your cart ships free." : "Delivery follows the cart's rule.",
-          })} />
+          <PolicyGrid label={printable ? "Downloading, cancelling and refunds" : "Delivery, cancellation and returns"} items={printable
+            ? printablePolicies({ accessDays: bundle.accessDays, maxDownloads: bundle.maxDownloads, returnPolicy: null })
+            : itemPolicies({
+              cancellable: bundle.cancellable, feeRule: bundle.feeRule, returnPolicy: bundle.returnPolicy, dispatchDays: bundle.dispatchDays,
+              deliveryText: bundle.freeShipping ? "Ships free when everything in your cart ships free." : "Delivery follows the cart's rule.",
+            })} />
         </div>
       </div>
 
@@ -76,16 +84,16 @@ function Content({ bundle }) {
 
       <section className="mt-14">
         <SectionHeading eyebrow="Inside" title="The books in this bundle" text="Each one also has its own price if you'd rather buy it alone." />
-        {own.length > 0 && <ul className="tile-grid">{own.map((b) => <BookTile key={b.slug} book={b} />)}</ul>}
+        {own.length > 0 && <ul className="tile-grid">{own.map((b) => <BookTile key={b.slug} book={b} format={kind} />)}</ul>}
         {only.length > 0 && <p className="mt-4 rounded-2xl bg-sun-soft p-4 font-bold">Only in this bundle: {only.map((b) => b.title).join(", ")}</p>}
       </section>
 
-      <Recommendations like={bundle.books.map((b) => b.slug).join(",")} className="mt-14" />
+      <Recommendations like={bundle.books.map((b) => b.slug).join(",")} format={kind} className="mt-14" />
 
       {bundle.canBuy && (
         <BuyBar>
           <p className="min-w-0 leading-tight"><span className="block font-display text-2xl font-bold">{rupees(bundle.pricePaise)}</span><span className="text-xs text-muted">{bundle.bookCount} books</span></p>
-          <div className="flex-1"><AddToCart compact kind="bundle" slug={bundle.slug} title={bundle.title} max={bundle.maxPerOrder} /></div>
+          <div className="flex-1"><BuyBundle bundle={bundle} size="md" compact /></div>
         </BuyBar>
       )}
     </>
@@ -102,7 +110,7 @@ export default function BundlePage() {
     storeApi.bundle(slug).then((r) => current && setState({ bundle: r.bundle }), (error) => current && setState({ error }));
     return () => { current = false; };
   }, [slug]);
-  useEffect(() => { window.scrollTo(0, 0); return load(); }, [load]);
+  useEffect(() => load(), [load]);
   useSeo(state.bundle?.slug === slug.toLowerCase() ? bundleSeo(state.bundle) : state.error?.status === 404 ? notFoundSeo() : null);
 
   return (

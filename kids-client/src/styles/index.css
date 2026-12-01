@@ -20,8 +20,13 @@
   .field[aria-invalid="true"] { @apply border-2 border-danger; }
   select.field { @apply pr-9; }
   .link { @apply font-bold text-primary underline-offset-4 hover:underline; }
-  /* Products and books always sit in this grid, so every shelf lines up. */
-  .tile-grid { @apply grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 xl:grid-cols-4; }
+  /*
+    Products and books always sit in this grid, so every shelf lines up:
+    1 in a row on phones, 2 on tablets, 3 on a desktop (1200px, so a tablet held sideways keeps 2).
+  */
+  .tile-grid { @apply mx-auto grid w-full max-w-md grid-cols-1 gap-4 sm:max-w-none sm:grid-cols-2 sm:gap-5 min-[1200px]:grid-cols-3; }
+  /* A short "more like this" shelf of four: 2 × 2 on a tablet, one full row of three on a desktop. */
+  @media (min-width: 1200px) { .tile-row > li:nth-child(n+4) { display: none; } }
   .eyebrow { @apply text-xs font-extrabold uppercase tracking-[0.14em] text-primary; }
 }
 
@@ -45,7 +50,12 @@
 @keyframes pop { from { transform: translateY(0.5rem); opacity: 0; } }
 .pop { animation: pop 0.18s ease-out; }
 
+/* A sheet slides up from the bottom of a phone, and the page behind it stays put. */
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@media (max-width: 639px) { .sheet[open] { animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); } }
+html:has(dialog.sheet[open]) { overflow: hidden; }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .float, .float-late, .pop { animation: none; }
+  .float, .float-late, .pop, .sheet[open] { animation: none; }
 }

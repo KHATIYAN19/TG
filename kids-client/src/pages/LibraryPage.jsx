@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { DeviceMobile, House, ListBullets, Package, Truck, WarningCircle, XCircle } from "@phosphor-icons/react";
+import { ArrowClockwise, DeviceMobile, House, ListBullets, Package, Truck, WarningCircle, XCircle } from "@phosphor-icons/react";
 
 import { ordersApi } from "../api/orders.js";
 import { stageOf } from "../components/delivery/orderStatus.js";
@@ -8,7 +8,7 @@ import PrintedOrder from "../components/delivery/PrintedOrder.jsx";
 import Purchase from "../components/library/Purchase.jsx";
 import Alert from "../components/ui/Alert.jsx";
 import Button from "../components/ui/Button.jsx";
-import PageHero, { EmptyState } from "../components/ui/PageHero.jsx";
+import { Crumbs, EmptyState } from "../components/ui/PageHero.jsx";
 import Spinner from "../components/ui/Spinner.jsx";
 import { PRODUCT } from "../config/product.js";
 
@@ -21,13 +21,35 @@ const groupOf = (p) => {
 };
 
 const TABS = [
-  { id: "all", label: "All orders", Icon: ListBullets, tone: "bg-grape-soft" },
-  { id: "action", label: "Needs you", Icon: WarningCircle, tone: "bg-coral-soft" },
-  { id: "moving", label: "On the way", Icon: Truck, tone: "bg-sky-soft" },
-  { id: "delivered", label: "Delivered", Icon: House, tone: "bg-mint-soft" },
-  { id: "cancelled", label: "Cancelled", Icon: XCircle, tone: "bg-surface-2" },
-  { id: "digital", label: "Downloads", Icon: DeviceMobile, tone: "bg-sun-soft" },
+  { id: "all", label: "All", Icon: ListBullets },
+  { id: "action", label: "Needs you", Icon: WarningCircle },
+  { id: "moving", label: "On the way", Icon: Truck },
+  { id: "delivered", label: "Delivered", Icon: House },
+  { id: "digital", label: "Downloads", Icon: DeviceMobile },
+  { id: "cancelled", label: "Cancelled", Icon: XCircle },
 ];
+
+/* One line of filters that stays under the header while the orders scroll. */
+function Filters({ value, count, onChange }) {
+  return (
+    <div className="sticky top-[4.5rem] z-20 -mx-2 border-b border-line bg-bg/95 px-2 py-2 backdrop-blur sm:mx-0 sm:rounded-b-2xl sm:px-0">
+      <div role="group" aria-label="Show orders" className="no-scrollbar flex gap-1.5 overflow-x-auto sm:flex-wrap sm:gap-2">
+        {TABS.filter((t) => t.id === "all" || t.id === value || count(t.id) > 0).map(({ id, label, Icon }) => {
+          const on = value === id;
+          return (
+            <button key={id} type="button" aria-pressed={on}
+              onClick={(e) => { onChange(id); e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" }); }}
+              className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-extrabold transition ${on ? "border-primary bg-primary text-on-primary shadow-card" : "border-line bg-surface hover:border-primary"}`}>
+              <Icon size={18} weight={on ? "fill" : "duotone"} aria-hidden="true" />
+              {label}
+              <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1 text-xs ${on ? "bg-surface text-primary" : id === "action" ? "bg-sale text-on-cta" : "bg-surface-2"}`}>{count(id)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export default function LibraryPage() {
   const [state, setState] = useState({ loading: true });
@@ -52,9 +74,22 @@ export default function LibraryPage() {
   const paid = (orderId) => navigate(`/payment/result?order=${encodeURIComponent(orderId)}`);
 
   return (
-    <>
-      <PageHero title="My orders" text="Track parcels, cancel or return items, and rate what you bought." Icon={Package} crumbs={[["My orders"]]} />
-      <div className="container-page max-w-5xl space-y-5 py-6">
+    // Phones keep only a thin edge at the sides, so the orders get the width.
+    <div className="mx-auto w-full max-w-3xl px-2 pb-6 pt-3 sm:px-6 sm:pt-5">
+      <div className="hidden sm:block"><Crumbs items={[["My orders"]]} /></div>
+      <header className="flex items-center justify-between gap-3 px-1 pb-1">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold leading-tight sm:text-3xl">My orders</h1>
+          <p className="text-sm text-muted">Track, download, return or rate.</p>
+        </div>
+        <button type="button" aria-label="Refresh orders" disabled={state.loading} onClick={load} className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-surface text-primary hover:border-primary disabled:opacity-60">
+          <ArrowClockwise size={20} weight="bold" className={state.loading ? "animate-spin" : ""} aria-hidden="true" />
+        </button>
+      </header>
+
+      {all.length > 0 && <Filters value={tab} count={count} onChange={setTab} />}
+
+      <div className="space-y-2.5 pt-2.5 sm:space-y-4 sm:pt-4">
         {state.error && (
           <div className="space-y-2">
             <Alert retryAfter={state.error.retryAfter}>{state.error.message}</Alert>
@@ -62,32 +97,18 @@ export default function LibraryPage() {
           </div>
         )}
         {state.unconfirmed > 0 && (
-          <div className="flex flex-wrap items-center gap-3 rounded-3xl bg-sun-soft p-4 text-sm">
-            <p className="min-w-0 flex-1 basis-60">A recent payment isn't confirmed. If you paid, it will show up here shortly. If you didn't finish paying, you can ignore this.</p>
-            <Button type="button" variant="outline" size="sm" busy={state.loading} onClick={load}>Refresh</Button>
-          </div>
-        )}
-
-        {all.length > 0 && (
-          <div role="group" aria-label="Show orders" className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 py-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:px-0 lg:grid-cols-6">
-            {TABS.filter((t) => t.id === "all" || count(t.id) > 0).map(({ id, label, Icon, tone }) => (
-              <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
-                className={`flex w-32 shrink-0 flex-col items-start rounded-2xl border-2 p-3 text-left transition sm:w-auto ${tone} ${tab === id ? "border-primary shadow-card" : "border-transparent hover:border-primary/30"}`}>
-                <span className="flex w-full items-center justify-between"><Icon size={22} weight="duotone" className="text-primary" aria-hidden="true" /><span className="font-display text-2xl font-bold">{count(id)}</span></span>
-                <span className="mt-1 text-sm font-extrabold">{label}</span>
-              </button>
-            ))}
+          <div className="flex items-start gap-2.5 rounded-2xl bg-sun-soft p-3 text-sm">
+            <WarningCircle size={20} weight="fill" className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+            <p className="min-w-0 flex-1">A recent payment isn't confirmed yet. If you paid, tap refresh in a few minutes. If you didn't finish paying, ignore this.</p>
           </div>
         )}
 
         {state.loading && !state.purchases && <Spinner full label="Loading your orders" />}
 
-        <div className="space-y-5">
-          {shown.map((p) => (p.kind === "physical"
-            // Keyed by status too, so a refreshed order is shown afresh.
-            ? <PrintedOrder key={`${p.orderId}-${p.status}`} order={p} onPaid={paid} />
-            : <Purchase key={p.orderId} purchase={p} />))}
-        </div>
+        {shown.map((p) => (p.kind === "physical"
+          // Keyed by status too, so a refreshed order is shown afresh.
+          ? <PrintedOrder key={`${p.orderId}-${p.status}`} order={p} onPaid={paid} />
+          : <Purchase key={p.orderId} purchase={p} />))}
 
         {!state.loading && state.purchases && shown.length === 0 && (
           all.length === 0 ? (
@@ -97,6 +118,6 @@ export default function LibraryPage() {
           ) : <EmptyState Icon={Package} title="Nothing here"><Button type="button" onClick={() => setTab("all")}>Show all orders</Button></EmptyState>
         )}
       </div>
-    </>
+    </div>
   );
 }

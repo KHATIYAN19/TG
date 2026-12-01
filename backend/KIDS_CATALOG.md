@@ -232,7 +232,8 @@ A published book must stay complete: an edit that would break this gets `422 NOT
 
 ## Bundles
 
-2 to 20 books at one price, with separate physical and digital switches.
+2 to 20 books at one price. A bundle is one kind: switch on `formats.physical` (printed set) **or**
+`formats.digital` (printable set). To change kind, send both switches in one `PATCH /bundles/:id`.
 
 <!-- bundle-example -->
 ```json
@@ -246,7 +247,7 @@ A published book must stay complete: an edit that would break this gets `422 NOT
   "media": { "cover": { "key": "kids/catalog/cover/FILE.webp" }, "gallery": [] },
   "formats": {
     "physical": { "enabled": true, "pricePaise": 49900, "sku": "KB-PACK-01", "maxPerOrder": 3, "freeShipping": true, "shippingChargePaise": 0, "codAllowed": false },
-    "digital": { "enabled": true, "pricePaise": 24900 }
+    "digital": { "enabled": false }
   },
   "offer": { "startsAt": null, "endsAt": null },
   "merchandising": { "badge": "Save more", "isFeatured": true, "position": 1 },
@@ -263,7 +264,7 @@ To publish: description, cover, every book published, at least one format on. Fo
 sells in it, the price is set and is not above `separatePaise`; physical also needs a SKU.
 
 Endpoints mirror books under `/bundles`: create, list (`search`, `status`, `bookId`, `format`, `featured`,
-`trash`), get, patch, format switch, checklist, publish, unpublish, archive, trash, restore, permanent delete,
+`trash`), get, patch, duplicate (`POST /:id/duplicate`, a draft without SKU or offer dates), format switch, checklist, publish, unpublish, archive, trash, restore, permanent delete,
 bulk, reorder, history, plus `POST /bundles/preview` (pricing for a selection, saves nothing).
 
 ### Protections
@@ -300,4 +301,4 @@ PDFs and a video. `npm run kids:sample -- --remove` deletes it and its files.
 
 Orders exist (see `KIDS_ORDERS.md`), including a cart with physical products (see `KIDS_SHOP.md`). COD, return days and online reading are saved but not enforced.
 Files uploaded but never saved to a book stay in S3.
-Bundle admin screens are not built yet (book screens are in `../kids-client`).
+Admin screens for books and bundles are in `../kids-client`.

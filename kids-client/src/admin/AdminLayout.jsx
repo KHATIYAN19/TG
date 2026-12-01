@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowSquareOut, ArrowsClockwise, Books, PuzzlePiece, CaretDown, ChatCircleText, CreditCard, Gear, List, MagnifyingGlass, Package, Receipt, SignOut, SquaresFour, Tag, Truck, Users, X,
+  ArrowSquareOut, ArrowsClockwise, Books, ChartLineUp, Coins, Wallet, PuzzlePiece, CaretDown, ChatCircleText, CreditCard, Gear, List, MagnifyingGlass, Package, Receipt, SignOut, SquaresFour, Tag, Truck, Users, X,
 } from "@phosphor-icons/react";
 
 import { useAuth } from "../auth/AuthContext.jsx";
@@ -23,6 +23,11 @@ const GROUPS = [
     { to: "/admin/fulfilment", label: "Fulfilment", Icon: Truck, count: ["parcelProblems"], hint: "orders with a parcel needing action" },
     { to: "/admin/returns", label: "Returns", Icon: ArrowsClockwise, count: ["returnsToReview"], hint: "waiting for your answer" },
     { to: "/admin/payments", label: "Payments", Icon: CreditCard, count: ["refundsDue"], hint: "refunds due" },
+  ]],
+  ["Finance", [
+    { to: "/admin/finance", label: "Profit and balance", Icon: ChartLineUp, end: true },
+    { to: "/admin/finance/entries", label: "Costs and income", Icon: Wallet },
+    { to: "/admin/finance/orders", label: "Order profit", Icon: Coins },
   ]],
   ["Catalogue", [
     { to: "/admin/books", label: "Books", Icon: Books, count: ["outOfStock"], hint: "out of stock" },
@@ -56,11 +61,11 @@ function Navigation({ counts }) {
           <div key={group || "top"}>
             {group && <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] opacity-60">{group}</p>}
             <ul className="space-y-0.5">
-              {links.map(({ to, label, Icon, count, hint }) => {
+              {links.map(({ to, label, Icon, count, hint, end }) => {
                 const waiting = (count || []).reduce((t, key) => t + (counts?.[key] || 0), 0);
                 return (
                   <li key={to}>
-                    <NavLink to={to} className="nav-item" aria-label={label}>
+                    <NavLink to={to} end={end} className="nav-item" aria-label={label}>
                       <Icon size={19} weight="duotone" aria-hidden="true" /> {label}
                       {waiting > 0 && <span className="nav-count" title={`${waiting} ${hint}`}>{waiting > 99 ? "99+" : waiting}</span>}
                     </NavLink>
@@ -143,10 +148,11 @@ export default function AdminLayout() {
   const { pathname } = useLocation();
   const load = useCallback(() => { setError(null); adminApi.meta().then(setMeta, setError); }, []);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [pathname]);
+  useEffect(() => { setOpen(false); }, [pathname]);
   // Counts are refreshed on each page change; if that fails the chips are simply left as they were.
   useEffect(() => { adminApi.attention().then((r) => setCounts(r.attention), () => {}); }, [pathname]);
-  const here = LINKS.find((l) => pathname.startsWith(l.to));
+  // The longest match, so /admin/finance/orders isn't named after /admin/finance.
+  const here = LINKS.filter((l) => pathname.startsWith(l.to)).sort((a, b) => b.to.length - a.to.length)[0];
 
   return (
     <div className="admin min-h-dvh">

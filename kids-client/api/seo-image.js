@@ -4,7 +4,7 @@ import { ApiFailure, send, store } from "./_lib.js";
 const SOURCES = {
   book: (slug) => store(`/books/${slug}`).then((r) => r.book.images[0]),
   product: (slug) => store(`/products/${slug}`).then((r) => r.product.images[0]),
-  bundle: (slug) => store(`/bundles/${slug}?format=physical`).then((r) => r.bundle.cover),
+  bundle: (slug) => store(`/bundles/${slug}?format=any`).then((r) => r.bundle.cover),
 };
 
 export default async function handler(req, res) {

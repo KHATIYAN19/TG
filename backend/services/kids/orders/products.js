@@ -2,6 +2,7 @@
 import KidsBook from "../../../models/kids/KidsBook.js";
 import KidsBundle from "../../../models/kids/KidsBundle.js";
 import { booksOf } from "../catalog/common.js";
+import { bundleKind } from "../catalog/rules.js";
 
 export const MIN_PAISE = 100; // gateways refuse less than Rs 1
 
@@ -27,6 +28,10 @@ export const printablePolicy = (book, settings) => {
 /* Printed copies. Stock is only checked here; it is taken when the order is paid. */
 export const hasStock = (p, quantity = 1) => !p.trackStock || p.allowBackorder || p.stock >= quantity;
 
+/* How many one order can have right now: the per-order limit, or what is left if that is less. */
+export const buyableLimit = (p, maxPerOrder) =>
+  !p.trackStock || p.allowBackorder ? maxPerOrder : Math.max(0, Math.min(maxPerOrder, p.stock || 0));
+
 export const isPhysicalListed = (book, settings) => {
   const p = book.formats.physical;
   return Boolean(settings.physicalSalesEnabled && p.enabled && p.pricePaise >= MIN_PAISE);
@@ -44,8 +49,10 @@ export const cancellationFeeFor = (perCopyPaise, quantity, paidPaise) => Math.mi
 export const liveBundleFilter = (now = new Date(), format = "digital") => ({
   status: "published",
   deletedAt: null,
-  [`formats.${format}.enabled`]: true,
+  // "any" = printed or printable.
+  ...(format === "any" ? {} : { [`formats.${format}.enabled`]: true }),
   $and: [
+    ...(format === "any" ? [{ $or: [{ "formats.physical.enabled": true }, { "formats.digital.enabled": true }] }] : []),
     { $or: [{ "offer.startsAt": null }, { "offer.startsAt": { $lte: now } }] },
     { $or: [{ "offer.endsAt": null }, { "offer.endsAt": { $gt: now } }] },
   ],
@@ -67,7 +74,9 @@ export const isBundleBuyable = (bundle, complete, settings) =>
 
 export const liveBundle = async (slug, format = "digital") => {
   const bundle = await KidsBundle.findOne({ ...liveBundleFilter(new Date(), format), slug });
-  return bundle ? { bundle, ...(await bundleBooks(bundle, format)) } : null;
+  if (!bundle) return null;
+  const kind = format === "any" ? bundleKind(bundle) : format;
+  return { bundle, format: kind, ...(await bundleBooks(bundle, kind)) };
 };
 
 export const liveBook = (slug) =>

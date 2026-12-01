@@ -24,7 +24,7 @@ export function CartLines({ order, orderKey }) {
         return (
           <li key={item.lineId} className="space-y-3 py-4 first:pt-0 last:pb-0">
             <div className="flex gap-3">
-              <span className={`grid h-20 w-20 shrink-0 grid-cols-1 grid-rows-1 place-items-center overflow-hidden rounded-2xl bg-sky-soft ${gone ? "opacity-40 grayscale" : ""}`}>
+              <span className={`grid h-16 w-16 shrink-0 sm:h-20 sm:w-20 grid-cols-1 grid-rows-1 place-items-center overflow-hidden rounded-2xl bg-sky-soft ${gone ? "opacity-40 grayscale" : ""}`}>
                 {item.cover?.url
                   ? <img src={item.cover.variants?.[0]?.url || item.cover.url} alt="" loading="lazy" className="h-full w-full object-contain p-1" />
                   : <Package size={26} weight="duotone" className="text-primary" aria-hidden="true" />}
@@ -41,7 +41,7 @@ export function CartLines({ order, orderKey }) {
                   {item.cancelledQuantity > 0 && <Chip tone="bg-danger-soft text-danger">{gone ? "Cancelled" : `${item.cancelledQuantity} cancelled`}</Chip>}
                   {item.returnedQuantity > 0 && <Chip tone="bg-grape-soft">{item.returnedQuantity} returned</Chip>}
                   {!gone && !delivered && item.nonCancellable && <Chip tone="bg-coral-soft">Not cancellable</Chip>}
-                  {!gone && <Chip tone={item.returnPolicy ? "bg-mint-soft" : "bg-surface-2"}>{item.printable ? (item.returnPolicy ? `${item.returnPolicy.returnDays}-day refund after paying` : "No refund") : returnPolicyLine(item.returnPolicy)}</Chip>}
+                  {!gone && <Chip tone={item.returnPolicy ? "bg-mint-soft" : "bg-surface-2"}>{item.printable ? (item.returnPolicy ? `${item.returnPolicy.returnDays}-day refund after paying` : "No return, no replacement") : returnPolicyLine(item.returnPolicy)}</Chip>}
                 </p>
               </div>
             </div>
@@ -59,7 +59,7 @@ export function CartCancellations({ order }) {
   if (!order.cancellations?.length) return null;
   const { refund } = order;
   return (
-    <section aria-label="Cancellations and refunds" className="space-y-3 rounded-2xl bg-sun-soft p-4">
+    <section aria-label="Cancellations and refunds" className="space-y-3 rounded-2xl bg-sun-soft p-3 sm:p-4">
       <h3 className="flex items-center gap-2 text-base font-semibold"><ArrowUUpLeft size={20} weight="duotone" className="text-primary" aria-hidden="true" /> Cancellations and refunds</h3>
       {refund && refund.amountPaise > 0 && (
         <div className="rounded-2xl bg-surface p-4">

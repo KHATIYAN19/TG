@@ -17,6 +17,7 @@ import CancelItemsDialog from "../orders/CancelItemsDialog.jsx";
 import { Cancellations } from "../orders/CartPanels.jsx";
 import RequestCard from "../returns/RequestCard.jsx";
 import DeleteOrders from "../orders/DeleteOrders.jsx";
+import SpendPanel from "../finance/SpendPanel.jsx";
 import { EditBuyer, EditDelivery, RevokeDialog, StepDialog } from "../orders/dialogs.jsx";
 import Progress from "../orders/Progress.jsx";
 import { amount, Fulfilment, KindBadge, ModeBadge, PaymentBadge, RefundBadge, REFUND } from "../orders/status.jsx";
@@ -140,7 +141,7 @@ export default function OrderPage() {
                 <li key={i.lineId || i.bookId} className="flex items-center gap-4 px-5 py-4">
                   <Thumb cover={i.cover} size="lg" />
                   <div className="min-w-0 flex-1">
-                    <Link className="block break-words text-[15px] font-semibold hover:text-primary" to={i.kind === "bundle" ? "/admin/bundles" : `/admin/${i.kind === "product" ? "products" : "books"}/${i.bookId}`}>{i.title}</Link>
+                    <Link className="block break-words text-[15px] font-semibold hover:text-primary" to={`/admin/${i.kind === "product" ? "products" : i.kind === "bundle" ? "bundles" : "books"}/${i.bookId}`}>{i.title}</Link>
                     <p className="text-[13px] text-muted">{i.kind === "product" ? "Product" : i.kind === "bundle" ? "Printed bundle" : i.format === "physical" ? "Printed book" : "Printable book"}{i.sku ? ` · SKU ${i.sku}` : ""}</p>
                     {i.includes && <p className="break-words text-[13px] font-medium">Pack in each set: {i.includes.join(", ")}</p>}
                     {order.isCart && (
@@ -241,6 +242,8 @@ export default function OrderPage() {
             </div>
             <p className="mt-4 border-t border-line pt-3">{order.userId ? <Link className="link" to={`/admin/users/${order.userId}`}>Open account</Link> : <span className="text-muted">No account linked to this order</span>}</p>
           </Panel>
+
+          {paid && <SpendPanel order={order} onSaved={saved} />}
 
           <Panel icon={CreditCard} title="Payment">
             <Facts rows={[

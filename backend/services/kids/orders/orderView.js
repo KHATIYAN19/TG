@@ -22,7 +22,7 @@ const deliveryView = (order, parcels) => {
     ? {
         status: d.status,
         address: d.address || null,
-        canEditAddress: ["awaiting_address", "placed", "packed"].includes(d.status) && !hasLiveParcels(order),
+        canAddAddress: d.status === "awaiting_address",
         parcels,
         moreToCome: parcels.length > 0 && d.status !== "cancelled" && d.unassigned > 0,
         placedAt: d.placedAt || null,

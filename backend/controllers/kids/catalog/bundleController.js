@@ -1,22 +1,17 @@
 import KidsBook from "../../../models/kids/KidsBook.js";
 import KidsBundle from "../../../models/kids/KidsBundle.js";
+import { summary as bookLine } from "./bookController.js";
 import { handle } from "../../../services/kids/errors.js";
 import {
   assetsOf, checkVideoRefs, deleteUnusedFiles, publicAsset, resolveBodyAssets, videoProblems, videosView,
 } from "../../../services/kids/catalog/media.js";
-import { bundlePricing, bundlePublishProblems } from "../../../services/kids/catalog/rules.js";
+import { bundleKind, bundlePricing, bundlePublishProblems } from "../../../services/kids/catalog/rules.js";
 import {
   applyPatch, assertVersion, baseFilter, booksOf, changedFields, escapeRegex, findOrFail, invalid,
   notReady, paginate, record, uniqueSlug,
 } from "../../../services/kids/catalog/common.js";
 import { createLifecycle } from "./lifecycle.js";
 import { createBundleSchema, updateBundleSchema, listBundlesSchema, formatParam, toggleFormatSchema } from "./schemas.js";
-
-const bookLine = async (b) => ({
-  id: String(b._id), title: b.title, slug: b.slug, status: b.status, cover: await publicAsset(b.media.cover),
-  physical: b.formats.physical.enabled ? { pricePaise: b.formats.physical.pricePaise, stock: b.formats.physical.stock } : null,
-  digital: b.formats.digital.enabled ? { pricePaise: b.formats.digital.pricePaise } : null,
-});
 
 const publishIssuesOf = async (bundle, books) => [
   ...bundlePublishProblems(bundle, books || (await booksOf(bundle))),
@@ -112,7 +107,9 @@ export const listBundles = handle(async (req, res) => {
       const books = await booksOf(bundle);
       return {
         id: String(bundle._id), version: bundle.__v, title: bundle.title, slug: bundle.slug, status: bundle.status,
+        kind: bundleKind(bundle), offer: bundle.offer, unitsSold: bundle.stats.unitsSold,
         cover: await publicAsset(bundle.media.cover), bookCount: books.length, bookTitles: books.map((b) => b.title),
+        bookCovers: await Promise.all(books.slice(0, 5).map(async (b) => ({ id: String(b._id), title: b.title, cover: await publicAsset(b.media.cover) }))),
         pricing: bundlePricing(bundle, books),
         needsAttention: bundle.status === "published" && (await publishIssuesOf(bundle, books)).length > 0,
         isFeatured: bundle.merchandising.isFeatured, position: bundle.merchandising.position,
@@ -151,6 +148,23 @@ export const toggleBundleFormat = handle(async (req, res) => {
   await saveChange(req, bundle, [], `${format}_${enabled ? "on" : "off"}`);
 
   res.json({ success: true, message: `${format === "physical" ? "Physical" : "Digital"} bundle switched ${enabled ? "on" : "off"}.`, bundle: await bundleView(bundle) });
+});
+
+/* A draft with the same books, words and price. The SKU must be its own, and offer dates start afresh. */
+export const duplicateBundle = handle(async (req, res) => {
+  const source = await findOrFail(KidsBundle, req.params.id, "Bundle", { trashed: true });
+  const data = source.toObject();
+  for (const field of ["_id", "__v", "createdAt", "updatedAt", "stats", "publishedAt", "deletedAt", "deletedBy", "updatedBy", "offer"]) {
+    delete data[field];
+  }
+  delete data.formats.physical.sku;
+
+  const title = `${source.title.slice(0, 150)} (copy)`;
+  const copy = await KidsBundle.create({
+    ...data, title, slug: await uniqueSlug(KidsBundle, title, "bundle"), status: "draft", createdBy: req.kidsUser._id,
+  });
+  await record(req, "bundle", copy._id, "duplicate", { from: String(source._id) });
+  res.status(201).json({ success: true, message: "Copy saved as a draft.", bundle: await bundleView(copy) });
 });
 
 export const bundleChecklist = handle(async (req, res) => {

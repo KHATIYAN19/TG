@@ -31,12 +31,12 @@ export default function CartCheckoutPage() {
   const signedIn = status === "authed";
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { quote, loading, error, reload, items } = useCartQuote();
   const [form, setForm] = useState({ name: "", email: "", iso: "IN", mobile: "" });
   const [notice, setNotice] = useState("");
   const [saved, setSaved] = useState("");
   const [paying, setPaying] = useState(false);
   const { busy, errors, failure, run, clearError } = useSubmit();
+  const { quote, loading, error, reload, items } = useCartQuote(undefined, { live: !busy && !paying });
   const filled = useRef(false);
 
   const set = (field) => (value) => {
@@ -50,7 +50,7 @@ export default function CartCheckoutPage() {
     filled.current = true;
     setForm((f) => ({ name: f.name || user.name || "", email: user.email, iso: f.mobile ? f.iso : isoForDial(user.countryCode || "+91"), mobile: f.mobile || user.mobile || "" }));
   }, [user]);
-  useEffect(() => { document.title = `Checkout | ${PRODUCT.name}`; window.scrollTo(0, 0); }, []);
+  useEffect(() => { document.title = `Checkout | ${PRODUCT.name}`; }, []);
 
   if (!items.length) return <Navigate to="/cart" replace />;
   if (!quote) {
@@ -103,30 +103,16 @@ export default function CartCheckoutPage() {
   };
 
   return (
-    <div className="container-page max-w-5xl py-5">
-      <Link to="/cart" className="link inline-flex min-h-11 items-center gap-1 text-sm"><ArrowLeft size={16} weight="bold" aria-hidden="true" /> Back to cart</Link>
-      <h1 className="mb-3 text-2xl font-extrabold sm:text-3xl">Checkout</h1>
+    <div className="container-page max-w-2xl py-3">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <Link to="/cart" className="link inline-flex min-h-11 items-center gap-1 text-sm"><ArrowLeft size={16} weight="bold" aria-hidden="true" /> Back to cart</Link>
+        <h1 className="text-xl font-extrabold sm:text-2xl">Checkout</h1>
+      </div>
       <div className="mb-4"><Steps current={paying ? 1 : 0} printed={!quote.printableOnly} /></div>
 
-      <div className="grid items-start gap-5 md:grid-cols-[1.15fr_1fr]">
-        <section aria-label="Order summary" className="card space-y-4 p-5 md:sticky md:top-24 md:order-2">
-          <h2 className="text-xl font-semibold">Your order</h2>
-          <ul className="space-y-3">
-            {quote.lines.map((l) => (
-              <li key={`${l.kind}:${l.slug}`} className="flex items-center gap-3">
-                <span className="relative grid h-16 w-16 shrink-0 grid-cols-1 grid-rows-1 place-items-center rounded-2xl bg-sky-soft">
-                  {l.cover?.url && <img src={l.cover.variants?.[0]?.url || l.cover.url} alt="" className="h-full w-full rounded-2xl object-contain p-1" />}
-                  <span className="absolute -right-1.5 -top-1.5 grid h-6 min-w-6 place-items-center rounded-full bg-primary px-1 text-xs font-extrabold text-on-primary">{l.quantity}</span>
-                </span>
-                <span className="min-w-0 flex-1 text-sm font-extrabold leading-snug">{l.title}</span>
-                <span className="font-extrabold">{rupees(l.totalPaise)}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="border-t border-line pt-4"><CartTotals quote={quote} /></div>
-        </section>
-
-        <form onSubmit={submit} noValidate className="card space-y-4 p-4 sm:p-6 md:order-1">
+      {/* Details and payment first; what is being bought comes below. */}
+      <div className="space-y-4">
+        <form onSubmit={submit} noValidate className="card space-y-4 p-4 sm:p-6">
           <div>
             <h2 className="text-lg font-extrabold">Your details</h2>
             {!signedIn && status !== "loading" && <p className="text-sm text-muted">No account needed. Have one? <Link to="/login" state={{ from: pathname }} className="link">Log in</Link> to fill this in.</p>}
@@ -154,6 +140,8 @@ export default function CartCheckoutPage() {
           )}
           {failure && <Alert retryAfter={failure.retryAfter}>{failure.message}</Alert>}
 
+          <section aria-label="Payment summary" className="border-t border-line pt-4"><CartTotals quote={quote} /></section>
+
           <PolicyNotice />
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 rounded-b-blob border-t-2 border-sun bg-surface px-4 pt-3 sm:static sm:m-0 sm:border-0 sm:p-0 [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))] sm:[padding-bottom:0]">
             <Button variant="buy" size="lg" block busy={busy} disabled={status === "loading" || loading}>
@@ -162,6 +150,22 @@ export default function CartCheckoutPage() {
             <p className="mt-1.5 text-center text-xs text-muted">{quote.totalPaise ? "Secure payment." : "Nothing to pay."} {quote.printableOnly ? "Download right after." : "Add your delivery address after paying."}</p>
           </div>
         </form>
+
+        <section aria-label="Order summary" className="card space-y-3 p-4 sm:p-6">
+          <h2 className="text-lg font-semibold">Your order</h2>
+          <ul className="space-y-3">
+            {quote.lines.map((l) => (
+              <li key={`${l.kind}:${l.slug}`} className="flex items-center gap-3">
+                <span className="relative grid h-16 w-16 shrink-0 grid-cols-1 grid-rows-1 place-items-center rounded-2xl bg-sky-soft">
+                  {l.cover?.url && <img src={l.cover.variants?.[0]?.url || l.cover.url} alt="" className="h-full w-full rounded-2xl object-contain p-1" />}
+                  <span className="absolute -right-1.5 -top-1.5 grid h-6 min-w-6 place-items-center rounded-full bg-primary px-1 text-xs font-extrabold text-on-primary">{l.quantity}</span>
+                </span>
+                <span className="min-w-0 flex-1 text-sm font-extrabold leading-snug">{l.title}</span>
+                <span className="font-extrabold">{rupees(l.totalPaise)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </div>
   );

@@ -28,7 +28,7 @@ export const allOf = async (kind) => {
 };
 
 export const catalog = async () => {
-  const [books, products, bundles] = await Promise.all([allOf("books"), allOf("products"), store("/bundles?format=physical").then((r) => r.bundles)]);
+  const [books, products, bundles] = await Promise.all([allOf("books"), allOf("products"), store("/bundles?format=any").then((r) => r.bundles)]);
   return { books, products, bundles };
 };
 

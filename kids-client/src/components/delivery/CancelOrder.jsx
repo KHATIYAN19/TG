@@ -40,7 +40,7 @@ function CancelDialog({ order, orderKey, first, onDone, onClose }) {
   };
 
   return (
-    <Modal title="Cancel this order?" onClose={busy ? () => {} : onClose}>
+    <Modal sheet title="Cancel this order?" onClose={busy ? () => {} : onClose}>
       <form onSubmit={confirm} className="space-y-4">
         {changed && <Alert>{changed}</Alert>}
         {quote.paid ? (

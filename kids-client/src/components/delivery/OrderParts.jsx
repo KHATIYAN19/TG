@@ -15,34 +15,28 @@ export function OrderId({ id }) {
   );
 }
 
-export const Meta = ({ label, children, className = "" }) => (
-  <div className={`min-w-0 ${className}`}>
-    <p className="text-[0.68rem] font-extrabold uppercase tracking-wider text-muted">{label}</p>
-    <div className="font-extrabold">{children}</div>
-  </div>
-);
-
-/* Up to four pictures of what is in the order. */
+/* The pictures of what is in the order, overlapped so they never crowd the words beside them. */
 export function Thumbs({ items }) {
-  const shown = items.slice(0, 4);
+  const shown = items.slice(0, items.length > 3 ? 2 : 3);
   const more = items.length - shown.length;
+  const frame = "relative grid h-14 w-14 shrink-0 grid-cols-1 grid-rows-1 place-items-center rounded-xl border-2 border-surface sm:h-16 sm:w-16";
   return (
-    <ul aria-hidden="true" className="flex gap-2">
+    <span aria-hidden="true" className="flex shrink-0 -space-x-9 sm:-space-x-8">
       {shown.map((item, i) => (
-        <li key={item.lineId || item.bookSlug || i} className={`relative grid h-16 w-16 shrink-0 grid-cols-1 grid-rows-1 place-items-center rounded-2xl border border-line bg-sky-soft sm:h-20 sm:w-20 ${item.activeQuantity === 0 ? "opacity-40 grayscale" : ""}`}>
+        <span key={item.lineId || item.bookSlug || i} style={{ zIndex: shown.length - i }} className={`${frame} bg-sky-soft shadow-card ${item.activeQuantity === 0 ? "grayscale" : ""}`}>
           {item.cover?.url
-            ? <img src={item.cover.variants?.[0]?.url || item.cover.url} alt="" loading="lazy" className="h-full w-full rounded-2xl object-contain p-1" />
-            : <Package size={26} weight="duotone" className="text-primary" />}
-          {item.quantity > 1 && <span className="absolute -right-1.5 -top-1.5 grid h-6 min-w-6 place-items-center rounded-full bg-primary px-1 text-xs font-extrabold text-on-primary">{item.quantity}</span>}
-        </li>
+            ? <img src={item.cover.variants?.[0]?.url || item.cover.url} alt="" loading="lazy" className="h-full w-full rounded-[0.6rem] object-contain p-0.5" />
+            : <Package size={24} weight="duotone" className="text-primary" />}
+        </span>
       ))}
-      {more > 0 && <li className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-surface-2 font-display text-lg font-bold sm:h-20 sm:w-20">+{more}</li>}
-    </ul>
+      {more > 0 && <span className={`${frame} bg-surface-2 pl-4 font-display font-bold`}>+{more}</span>}
+    </span>
   );
 }
 
+/* A part of the order's details: a plain divided section on a phone, a box on wider screens. */
 export const Box = ({ title, Icon, children, action }) => (
-  <section aria-label={title} className="rounded-2xl border border-line p-4">
+  <section aria-label={title} className="border-t border-line pt-3 sm:rounded-2xl sm:border sm:p-4">
     <div className="mb-2 flex items-center justify-between gap-2">
       <h3 className="flex items-center gap-2 text-base font-semibold">{Icon && <Icon size={20} weight="duotone" className="text-primary" aria-hidden="true" />}{title}</h3>
       {action}

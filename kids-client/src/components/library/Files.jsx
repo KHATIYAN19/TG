@@ -30,8 +30,8 @@ function FileRow({ file, getLink }) {
   };
 
   return (
-    <li className="space-y-2 rounded-2xl border border-line bg-surface p-3">
-      <div className="flex flex-wrap items-center gap-3">
+    <li className="space-y-2 rounded-2xl border border-line bg-surface p-2.5 sm:p-3">
+      <div className="flex items-center gap-2.5 sm:gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-grape-soft text-primary"><FilePdf size={22} weight="duotone" aria-hidden="true" /></span>
         <div className="min-w-0 flex-1">
           <p className="break-words font-bold">{file.name}</p>
@@ -40,8 +40,9 @@ function FileRow({ file, getLink }) {
             {left !== null && ` · ${left} download${left === 1 ? "" : "s"} left`}
           </p>
         </div>
-        <Button type="button" size="sm" variant="buy" busy={busy} disabled={none} onClick={download} aria-label={`Download ${file.name}`}>
-          <DownloadSimple size={18} weight="bold" aria-hidden="true" /> Download
+        {/* On a phone the button is the icon alone, so the file's name keeps its room. */}
+        <Button type="button" size="sm" variant="buy" className="!h-11 !min-w-11 shrink-0 !px-0 sm:!px-4" busy={busy} disabled={none} onClick={download} aria-label={`Download ${file.name}`}>
+          {!busy && <DownloadSimple size={20} weight="bold" aria-hidden="true" />} <span className="hidden sm:inline">Download</span>
         </Button>
       </div>
       {error && <Alert>{error}</Alert>}

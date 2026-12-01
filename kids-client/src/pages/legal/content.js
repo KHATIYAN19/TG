@@ -129,7 +129,7 @@ const returns = {
       "whether it can be returned for a refund, and for how many days after delivery;",
       "whether it can be replaced, and for how many days after delivery;",
       "any return fee or replacement fee.",
-    ], after: ["Items marked as having no refund or no replacement cannot be returned or replaced because you changed your mind. For those items, only cancellation before delivery is possible, where the product page allows it, and the cancellation fee applies."] },
+    ], after: ["Items marked as having no return or no replacement cannot be returned or replaced because you changed your mind. For those items, only cancellation before delivery is possible, where the product page allows it, and the cancellation fee applies."] },
     { id: "damaged", title: "Damaged, defective, wrong or incomplete items", text: [`Contact us as soon as you can at ${MAIL} if an item arrives damaged, defective, incomplete, wrong or not as described, even if the product is marked as non-returnable. Send your order ID, clear photos of the item and packaging, and a short video if it helps. An unboxing video is useful but not compulsory.`, "We investigate and, where the problem is confirmed, offer a suitable remedy such as a replacement or refund. This does not limit your rights under consumer law."] },
     { id: "request", title: "How to ask for a return or replacement", points: [
       "Open My orders, or the private order link, and choose the return or replacement option on a delivered item. It appears only while that item is eligible.",
@@ -138,7 +138,7 @@ const returns = {
       "A printed bundle is returned or replaced only as a complete set.",
     ] },
     { id: "notaccepted", title: "When a request can be refused", points: [
-      "The product offers no refund or replacement and has no confirmed fault.",
+      "The product offers no return or replacement and has no confirmed fault.",
       "The number of days shown on the product has passed.",
       "The item was used, written on, damaged after delivery or is missing parts, and that is not the fault you reported.",
       "The item sent back is not the one we sent.",
@@ -179,7 +179,7 @@ const shipping = {
       "Holidays, weather, strikes and courier problems can cause delays.",
     ] },
     { id: "address", title: "Your address", points: [
-      "Add or change the address from My orders or your private order link. It cannot be changed once the parcel has been sent.",
+      "Add your address from My orders or your private order link. Check it carefully before you save it: a saved address cannot be changed.",
       "If a parcel comes back because the address was wrong or nobody could receive it, contact us. Sending it again may need another delivery charge, which we will tell you first.",
     ] },
     { id: "track", title: "Tracking and receiving", points: [
@@ -241,7 +241,6 @@ const contact = {
       `We acknowledge your complaint within ${PROMISES.acknowledgeHours} hours.`,
       "We investigate. For technical or payment problems we may check our records and ask the payment partner.",
       `We aim to resolve it within ${PROMISES.resolveDays} days of receiving it.`,
-      "If you are not satisfied, you can use the remedies available under Indian consumer law, including the National Consumer Helpline (1915).",
     ] },
   ],
 };

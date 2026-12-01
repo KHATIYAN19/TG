@@ -10,7 +10,7 @@ import KidsProduct from "../../../models/kids/KidsProduct.js";
 import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { KidsError } from "../errors.js";
 import { applyCoupon, discountFor } from "./coupons.js";
-import { MIN_PAISE, bookPrice, bundleBooks, hasStock, isBuyable, liveBundleFilter, printablePolicy, shares } from "./products.js";
+import { MIN_PAISE, bookPrice, buyableLimit, bundleBooks, isBuyable, liveBundleFilter, printablePolicy, shares } from "./products.js";
 
 const rupees = (paise) => `Rs ${(paise / 100).toLocaleString("en-IN")}`;
 
@@ -173,27 +173,53 @@ const readLine = async ({ kind, slug, quantity }, settings) => {
   const type = KINDS[kind];
   const doc = await type.Model.findOne(type.filter(slug));
   const sale = doc && (await type.sale(doc, settings));
-  const gone = (message) => ({ kind, slug, quantity, doc: null, problem: { code: "NOT_FOR_SALE", message } });
+  const gone = (message) => ({ kind, slug, quantity, doc: null, maxQuantity: 0, problem: { code: "NOT_FOR_SALE", message, maxQuantity: 0 } });
   if (!doc) return gone("This item is no longer in the shop.");
   if (!sale.listed) return { ...gone("This item can't be ordered right now."), doc, title: doc.title };
 
-  let problem = null;
-  if (!hasStock(sale.stock, 1)) problem = { code: "OUT_OF_STOCK", message: "Sold out." };
-  else if (quantity > sale.maxPerOrder) problem = { code: "QUANTITY_LIMIT", message: `You can order up to ${sale.maxPerOrder} of this.`, maxQuantity: sale.maxPerOrder };
-  else if (!hasStock(sale.stock, quantity)) problem = { code: "OUT_OF_STOCK", message: "We don't have that many right now. Try a smaller number." };
-  return { kind, slug, quantity, doc, title: doc.title, path: type.path(slug), problem, ...sale, stock: undefined };
+  return { kind, slug, quantity, doc, title: doc.title, path: type.path(slug), problem: null, ...sale, stock: undefined, maxQuantity: buyableLimit(sale.stock, sale.maxPerOrder) };
 };
 
-/* A book bought on its own and again inside a set must be in stock for both together. */
-const checkSharedStock = (lines) => {
-  const wanted = new Map();
-  const booksIn = (l) => (l.kind === "bundle" ? l.books : l.kind === "book" ? [l.doc] : []);
-  for (const l of lines.filter((x) => !x.problem)) {
-    for (const book of booksIn(l)) wanted.set(String(book._id), (wanted.get(String(book._id)) || 0) + l.quantity);
+/* What is wrong with asking for this many, when only `line.maxQuantity` can be had. */
+const quantityProblem = (line, sharedTitle) => {
+  const { quantity, maxQuantity, maxPerOrder } = line;
+  if (!maxQuantity) {
+    return { code: "OUT_OF_STOCK", message: sharedTitle ? `The copies of "${sharedTitle}" left are already in your cart.` : "Sold out.", maxQuantity: 0 };
   }
-  for (const l of lines.filter((x) => !x.problem && x.kind === "bundle")) {
-    const scarce = l.books.find((b) => !hasStock(b.formats.physical, wanted.get(String(b._id))));
-    if (scarce) l.problem = { code: "OUT_OF_STOCK", message: `There aren't enough copies of "${scarce.title}" for everything in your cart.` };
+  if (quantity <= maxQuantity) return null;
+  if (maxQuantity === maxPerOrder) return { code: "QUANTITY_LIMIT", message: `You can order up to ${maxPerOrder} of this.`, maxQuantity };
+  return { code: "OUT_OF_STOCK", message: `Only ${maxQuantity} available right now.`, maxQuantity };
+};
+
+/*
+  Sets each line's `maxQuantity` and problem. A book bought on its own and again inside a set shares one
+  stock: books bought alone are served first, then sets, in cart order.
+*/
+const limitLines = (lines) => {
+  const taken = new Map(); // copies of each book already given to earlier lines
+  const booksIn = (l) => (l.kind === "bundle" ? l.books : l.kind === "book" ? [l.doc] : []);
+  const counted = (l) => booksIn(l).filter((b) => b.formats.physical.trackStock && !b.formats.physical.allowBackorder);
+  const open = lines.filter((l) => !l.problem);
+  const given = new Map(); // what each line gets of what it asked for
+  for (const line of [...open.filter((l) => l.kind !== "bundle"), ...open.filter((l) => l.kind === "bundle")]) {
+    let shared = null;
+    for (const book of counted(line)) {
+      const left = Math.max(0, book.formats.physical.stock - (taken.get(String(book._id)) || 0));
+      if (left < line.maxQuantity) {
+        line.maxQuantity = left;
+        shared = taken.has(String(book._id)) ? book.title : null;
+      }
+    }
+    line.problem = quantityProblem(line, shared);
+    given.set(line, Math.min(line.quantity, line.maxQuantity));
+    for (const book of counted(line)) taken.set(String(book._id), (taken.get(String(book._id)) || 0) + given.get(line));
+  }
+  // Adding more of one line must not take copies another line is holding.
+  for (const line of open) {
+    for (const book of counted(line)) {
+      const others = taken.get(String(book._id)) - given.get(line);
+      line.maxQuantity = Math.min(line.maxQuantity, Math.max(0, book.formats.physical.stock - others));
+    }
   }
 };
 
@@ -243,7 +269,7 @@ export const offersFor = async (subtotalPaise) => {
 export const priceCart = async ({ items, couponCode, email, settings }) => {
   const config = settings || (await getStoreSettings());
   const lines = await Promise.all(merge(items).map((i) => readLine(i, config)));
-  checkSharedStock(lines);
+  limitLines(lines);
   const good = lines.filter((l) => !l.problem);
   const subtotalPaise = good.reduce((t, l) => t + l.pricePaise * l.quantity, 0);
   const mrpPaise = good.reduce((t, l) => t + Math.max(l.mrpPaise || 0, l.pricePaise) * l.quantity, 0);

@@ -19,7 +19,6 @@ export default function SearchPage() {
 
   useEffect(() => {
     document.title = `Search: ${q} | ${PRODUCT.name}`;
-    window.scrollTo(0, 0);
     let current = true;
     setState({ loading: true });
     const search = q ? { search: q, limit: "12" } : { limit: "12" };
@@ -54,7 +53,7 @@ export default function SearchPage() {
             <Button to="/shop">Browse toys</Button><Button to="/books" variant="outline">Browse books</Button>
           </EmptyState>
         )}
-        <p className="text-center text-sm text-muted">Looking for several books together? <Link to="/books#bundles" className="link">See bundles</Link></p>
+        <p className="text-center text-sm text-muted">Looking for several books together? <Link to="/books?format=bundles" className="link">See bundles</Link></p>
       </div>
     </>
   );

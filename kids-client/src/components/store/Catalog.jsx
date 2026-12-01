@@ -10,6 +10,7 @@ import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
 import Modal from "../ui/Modal.jsx";
 import PageHero, { EmptyState } from "../ui/PageHero.jsx";
+import SortMenu from "./SortMenu.jsx";
 import { TileSkeletons } from "./Tile.jsx";
 
 /* The filters live in the address, so a filtered page can be shared and Back works. */
@@ -40,13 +41,15 @@ export function useCatalog(fetcher) {
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { load(); }, [load]);
-  const page = value("page");
-  useEffect(() => { window.scrollTo(0, 0); }, [page]);
 
-  return { value, apply, load, result, ...state, clear: () => setParams({}, { replace: true }) };
+  // Clearing filters stays on the same shelf (`format`).
+  const clear = () => setParams((current) => (current.get("format") ? { format: current.get("format") } : {}), { replace: true });
+
+  return { value, apply, load, result, ...state, clear };
 }
 
-function SearchField({ catalog, placeholder }) {
+/* `large` = the hero's search: taller, with a button to press. */
+export function SearchField({ catalog, placeholder, large }) {
   const current = catalog.value("search");
   const [text, setText] = useState(current);
   useEffect(() => setText(current), [current]);
@@ -57,9 +60,14 @@ function SearchField({ catalog, placeholder }) {
     return () => clearTimeout(timer);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <form role="search" className="relative w-full md:w-80" onSubmit={(e) => { e.preventDefault(); catalog.apply({ search: text.trim() }); document.activeElement?.blur(); }}>
+    <form role="search" className={`relative w-full ${large ? "" : "md:w-80"}`} onSubmit={(e) => { e.preventDefault(); catalog.apply({ search: text.trim() }); document.activeElement?.blur(); }}>
       <MagnifyingGlass size={18} weight="bold" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-primary" aria-hidden="true" />
-      <input type="search" enterKeyHint="search" aria-label={placeholder} placeholder={placeholder} maxLength={80} value={text} onChange={(e) => setText(e.target.value)} className="field !rounded-full pl-11" />
+      <input type="search" enterKeyHint="search" aria-label={placeholder} placeholder={placeholder} maxLength={80} value={text} onChange={(e) => setText(e.target.value)} className={`field !rounded-full pl-11 ${large ? "!h-14 !pr-16 shadow-card sm:!pr-32" : ""}`} />
+      {large && (
+        <button type="submit" aria-label="Search" className="absolute right-1.5 top-1.5 flex h-11 min-w-11 items-center justify-center gap-2 rounded-full bg-primary font-display font-semibold text-on-primary hover:bg-primary-hover sm:px-6">
+          <MagnifyingGlass size={18} weight="bold" className="sm:hidden" aria-hidden="true" /><span className="hidden sm:inline">Search</span>
+        </button>
+      )}
     </form>
   );
 }
@@ -90,7 +98,8 @@ function Filters({ groups, catalog }) {
   );
 }
 
-export default function Catalog({ title, text, tone, Icon, noun, placeholder, catalog, groups, sorts, items, renderItem, labelFor, before }) {
+/* `hero` replaces the plain page heading; `after` sits under the shelf, across the full width. */
+export default function Catalog({ title, text, tone, Icon, noun, placeholder, catalog, groups, sorts, items, renderItem, labelFor, before, hero, after, countText, emptyTitle }) {
   const [sheet, setSheet] = useState(false);
   const { result, loading, error } = catalog;
   const active = [...groups.map((g) => g.name), "search"].filter((k) => catalog.value(k)).map((name) => {
@@ -101,9 +110,11 @@ export default function Catalog({ title, text, tone, Icon, noun, placeholder, ca
 
   return (
     <>
-      <PageHero title={title} text={text} tone={tone} Icon={Icon} crumbs={[[title]]}>
-        <SearchField catalog={catalog} placeholder={placeholder} />
-      </PageHero>
+      {hero || (
+        <PageHero title={title} text={text} tone={tone} Icon={Icon} crumbs={[[title]]}>
+          <SearchField catalog={catalog} placeholder={placeholder} />
+        </PageHero>
+      )}
       <div className="container-page py-6">
         {before}
         <div className="grid items-start gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
@@ -112,17 +123,14 @@ export default function Catalog({ title, text, tone, Icon, noun, placeholder, ca
           </aside>
 
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
-              <p role="status" className="min-w-0 flex-1 whitespace-nowrap font-display text-lg font-semibold">{loading ? "Looking…" : error ? "" : `${count} ${noun}${count === 1 ? "" : "s"}`}</p>
-              <Button type="button" variant="outline" size="sm" className="lg:!hidden" onClick={() => setSheet(true)}>
+            {/* On phones the count has its own line; sorting takes whatever the Filters button leaves on the next one. */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <p role="status" className="w-full font-display text-lg font-semibold sm:w-auto sm:min-w-0 sm:flex-1">{loading ? "Looking…" : error ? "" : countText || `${count} ${noun}${count === 1 ? "" : "s"}`}</p>
+              <Button type="button" variant="outline" size="sm" className="!h-11 !px-4 lg:!hidden" onClick={() => setSheet(true)}>
                 <SlidersHorizontal size={18} weight="bold" aria-hidden="true" /> Filters{active.length > 0 && ` (${active.length})`}
               </Button>
-              <label>
-                <span className="sr-only">Sort by</span>
-                <select value={catalog.value("sort") || "recommended"} onChange={(e) => catalog.apply({ sort: e.target.value === "recommended" ? "" : e.target.value })} className="field !h-10 !w-40 !rounded-full text-sm font-bold sm:!w-52">
-                  {sorts.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-                </select>
-              </label>
+              <SortMenu className="min-w-0 flex-1 sm:flex-none" options={sorts} value={catalog.value("sort") || "recommended"}
+                onChange={(sort) => catalog.apply({ sort: sort === "recommended" ? "" : sort })} />
             </div>
 
             {active.length > 0 && (
@@ -145,13 +153,13 @@ export default function Catalog({ title, text, tone, Icon, noun, placeholder, ca
               </div>
             )}
 
-            <ul className={`mt-4 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 2xl:grid-cols-4 ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
+            <ul className={`tile-grid mt-4 ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
               {loading && !result ? <TileSkeletons count={6} /> : items.map(renderItem)}
             </ul>
 
             {!loading && !error && items.length === 0 && (
               <div className="mt-2">
-                <EmptyState Icon={Icon} title={active.length ? "Nothing matches" : "More is on the way"} text={active.length ? "Try fewer filters or a different word." : "Please check back soon."}>
+                <EmptyState Icon={Icon} title={active.length ? "Nothing matches" : emptyTitle || "More is on the way"} text={active.length ? "Try fewer filters or a different word." : "Please check back soon."}>
                   {active.length > 0 && <Button type="button" onClick={catalog.clear}>Show everything</Button>}
                 </EmptyState>
               </div>
@@ -166,15 +174,18 @@ export default function Catalog({ title, text, tone, Icon, noun, placeholder, ca
             )}
           </div>
         </div>
+        {after}
       </div>
 
       {sheet && (
-        <Modal title="Filters" onClose={() => setSheet(false)}>
+        <Modal sheet title="Filters" onClose={() => setSheet(false)}
+          footer={(
+            <div className="flex gap-3">
+              <Button type="button" variant="outline" block onClick={() => catalog.apply(Object.fromEntries(groups.map((g) => [g.name, ""])))}>Reset</Button>
+              <Button type="button" block onClick={() => setSheet(false)}>{loading || error ? `Show ${noun}s` : `Show ${count} ${noun}${count === 1 ? "" : "s"}`}</Button>
+            </div>
+          )}>
           <Filters groups={groups} catalog={catalog} />
-          <div className="mt-6 flex gap-3">
-            <Button type="button" variant="outline" block onClick={() => catalog.apply(Object.fromEntries(groups.map((g) => [g.name, ""])))}>Reset</Button>
-            <Button type="button" block onClick={() => setSheet(false)}>Show {noun}s</Button>
-          </div>
         </Modal>
       )}
     </>

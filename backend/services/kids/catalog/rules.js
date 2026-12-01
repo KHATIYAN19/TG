@@ -96,6 +96,11 @@ export const bundlePricing = (bundle, books) => {
   };
 };
 
+/* A bundle is one kind: a printed set or a printable one. (An old one with both on counts as printed.) */
+export const bundleKind = (bundle) => (!bundle.formats.physical.enabled && bundle.formats.digital.enabled ? "digital" : "physical");
+
+const SET_NAME = { physical: "printed", digital: "printable" };
+
 export const bundlePublishProblems = (bundle, books) => {
   const out = [];
   const need = (ok, path, message) => { if (!ok) out.push(problem(path, message)); };
@@ -107,13 +112,14 @@ export const bundlePublishProblems = (bundle, books) => {
   need(books.length >= LIMITS.minBundleBooks, "books", `Add at least ${LIMITS.minBundleBooks} books`);
   need(books.length === bundle.books.length, "books", "A book in this bundle no longer exists");
   for (const b of books) need(b.status === "published" && !b.deletedAt, "books", `"${b.title}" is not published`);
-  need(physical.enabled || digital.enabled, "formats", "Switch on the physical bundle, the digital bundle, or both");
+  need(physical.enabled || digital.enabled, "formats", "Choose a printed set or a printable set");
+  need(!(physical.enabled && digital.enabled), "formats", "A bundle is either a printed set or a printable one. Choose one.");
 
   for (const name of ["physical", "digital"]) {
     const f = bundle.formats[name];
     if (!f.enabled) continue;
-    need(pricing[name].available, `formats.${name}.enabled`, `Not every book here is sold as a ${name} copy`);
-    need(f.pricePaise > 0, `formats.${name}.pricePaise`, `Set the ${name} bundle price`);
+    need(pricing[name].available, `formats.${name}.enabled`, `Not every book here is sold as a ${SET_NAME[name]} copy`);
+    need(f.pricePaise >= 100, `formats.${name}.pricePaise`, `Set the ${SET_NAME[name]} bundle price (at least ₹1)`);
     if (pricing[name].available) {
       need(f.pricePaise <= pricing[name].separatePaise, `formats.${name}.pricePaise`, "The bundle costs more than buying the books one by one");
     }

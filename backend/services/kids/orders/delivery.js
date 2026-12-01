@@ -4,7 +4,6 @@
   Every change is one conditional update, so two requests at once can't both move the order.
 */
 import KidsOrder from "../../../models/kids/KidsOrder.js";
-import { LIVE_STATUSES } from "../../../config/kidsFulfilment.js";
 import { KidsError } from "../errors.js";
 import { assertSafe, hiddenWords } from "../fulfilment/privacy.js";
 import { hasLiveParcels } from "../fulfilment/rules.js";
@@ -23,26 +22,16 @@ const mail = async (order) => {
 const move = (order, from, set, filter = {}) =>
   KidsOrder.findOneAndUpdate({ _id: order._id, status: "paid", "delivery.status": { $in: from }, ...filter }, { $set: set }, { new: true });
 
-/* Once a parcel exists, someone else already has this address, so the buyer must ask support. */
-const NO_PARCEL = { shipments: { $not: { $elemMatch: { status: { $in: LIVE_STATUSES }, void: { $ne: true } } } } };
-
-/* The buyer's address. The first time places the order; it can be changed until the parcel is sent. */
+/* The buyer's address. It is saved once, which places the order; after that the buyer can't change it. */
 export const saveAddress = async (order, address) => {
   if (order.kind !== "physical") throw new KidsError(409, "INVALID_STATE", "This order has nothing to deliver.");
   if (order.status !== "paid") throw new KidsError(409, "PAYMENT_REQUIRED", "Complete the payment first, then add your address.");
   if (order.access.revokedAt) throw new KidsError(403, "ACCESS_REMOVED", "This order was closed. Please contact support.");
 
-  const now = new Date();
-  const placed = await move(order, ["awaiting_address"], { "delivery.status": "placed", "delivery.address": address, "delivery.placedAt": now });
-  if (placed) {
-    await mail(placed);
-    return KidsOrder.findById(order._id);
-  }
-  const changed = await move(order, ["placed"], { "delivery.address": address, "delivery.addressUpdatedAt": now }, NO_PARCEL);
-  if (changed) return changed;
-  const relabel = await move(order, ["packed"], { "delivery.address": address, "delivery.addressUpdatedAt": now, "delivery.addressChangedAfterPacking": true }, NO_PARCEL);
-  if (relabel) return relabel;
-  throw new KidsError(409, "ADDRESS_LOCKED", "The address can't be changed once the parcel has been sent or the order is closed. Please contact support.");
+  const placed = await move(order, ["awaiting_address"], { "delivery.status": "placed", "delivery.address": address, "delivery.placedAt": new Date() });
+  if (!placed) throw new KidsError(409, "ADDRESS_LOCKED", "The delivery address is already saved and can't be changed.");
+  await mail(placed);
+  return KidsOrder.findById(order._id);
 };
 
 /* What an admin may do next from each step. "shipped" again = correcting the tracking details. */

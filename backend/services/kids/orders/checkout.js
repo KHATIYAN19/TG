@@ -18,7 +18,7 @@ import { takeStock } from "./stock.js";
 import { cartItems, couponRule, downloadOf, plainRules, priceCart, returnPolicyOf, returnRulesFor } from "./cart.js";
 import { cartKindOf, isDownload, itemDocs, itemId, itemModel, itemsTitle } from "./itemRef.js";
 import { applyCoupon, countUse, reserveUse } from "./coupons.js";
-import { bookPrice, cancellationFeeFor, hasStock, isBundleBuyable, isBuyable, isPhysicalListed, liveBook, liveBundle, printablePolicy, shares, shippingFor } from "./products.js";
+import { bookPrice, buyableLimit, cancellationFeeFor, isBundleBuyable, isBuyable, isPhysicalListed, liveBook, liveBundle, printablePolicy, shares, shippingFor } from "./products.js";
 
 export { isBuyable };
 
@@ -193,11 +193,11 @@ const pricePhysical = async ({ slug, quantity, config }) => {
   if (!isPhysicalListed(book, config)) throw new KidsError(409, "NOT_FOR_SALE", "This printed book can't be ordered right now.");
   const p = book.formats.physical;
   if (quantity > p.maxPerOrder) throw new KidsError(409, "QUANTITY_LIMIT", `You can order up to ${p.maxPerOrder} of this book at a time.`, { maxQuantity: p.maxPerOrder });
-  if (!hasStock(p, quantity)) {
-    // How many are left is not told, only whether this many can be had.
-    throw new KidsError(409, "OUT_OF_STOCK", hasStock(p, 1) ? "We don't have that many copies right now. Try a smaller number." : "This printed book is sold out.");
+  const limit = buyableLimit(p, p.maxPerOrder);
+  if (quantity > limit) {
+    throw new KidsError(409, "OUT_OF_STOCK", limit ? `Only ${limit} available right now.` : "This printed book is sold out.", { maxQuantity: limit });
   }
-  return { type: "book", format: "physical", title: book.title, books: [book], feePerCopyPaise: ownFeePerCopy(p), cancellable: p.cancellable !== false, quantity, maxQuantity: p.maxPerOrder, subtotalPaise: p.pricePaise * quantity, shippingPaise: shippingFor(book) };
+  return { type: "book", format: "physical", title: book.title, books: [book], feePerCopyPaise: ownFeePerCopy(p), cancellable: p.cancellable !== false, quantity, maxQuantity: limit, subtotalPaise: p.pricePaise * quantity, shippingPaise: shippingFor(book) };
 };
 
 const priceDigital = async ({ type, slug, config }) => {

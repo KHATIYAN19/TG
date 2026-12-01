@@ -158,7 +158,7 @@ const PASS = "Correct#Pass1";
 let people = 0;
 const person = async (extra = {}) => {
   const email = `p${++people}@example.com`;
-  await KidsUser.create({ name: "Asha Parent", email, passwordHash: await hashPassword(PASS), ...extra });
+  await KidsUser.create({ name: "Asha Parent", email, mobile: "9876543210", passwordHash: await hashPassword(PASS), ...extra });
   const token = (await request("POST", "/auth/login", { body: { email, password: PASS } })).body.token;
   const call = (method, path, body) => request(method, path, { body, token });
   return { email, call };
@@ -279,8 +279,10 @@ await t("razorpay webhook: bad signature refused; a good one settles a buyer who
 });
 
 await t("cashfree: preference honoured, mobile asked once, return goes to the website, webhook works", async () => {
-  const buyer = await person();
+  const buyer = await person({ mobile: undefined });
   const book = await makeBook();
+  // A digital order needs a mobile number too, whichever gateway takes the money.
+  fails(await buyer.call("POST", "/orders", { slug: book.slug, gateway: "razorpay" }), 400, "PHONE_REQUIRED");
   fails(await buyer.call("POST", "/orders", { slug: book.slug, gateway: "cashfree" }), 400, "PHONE_REQUIRED");
   fails(await buyer.call("POST", "/orders", { slug: book.slug, gateway: "cashfree", phone: "123" }), 400, "VALIDATION_ERROR");
   const started = await buy(buyer, book, { gateway: "cashfree", phone: "9876543210" });
@@ -626,7 +628,15 @@ await t("bundle: one payment gives every book's files; the parts add up; the sto
     assert.equal((await KidsBook.findById(book._id)).stats.unitsSold, 1);
   }
 
+  // the shop asks for either kind, and every book's page offers the set
+  assert.equal(ok(await request("GET", `/store/bundles/${bundle.slug}?format=any`)).bundle.format, "digital");
+  const either = ok(await request("GET", "/store/bundles?format=any")).bundles.find((x) => x.slug === bundle.slug);
+  assert.deepEqual([either.format, either.items.map((i) => i.slug)], ["digital", list.map((b) => b.slug)]);
+  const onPage = ok(await request("GET", `/store/books/${list[1].slug}`)).book.bundles;
+  assert.deepEqual(onPage.map((x) => [x.slug, x.format, x.canBuy]), [[bundle.slug, "digital", true]]);
+
   await KidsBook.updateOne({ _id: list[0]._id }, { status: "draft" });
+  assert.deepEqual(ok(await request("GET", `/store/books/${list[1].slug}`)).book.bundles, []);
   fails(await request("GET", `/store/bundles/${bundle.slug}`), 404, "NOT_FOUND");
   unlimited();
   fails(await checkout(buyerForm(bundle, { type: "bundle" })), 409, "NOT_FOR_SALE");
@@ -872,7 +882,7 @@ await t("printed: quote adds one delivery charge; the server holds quantity, sto
   const book = await printedBook({ stock: 2 });
   const quote = (body) => request("POST", "/checkout/quote", { body: { type: "book", slug: book.slug, format: "physical", ...body } });
   const q = ok(await quote({ quantity: 2 }));
-  assert.deepEqual([q.subtotalPaise, q.shippingPaise, q.totalPaise, q.maxQuantity], [59800, 5000, 64800, 3]);
+  assert.deepEqual([q.subtotalPaise, q.shippingPaise, q.totalPaise, q.maxQuantity], [59800, 5000, 64800, 2]); // 2 left, so no more than 2
   fails(await quote({ quantity: 3 }), 409, "OUT_OF_STOCK");
   fails(await quote({ quantity: 4 }), 409, "QUANTITY_LIMIT");
   fails(await quote({ type: "bundle" }), 400, "VALIDATION_ERROR");
@@ -911,7 +921,9 @@ await t("printed guest: pay, then address, then the order is placed; stock is ta
   assert.equal(placed.delivery.status, "placed");
   assert.equal(placed.delivery.address.pincode, "560038");
   await until(async () => mails.some((m) => m.subject.startsWith("Order placed") && m.subject.includes(o.orderId)), "placed mail");
-  assert.equal(ok(await byKey(o, "address", { ...ADDRESS, line1: "Flat 14, Rose Towers" })).order.delivery.address.line1, "Flat 14, Rose Towers");
+  assert.equal(placed.delivery.canAddAddress, false);
+  fails(await byKey(o, "address", { ...ADDRESS, line1: "Flat 14, Rose Towers" }), 409, "ADDRESS_LOCKED");
+  assert.equal((await dbOrder(o.orderId)).delivery.address.line1, placed.delivery.address.line1);
 });
 
 await t("printed: left before the address — log in with the same email, find it in My orders, finish it", async () => {
@@ -993,8 +1005,7 @@ await t("printed: admin ships with tracking, address locks, review opens on deli
   assert.ok(found.orders.some((x) => x.orderId === o.orderId && x.delivery.address.city === "Bengaluru"));
   fails(await move(o.orderId, { status: "shipped" }), 400, "VALIDATION_ERROR");
   ok(await move(o.orderId, { status: "packed" }));
-  ok(await byKey(o, "address", { ...ADDRESS, line1: "Flat 20, Rose Towers" }));
-  assert.equal((await dbOrder(o.orderId)).delivery.addressChangedAfterPacking, true);
+  fails(await byKey(o, "address", { ...ADDRESS, line1: "Flat 20, Rose Towers" }), 409, "ADDRESS_LOCKED");
   fails(await byKey(o, "reviews", { slug: book.slug, rating: 5 }), 403, "NOT_PURCHASED");
   ok(await move(o.orderId, { status: "shipped", courier: "Delhivery", trackingNumber: "DL123", trackingUrl: "https://track.example/DL123" }));
   await until(async () => mails.some((m) => m.subject.includes("on its way") && m.text.includes("DL123")), "shipped mail");
@@ -2026,6 +2037,24 @@ await t("returns work for the single printed-book button too", async () => {
 
 /* ---------------- printed bundles: one set, one line ---------------- */
 
+await t("cart: each line says how many can be had, and follows the stock as others buy", async () => {
+  await storeRules();
+  const game = await makeProduct({ stock: 5 });
+  const most = async (items) => (await quoteCart(items)).lines.map((l) => [l.maxQuantity, l.problem?.code ?? null]);
+  assert.deepEqual(await most([line(game, 5)]), [[5, null]]);
+  assert.deepEqual(await most([line(game, 6)]), [[5, "OUT_OF_STOCK"]]);
+  assert.equal(ok(await request("GET", `/store/products/${game.slug}`)).product.maxPerOrder, 5);
+
+  await payCart([line(game, 3)]); // someone else buys
+  assert.deepEqual(await most([line(game, 5)]), [[2, "OUT_OF_STOCK"]]);
+  await payCart([line(game, 2)]);
+  assert.deepEqual(await most([line(game, 5)]), [[0, "OUT_OF_STOCK"]]);
+
+  const endless = await makeProduct({ stock: 0, allowBackorder: true, maxPerOrder: 4 });
+  const uncounted = await makeProduct({ stock: 0, trackStock: false, maxPerOrder: 3 });
+  assert.deepEqual(await most([line(endless, 4), line(uncounted, 3)]), [[4, null], [3, null]]);
+});
+
 let sets = 0;
 const printedSet = async (books, physical = {}) => {
   const n = ++sets;
@@ -2052,11 +2081,15 @@ await t("printed bundles: priced as a set, shown in the shop, with rules taken f
   // a single copy of a book plus sets that hold it must fit together
   const both = await quoteCart([setLine(set, 2), line(b, 1)]);
   assert.equal(both.lines[0].problem.code, "OUT_OF_STOCK");
+  assert.deepEqual(both.lines.map((x) => x.maxQuantity), [1, 1]); // the book bought alone leaves 1 for sets
   assert.equal(both.ready, false);
 
   const listed = ok(await request("GET", "/store/bundles?format=physical")).bundles.find((x) => x.slug === set.slug);
   assert.deepEqual([listed.pricePaise, listed.separatePaise, listed.canBuy, listed.cancellable], [100000, 120000, true, true]);
   assert.equal("stock" in listed, false);
+  const offered = ok(await request("GET", `/store/books/${a.slug}`)).book.bundles;
+  assert.deepEqual(offered.map((x) => [x.slug, x.format, x.pricePaise, x.items.length]), [[set.slug, "physical", 100000, 2]]);
+  assert.equal(ok(await request("GET", `/store/bundles/${set.slug}?format=any`)).bundle.format, "physical");
   assert.equal(ok(await request("GET", `/store/bundles/${set.slug}?format=physical`)).bundle.books.length, 2);
   assert.equal(ok(await request("GET", "/store/bundles")).bundles.some((x) => x.slug === set.slug), false); // not a digital one
   fails(await request("GET", `/store/bundles/${set.slug}`), 404, "NOT_FOUND");
@@ -2065,6 +2098,50 @@ await t("printed bundles: priced as a set, shown in the shop, with rules taken f
   assert.equal((await quoteCart([setLine(set)])).lines[0].cancellable, false);
   await KidsBook.updateOne({ _id: a._id }, { $set: { status: "draft" } });
   assert.equal((await quoteCart([setLine(set)])).lines[0].problem.code, "NOT_FOR_SALE");
+});
+
+await t("books page shelf: books and sets in one list, filtered, searched, sorted and paged together", async () => {
+  const tag = "Zebrashelf";
+  const list = [];
+  for (let i = 0; i < 5; i += 1) {
+    const book = await setBook();
+    await KidsBook.updateOne({ _id: book._id }, { $set: { title: `${tag} ${i}`, categories: [i ? "Shelf plain" : "Shelf rare"] } });
+    list.push(await KidsBook.findById(book._id));
+  }
+  const printed = await printedSet([list[0], list[1]]);
+  const pdfs = [await makeBook({ price: 5000 }), await makeBook({ price: 6000 })];
+  const printable = await makeBundle(pdfs, 7000);
+  await KidsBundle.updateOne({ _id: printable._id }, { title: `${tag} download pack` });
+  const shelf = async (query) => ok(await request("GET", `/store/shelf?${query}`));
+  const names = (r) => r.items.map((x) => x.slug);
+
+  // the printed set matches through its books, the printable one by its own name
+  const all = await shelf(`search=${tag}&limit=48`);
+  assert.deepEqual([all.total, all.bookCount, all.bundleCount], [7, 5, 2]);
+  assert.deepEqual(all.items.map((x) => x.type), ["book", "book", "bundle", "book", "book", "book", "bundle"]);
+  const pages = [await shelf(`search=${tag}&limit=3`), await shelf(`search=${tag}&limit=3&page=2`), await shelf(`search=${tag}&limit=3&page=3`)];
+  assert.deepEqual(pages.flatMap(names), names(all));
+  assert.equal(pages[0].pages, 3);
+
+  const only = await shelf(`search=${tag}&format=bundles`);
+  assert.deepEqual([only.bookCount, names(only).sort()], [0, [printed.slug, printable.slug].sort()]);
+  // (these printed books are also sold as printable ones, so they show there too)
+  const downloads = await shelf(`search=${tag}&format=digital&limit=48`);
+  assert.deepEqual([downloads.bookCount, downloads.items.filter((x) => x.type === "bundle").map((x) => x.slug)], [5, [printable.slug]]);
+  const physical = await shelf(`search=${tag}&format=physical&limit=48`);
+  assert.deepEqual([physical.bookCount, physical.items.filter((x) => x.type === "bundle").map((x) => x.slug)], [5, [printed.slug]]);
+
+  // a filter keeps the sets that hold a matching book
+  const rare = await shelf("category=Shelf%20rare");
+  assert.deepEqual(names(rare), [list[0].slug, printed.slug]);
+
+  const cheap = (await shelf(`search=${tag}&sort=price_low&limit=48`)).items;
+  const priceOf = (x) => (x.type === "bundle" ? x.pricePaise : Math.min(...[x.physical?.pricePaise, x.digital?.pricePaise].filter((v) => v !== undefined)));
+  assert.deepEqual(cheap.map(priceOf), cheap.map(priceOf).toSorted((a, b) => a - b));
+  assert.equal(cheap[0].slug, printable.slug);
+  fails(await request("GET", "/store/shelf?format=nope"), 400, "VALIDATION_ERROR");
+  await KidsBundle.deleteMany({ _id: { $in: [printed._id, printable._id] } });
+  await KidsBook.deleteMany({ _id: { $in: [...list, ...pdfs].map((b) => b._id) } });
 });
 
 await t("printed bundles: stock leaves every book and comes back per set; part cancels refund a set each", async () => {
@@ -2647,6 +2724,123 @@ await t("parcels: saving without changes adds nothing, and refresh uses the newe
 });
 
 globalThis.fetch = fetchBeforeShiprocket;
+
+/* ---------- the books: costs, other income, order spend, profit and the balance sheet ---------- */
+const books$ = (query = "") => admin.call("GET", `/admin/finance/report${query}`).then(ok);
+const entryBody = (extra = {}) => ({ type: "expense", category: "printing", title: "Print run", amountPaise: 50000, day: "2026-01-15", ...extra });
+const addEntry = (extra) => admin.call("POST", "/admin/finance/entries", entryBody(extra)).then((r) => ok(r, 201).entry);
+
+await t("finance: only admins reach the books", async () => {
+  const buyer = await person();
+  for (const [m, p] of [["GET", "/admin/finance/report"], ["GET", "/admin/finance/entries"], ["POST", "/admin/finance/entries"], ["PUT", "/admin/orders/x/spend"]]) {
+    assert.equal((await buyer.call(m, p, m === "GET" ? undefined : {})).status, 403, p);
+    assert.equal((await request(m, p)).status, 401, p);
+  }
+});
+
+await t("finance: entries are checked, edited, trashed, restored and deleted", async () => {
+  for (const bad of [{ category: "offline_sales" }, { category: "toString" }, { amountPaise: 0 }, { amountPaise: 10.5 }, { day: "2026-02-31" }, { day: "2999-01-01" }, { paidOn: "2999-01-01" }, { title: " " }, { extra: 1 }]) {
+    fails(await admin.call("POST", "/admin/finance/entries", entryBody(bad)), 400, "VALIDATION_ERROR");
+  }
+  const made = await addEntry();
+  assert.equal(made.paidOn, "2026-01-15", "left out = paid that day");
+  const path = `/admin/finance/entries/${made.id}`;
+  const edited = ok(await admin.call("PATCH", path, { amountPaise: 60000, paidOn: null })).entry;
+  assert.deepEqual([edited.amountPaise, edited.paidOn, edited.title], [60000, null, "Print run"]);
+  fails(await admin.call("PATCH", path, { type: "income" }), 400, "VALIDATION_ERROR"); // its category no longer fits
+  const owner = ok(await admin.call("PATCH", path, { type: "owner_in", category: "investment" })).entry;
+  assert.equal(owner.paidOn, "2026-01-15", "owner money has always moved");
+
+  fails(await admin.call("DELETE", `${path}/permanent`), 404, "NOT_FOUND"); // not in the trash yet
+  ok(await admin.call("DELETE", path));
+  fails(await admin.call("PATCH", path, { amountPaise: 1 }), 404, "NOT_FOUND");
+  const list = (q) => admin.call("GET", `/admin/finance/entries${q}`).then(ok);
+  assert.equal((await list("")).entries.some((e) => e.id === made.id), false);
+  assert.equal((await list("?trash=1")).entries.some((e) => e.id === made.id), true);
+  ok(await admin.call("POST", `${path}/restore`));
+  assert.equal((await list("?search=print&type=owner_in")).total, 1);
+  ok(await admin.call("DELETE", path));
+  ok(await admin.call("DELETE", `${path}/permanent`));
+  assert.equal((await list("?trash=1")).total, 0);
+});
+
+await t("finance: hand-typed entries move profit, cash and the balance sheet, which always balances", async () => {
+  const before = await books$();
+  assert.equal(before.balanceSheet.differencePaise, 0);
+  const made = [
+    await addEntry({ type: "owner_in", category: "opening_balance", amountPaise: 1000000 }),
+    await addEntry({ amountPaise: 30000 }),
+    await addEntry({ amountPaise: 20000, paidOn: null }),
+    await addEntry({ type: "income", category: "offline_sales", amountPaise: 90000 }),
+    await addEntry({ type: "income", category: "events", amountPaise: 10000, paidOn: null }),
+    await addEntry({ type: "asset", category: "equipment", amountPaise: 40000 }),
+    await addEntry({ type: "loan_in", category: "loan", amountPaise: 70000 }),
+    await addEntry({ type: "loan_repaid", category: "repayment", amountPaise: 25000 }),
+    await addEntry({ type: "owner_out", category: "withdrawal", amountPaise: 5000 }),
+  ];
+  const after = await books$();
+  const diff = (pick) => pick(after) - pick(before);
+  assert.equal(diff((r) => r.profitAndLoss.netProfitPaise), 90000 + 10000 - 30000 - 20000);
+  assert.equal(diff((r) => r.balanceSheet.assets.cashPaise), 1000000 - 30000 + 90000 - 40000 + 70000 - 25000 - 5000);
+  assert.equal(diff((r) => r.balanceSheet.assets.receivablePaise), 10000);
+  assert.equal(diff((r) => r.balanceSheet.assets.fixedPaise), 40000);
+  assert.equal(diff((r) => r.balanceSheet.liabilities.billsPaise), 20000);
+  assert.equal(diff((r) => r.balanceSheet.liabilities.loansPaise), 45000);
+  assert.equal(diff((r) => r.balanceSheet.equity.ownerPaise), 995000);
+  assert.equal(after.balanceSheet.differencePaise, 0);
+
+  const january = await books$("?from=2026-01-01&to=2026-01-31");
+  assert.equal(january.profitAndLoss.netProfitPaise, 50000);
+  assert.deepEqual(january.months.map((m) => [m.month, m.profitPaise]), [["2026-01", 50000]]);
+  assert.equal(january.balanceSheet.assets.cashPaise, after.balanceSheet.assets.cashPaise, "the balance sheet is not cut to the period");
+  assert.equal((await books$("?mode=test")).profitAndLoss.otherIncomePaise, 0, "no hand-typed money in the test view");
+
+  for (const e of made) ok(await admin.call("DELETE", `/admin/finance/entries/${e.id}`));
+  assert.equal((await books$()).profitAndLoss.netProfitPaise, before.profitAndLoss.netProfitPaise, "trashed entries don't count");
+});
+
+await t("finance: spend on an order gives its profit, refunds lower sales, and buyers never see it", async () => {
+  const buyer = await person();
+  const started = await paidOrder(buyer, await makeBook({ price: 14900 }));
+  const path = `/admin/orders/${started.orderId}/spend`;
+  const row = async (view = "all") => ok(await admin.call("GET", `/admin/finance/orders?mode=test&view=${view}&search=${started.orderId}`));
+  const before = await books$("?mode=test");
+
+  assert.equal((await row("missing")).total, 1);
+  assert.equal((await row()).orders[0].spend, null);
+  fails(await admin.call("PUT", path, { goodsPaise: -1 }), 400, "VALIDATION_ERROR");
+  fails(await admin.call("PUT", path, { totalPaise: 1 }), 400, "VALIDATION_ERROR");
+
+  const saved = ok(await admin.call("PUT", path, { goodsPaise: 9000, courierPaise: 8000, note: "reprint" })).order;
+  assert.equal(saved.spend.totalPaise, 17000);
+  assert.match(saved.history[0].changes[0], /Order spend: \(not set\) → ₹170\.00/);
+  assert.deepEqual([(await row("loss")).total, (await row("missing")).total], [1, 0]);
+  assert.equal((await row()).orders[0].profitPaise, 14900 - 17000);
+  assert.equal(saved.salesPaise, 14900, "the order page and the reports agree");
+
+  const after = await books$("?mode=test");
+  assert.equal(after.profitAndLoss.orderSpendPaise - before.profitAndLoss.orderSpendPaise, 17000);
+  assert.equal(after.profitAndLoss.netProfitPaise - before.profitAndLoss.netProfitPaise, -17000);
+  assert.equal(after.balanceSheet.differencePaise, 0);
+  assert.ok(!JSON.stringify(ok(await buyer.call("GET", "/library"))).includes("reprint"), "spend stays with staff");
+
+  // Money owed back is not a sale, even before it is sent.
+  await KidsOrder.updateOne({ orderId: started.orderId }, { refund: { status: "requested", amountPaise: 4900 } });
+  assert.equal((await row()).orders[0].salesPaise, 10000);
+  const owed = await books$("?mode=test");
+  assert.equal(owed.balanceSheet.liabilities.refundsOwedPaise - after.balanceSheet.liabilities.refundsOwedPaise, 4900);
+  assert.equal(owed.balanceSheet.assets.cashPaise, after.balanceSheet.assets.cashPaise, "no money has left yet");
+  assert.equal(owed.balanceSheet.differencePaise, 0);
+  await KidsOrder.updateOne({ orderId: started.orderId }, { "refund.status": "refunded" });
+  const sent = await books$("?mode=test");
+  assert.equal(owed.balanceSheet.assets.cashPaise - sent.balanceSheet.assets.cashPaise, 4900);
+  assert.equal(sent.balanceSheet.differencePaise, 0);
+
+  assert.equal(ok(await admin.call("DELETE", path)).order.spend, null);
+  assert.equal((await row("recorded")).total, 0);
+  const unpaid = await buy(await person(), await makeBook());
+  fails(await admin.call("PUT", `/admin/orders/${unpaid.orderId}/spend`, { otherPaise: 1 }), 409, "INVALID_STATE");
+});
 
 server.close();
 redisServer.close();

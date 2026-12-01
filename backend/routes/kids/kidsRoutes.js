@@ -19,6 +19,7 @@ import * as parcel from "../../controllers/kids/orders/fulfilmentController.js";
 import { createCoupon, deleteCoupon, listCoupons, updateCoupon } from "../../controllers/kids/orders/couponController.js";
 import { adminBookRatings, adminBookSummary, adminReviews, updateReview } from "../../controllers/kids/reviewController.js";
 import { adminAttention, adminDashboard } from "../../controllers/kids/adminDashboardController.js";
+import * as finance from "../../controllers/kids/financeController.js";
 import { getUser, listUsers, setUserStatus, signOutUser, updateUser } from "../../controllers/kids/adminUserController.js";
 
 /* Per-IP caps (per-email caps live in services/kids). All fail closed. */
@@ -121,6 +122,18 @@ adminRouter.get("/reviews", adminReviews);
 adminRouter.get("/reviews/books", adminBookRatings);
 adminRouter.get("/reviews/books/:bookId", adminBookSummary);
 adminRouter.patch("/reviews/:id", updateReview);
+/* The books: costs, other income, each order's spend, profit and the balance sheet. */
+adminRouter.get("/finance/report", finance.report);
+adminRouter.get("/finance/options", finance.options);
+adminRouter.get("/finance/orders", finance.orderProfit);
+adminRouter.get("/finance/entries", finance.listEntries);
+adminRouter.post("/finance/entries", finance.createEntry);
+adminRouter.patch("/finance/entries/:id", finance.updateEntry);
+adminRouter.delete("/finance/entries/:id", finance.trashEntry);
+adminRouter.post("/finance/entries/:id/restore", finance.restoreEntry);
+adminRouter.delete("/finance/entries/:id/permanent", finance.deleteEntry);
+adminRouter.put("/orders/:orderId/spend", finance.setSpend);
+adminRouter.delete("/orders/:orderId/spend", finance.clearSpend);
 adminRouter.use(catalogRoutes);
 
 const router = express.Router();

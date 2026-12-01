@@ -19,7 +19,7 @@ const ROUTES = [
     return { seo: homeSeo({ shop }), html: homeHtml({ shop, books: b.books, products: x.products }) };
   }],
   [/^\/books$/, async () => {
-    const [{ books }, { bundles }] = await Promise.all([store("/books?limit=48"), store("/bundles?format=physical")]);
+    const [{ books }, { bundles }] = await Promise.all([store("/books?limit=48"), store("/bundles?format=any")]);
     return { seo: booksSeo({ books, bundles }), html: listHtml("Books", "Printed books delivered to your door, and printable books to download and print today.", { books, bundles }) };
   }],
   [/^\/shop$/, async () => {
@@ -35,7 +35,7 @@ const ROUTES = [
     return { seo: productSeo(product), html: productHtml(product, product.images.length ? imageUrl("product", slug) : null, related) };
   }],
   [new RegExp(`^/bundles/${SLUG}$`), async (slug) => {
-    const { bundle } = await store(`/bundles/${slug}?format=physical`);
+    const { bundle } = await store(`/bundles/${slug}?format=any`);
     return { seo: bundleSeo(bundle), html: bundleHtml(bundle, bundle.cover ? imageUrl("bundle", slug) : null) };
   }],
   [/^\/faq$/, async () => {
@@ -86,7 +86,7 @@ export default async function handler(req, res) {
   }
 
   if (path === "/bundles") {
-    res.setHeader("Location", "/books#bundles");
+    res.setHeader("Location", "/books?format=bundles");
     return send(res, 308, "text/plain", "", CACHE);
   }
   // One address per page: no trailing slash.

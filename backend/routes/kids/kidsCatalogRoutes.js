@@ -10,7 +10,7 @@ import {
 } from "../../controllers/kids/catalog/bookController.js";
 import {
   createBundle, previewBundle, listBundles, getBundle, updateBundle, toggleBundleFormat,
-  bundleChecklist, bundleLifecycle,
+  bundleChecklist, bundleLifecycle, duplicateBundle,
 } from "../../controllers/kids/catalog/bundleController.js";
 import {
   createVideo, getVideoUpload, completeVideo, listVideos, getVideo, updateVideo, retryVideo, deleteVideo,
@@ -77,6 +77,7 @@ bundles.get("/:id", getBundle);
 bundles.patch("/:id", updateBundle);
 bundles.patch("/:id/formats/:format", toggleBundleFormat);
 bundles.get("/:id/checklist", bundleChecklist);
+bundles.post("/:id/duplicate", duplicateBundle);
 
 const products = express.Router();
 products.post("/", createProduct);

@@ -1,32 +1,39 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 
-import { DIAL_COUNTRIES, dialOfIso } from "../../config/dialCodes.js";
+import { buyerMobileProblem, DIAL_COUNTRIES, dialOfIso } from "../../config/dialCodes.js";
+import Dropdown from "../ui/Dropdown.jsx";
 
-/*
-  Country code + number. The visible box shows the flag and code; the phone's own picker, laid over it,
-  lists every country by name.
-*/
+const option = (c) => ({ value: c.iso, label: c.name, icon: c.flag, note: c.dial });
+// India first: most buyers are there.
+const COUNTRY_OPTIONS = [...DIAL_COUNTRIES.filter((c) => c.iso === "IN"), ...DIAL_COUNTRIES.filter((c) => c.iso !== "IN")].map(option);
+
+/* Digits only. A number pasted with its country code ("+91 98…") loses the code. */
+const clean = (typed, dial) => {
+  const digits = typed.replace(/\D/g, "");
+  const code = dial.slice(1);
+  return typed.trim().startsWith("+") && digits.startsWith(code) ? digits.slice(code.length) : digits;
+};
+
+/* Country code + number, both required. The number is checked as soon as the buyer leaves the box. */
 export default function PhoneField({ iso, onIso, value, onChange, error, codeError }) {
   const id = useId();
+  const [left, setLeft] = useState(false);
   const chosen = DIAL_COUNTRIES.find((c) => c.iso === iso);
-  const message = error || codeError;
+  const dial = dialOfIso(iso);
+  const message = error || codeError || (left && value ? buyerMobileProblem(dial, value) : "");
 
   return (
     <div>
       <label htmlFor={id} className="mb-1.5 block text-sm font-bold">Mobile number</label>
       <div className="flex gap-2">
-        <div className="relative shrink-0">
-          <div aria-hidden="true" className="field flex w-[6.75rem] items-center justify-between gap-1 px-3">
-            <span className="whitespace-nowrap">{chosen?.flag} {dialOfIso(iso)}</span>
-            <span className="text-xs text-muted">▼</span>
-          </div>
-          <select aria-label="Country code" autoComplete="tel-country-code" value={iso} onChange={(e) => onIso(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer text-base opacity-0">
-            {DIAL_COUNTRIES.map((c) => <option key={c.iso} value={c.iso}>{c.flag} {c.name} ({c.dial})</option>)}
-          </select>
-        </div>
+        <Dropdown
+          title="Country code" value={iso} onChange={onIso} options={COUNTRY_OPTIONS} className="!w-[7.25rem] shrink-0"
+          display={<span className="whitespace-nowrap">{chosen?.flag} {dial}</span>}
+        />
         <input
-          id={id} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={15} placeholder="Mobile number"
-          className="field min-w-0 flex-1" value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))}
+          id={id} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={20} placeholder="Mobile number" required
+          className="field min-w-0 flex-1" value={value}
+          onChange={(e) => { setLeft(false); onChange(clean(e.target.value, dial)); }} onBlur={() => setLeft(true)}
           aria-invalid={message ? "true" : undefined} aria-describedby={message ? `${id}-error` : undefined}
         />
       </div>

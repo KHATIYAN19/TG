@@ -33,7 +33,22 @@ const returnFee = (p) =>
     : p.returnFeeType === "percent" && p.returnFeeValue > 0 ? `Return fee ${p.returnFeeValue}% of the item's price.`
       : "No return fee.";
 
-/* The four cards for one product or printed book. */
+/* One card when nothing is offered after delivery, otherwise one each for return and replacement. */
+const returnCards = (p) => {
+  if (!(p?.returnDays > 0) && !(p?.replacementDays > 0)) {
+    return [{ Icon: ArrowUUpLeft, tone: "grey", title: "No return, no replacement", text: "This item can't be returned or replaced after delivery." }];
+  }
+  return [
+    p.returnDays > 0
+      ? { Icon: ArrowUUpLeft, tone: "green", title: `${days(p.returnDays)} refund`, text: `After delivery. ${returnFee(p)}` }
+      : { Icon: ArrowUUpLeft, tone: "grey", title: "No return", text: "No return after delivery." },
+    p.replacementDays > 0
+      ? { Icon: ArrowsClockwise, tone: "plum", title: `${days(p.replacementDays)} replacement`, text: p.replacementFeePaise > 0 ? `Replacement fee ${rupees(p.replacementFeePaise)} per item.` : "Free replacement once approved." }
+      : { Icon: ArrowsClockwise, tone: "grey", title: "No replacement", text: "No replacement after delivery." },
+  ];
+};
+
+/* The delivery, cancelling and return cards for one product or printed book. */
 export const itemPolicies = ({ cancellable, feeRule, returnPolicy: p, dispatchDays, deliveryText }) => [
   {
     Icon: Truck, tone: "blue", title: dispatchDays ? `Ships in ${days(dispatchDays)}` : "Ships quickly",
@@ -42,15 +57,10 @@ export const itemPolicies = ({ cancellable, feeRule, returnPolicy: p, dispatchDa
   cancellable
     ? { Icon: XCircle, tone: "yellow", title: "Cancel before delivery", text: `${feeRuleText(feeRule)}.` }
     : { Icon: XCircle, tone: "red", title: "Not cancellable", text: "This item can't be cancelled after payment." },
-  p?.returnDays > 0
-    ? { Icon: ArrowUUpLeft, tone: "green", title: `${days(p.returnDays)} refund`, text: `After delivery. ${returnFee(p)}` }
-    : { Icon: ArrowUUpLeft, tone: "grey", title: "No refund", text: "No money-back returns after delivery." },
-  p?.replacementDays > 0
-    ? { Icon: ArrowsClockwise, tone: "plum", title: `${days(p.replacementDays)} replacement`, text: p.replacementFeePaise > 0 ? `Replacement fee ${rupees(p.replacementFeePaise)} per item.` : "Free replacement once approved." }
-    : { Icon: ArrowsClockwise, tone: "grey", title: "No replacement", text: "No replacement after delivery." },
+  ...returnCards(p),
 ];
 
-/* The cards for a printable book: how you get it, how long you keep it, and its refund rule. */
+/* The cards for a printable book: how you get it, how long you keep it, and its return rule. */
 export const printablePolicies = ({ accessDays, maxDownloads, returnPolicy: p }) => [
   { Icon: DownloadSimple, tone: "blue", title: "Download at once", text: "Ready the moment you pay. Nothing is posted to you." },
   {
@@ -60,7 +70,7 @@ export const printablePolicies = ({ accessDays, maxDownloads, returnPolicy: p })
   { Icon: XCircle, tone: "yellow", title: "No cancelling", text: "A download can't be cancelled once it is paid for." },
   p?.returnDays > 0
     ? { Icon: ArrowUUpLeft, tone: "green", title: `${days(p.returnDays)} refund`, text: printableRefundText(p) }
-    : { Icon: ArrowUUpLeft, tone: "grey", title: "No refund", text: "Only a double payment for the same book is refunded." },
+    : { Icon: ArrowUUpLeft, tone: "grey", title: "No return, no replacement", text: "A download can't be returned or replaced." },
 ];
 
 /* The store's cart rules (from the cart quote). */

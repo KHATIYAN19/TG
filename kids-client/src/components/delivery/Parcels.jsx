@@ -25,10 +25,10 @@ function Parcel({ parcel, many }) {
   const updates = open ? parcel.updates : parcel.updates.slice(0, 1);
 
   return (
-    <li className="space-y-4 rounded-2xl border border-line p-4">
+    <li className="space-y-3 rounded-2xl border border-line p-3 sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="flex min-w-0 items-center gap-3">
-          <Truck size={28} weight="duotone" className="shrink-0 text-primary" aria-hidden="true" />
+          <Truck size={24} weight="duotone" className="shrink-0 text-primary" aria-hidden="true" />
           <span className="min-w-0">
             <strong className="block">{many ? `Parcel ${parcel.number} · ` : ""}{parcel.partner}</strong>
             <span className="block text-sm text-muted">{parcel.items.map((i) => `${i.title} × ${i.quantity}`).join(", ")}</span>
@@ -52,8 +52,8 @@ function Parcel({ parcel, many }) {
       )}
 
       {parcel.deliveryCode && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-dashed border-primary bg-grape-soft p-4">
-          <LockKey size={28} weight="duotone" className="shrink-0 text-primary" aria-hidden="true" />
+        <div className="flex items-center gap-2.5 rounded-2xl border-2 border-dashed border-primary bg-grape-soft p-3">
+          <LockKey size={24} weight="duotone" className="shrink-0 text-primary" aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <p className="text-xs font-extrabold uppercase tracking-wider text-muted">Delivery code (OTP)</p>
             <p className="font-display text-3xl font-bold tracking-[0.2em]">{parcel.deliveryCode}</p>
@@ -68,7 +68,7 @@ function Parcel({ parcel, many }) {
       {(parcel.trackingNumber || parcel.trackingUrl) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           {parcel.trackingNumber && <p className="flex min-w-0 items-center gap-1 text-sm"><span className="min-w-0 break-all">Tracking number <strong>{parcel.trackingNumber}</strong></span><Copyable text={parcel.trackingNumber} label="Copy tracking number" /></p>}
-          {parcel.trackingUrl && <a href={parcel.trackingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-primary px-4 font-display font-semibold text-on-primary hover:bg-primary-hover">Track parcel <ArrowSquareOut size={16} weight="bold" aria-hidden="true" /><span className="sr-only"> (new tab)</span></a>}
+          {parcel.trackingUrl && <a href={parcel.trackingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 sm:w-auto rounded-full bg-primary px-4 font-display font-semibold text-on-primary hover:bg-primary-hover">Track parcel <ArrowSquareOut size={16} weight="bold" aria-hidden="true" /><span className="sr-only"> (new tab)</span></a>}
         </div>
       )}
 

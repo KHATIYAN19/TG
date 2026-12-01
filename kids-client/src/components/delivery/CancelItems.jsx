@@ -68,7 +68,7 @@ function CancelDialog({ order, orderKey, onDone, onClose }) {
   const step = "grid h-10 w-10 place-items-center rounded-full bg-grape-soft disabled:opacity-40";
 
   return (
-    <Modal title={wholeOnly ? "Cancel this order?" : "Cancel items"} onClose={busy ? () => {} : onClose}>
+    <Modal sheet title={wholeOnly ? "Cancel this order?" : "Cancel items"} onClose={busy ? () => {} : onClose}>
       <form onSubmit={confirm} className="space-y-4">
         <p className="text-sm text-muted">{wholeOnly ? "This order can only be cancelled as a whole." : "Choose how many of each item to cancel."}</p>
         {!wholeOnly && (

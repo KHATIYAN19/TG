@@ -1,6 +1,7 @@
 /*
   The public product shop (no sign-in). The same two rules as the book store: only published products,
-  and every answer is built field by field, so stock counts, SKUs and notes can never leak.
+  and every answer is built field by field, so SKUs and notes can never leak.
+  A stock count only shows once fewer are left than one order may have.
 */
 import { z } from "zod";
 
@@ -12,7 +13,7 @@ import { escapeRegex } from "../../services/kids/catalog/common.js";
 import { publicAsset } from "../../services/kids/catalog/media.js";
 import { KidsError, handle } from "../../services/kids/errors.js";
 import { offersFor, productFeeRule, returnPolicyOf } from "../../services/kids/orders/cart.js";
-import { MIN_PAISE, hasStock } from "../../services/kids/orders/products.js";
+import { MIN_PAISE, buyableLimit, hasStock } from "../../services/kids/orders/products.js";
 import { ratingView } from "../../services/kids/reviews.js";
 import { videoView } from "../../services/kids/video/playback.js";
 
@@ -58,7 +59,7 @@ const card = async (p, settings) => ({
   discountPercent: p.mrpPaise > p.pricePaise ? Math.round(((p.mrpPaise - p.pricePaise) * 100) / p.mrpPaise) : 0,
   availability: availability(p),
   canBuy: Boolean(settings.shop.cartEnabled && settings.physicalSalesEnabled && p.pricePaise >= MIN_PAISE && hasStock(p)),
-  maxPerOrder: p.maxPerOrder,
+  maxPerOrder: buyableLimit(p, p.maxPerOrder), // never more than can be had
   freeShipping: p.freeShipping,
 });
 

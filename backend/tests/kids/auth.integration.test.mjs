@@ -301,6 +301,8 @@ await t("change password: needs the current one; keeps this device, ends the oth
   const ok = await change(PASS);
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   assert.equal((await me(one, ok.body.token)).status, 200);
+  // The browser that changed it stays logged in after a page reload too.
+  assert.equal((await one.call("/auth/refresh")).status, 200);
   assert.equal((await me(two, b.body.token)).status, 401);
 });
 

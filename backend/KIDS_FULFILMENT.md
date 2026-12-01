@@ -73,7 +73,7 @@ While an order has parcels, the old "Mark shipped / delivered" buttons are off. 
 - Words never shown: Meesho, Valmo, Shiprocket, Kartrocket, the parcel's supplier name, and Settings → Parcels words.
   Typed partner names, notes and updates with them are refused; courier text with them is replaced; tracking
   numbers and links with them are hidden. **Buyer view** on the order shows the result.
-- Once a parcel exists they can't change the address. If staff change it, open parcels are flagged.
+- Buyers can't change a saved address. If staff change it, open parcels are flagged.
 - Units in a delivered parcel can't be cancelled (they use returns). A single printed-book order with a delivered
   parcel can't be cancelled by the buyer.
 

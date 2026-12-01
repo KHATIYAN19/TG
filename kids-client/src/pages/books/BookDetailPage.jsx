@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { BookOpen, CheckCircle, ShieldCheck, Warning } from "@phosphor-icons/react";
+import { BookOpen, CheckCircle, Package, ShieldCheck, Warning } from "@phosphor-icons/react";
 
 import { ageText, storeApi } from "../../api/store.js";
 import Alert from "../../components/ui/Alert.jsx";
@@ -11,6 +11,7 @@ import DetailTabs, { CheckList, FactSheet } from "../../components/ui/DetailTabs
 import { Crumbs, EmptyState } from "../../components/ui/PageHero.jsx";
 import { humanize } from "../../lib/text.js";
 import ReviewsSection from "../../components/reviews/ReviewsSection.jsx";
+import BundleOffers, { bundlesFor } from "../../components/store/BundleOffers.jsx";
 import BuyBar from "../../components/store/BuyBar.jsx";
 import Recommendations from "../../components/store/Recommendations.jsx";
 import { RatingLine } from "../../components/store/Stars.jsx";
@@ -37,6 +38,8 @@ function Content({ book }) {
   const format = book.digital && (params.get("format") === "printable" || !book.physical) ? "printable" : "physical";
   const chooseFormat = (next) => setParams(next === "printable" ? { format: next } : {}, { replace: true });
   const p = book.physical;
+  const sets = book.bundles || [];
+  const best = bundlesFor(sets, format === "printable" ? "digital" : "physical")[0];
   const a = book.audience;
   const size = p?.dimensions ? `${p.dimensions.lengthMm} × ${p.dimensions.widthMm} × ${p.dimensions.heightMm} mm` : "";
   const list = (v) => v.join(", ");
@@ -87,8 +90,21 @@ function Content({ book }) {
           )}
 
           <BuyBox book={book} format={format} onFormat={chooseFormat} />
+
+          {best && (
+            <a href="#book-bundles" onClick={(e) => { e.preventDefault(); document.getElementById("book-bundles")?.scrollIntoView(); }}
+              className="flex items-center gap-3 rounded-2xl bg-sun-soft p-4 hover:underline">
+              <Package size={28} weight="duotone" className="shrink-0 text-primary" aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="block font-display font-semibold">Also in {sets.length === 1 ? "a bundle" : `${sets.length} bundles`}</span>
+                <span className="block text-sm">{best.title}: {best.bookCount} books for {rupees(best.pricePaise)}{best.savingsPaise > 0 ? `, save ${rupees(best.savingsPaise)}` : ""}</span>
+              </span>
+            </a>
+          )}
         </div>
       </div>
+
+      <BundleOffers bundles={sets} format={format === "printable" ? "digital" : "physical"} current={book.slug} />
 
       <div className="mt-12">
         <DetailTabs tabs={[
@@ -171,7 +187,7 @@ export default function BookDetailPage() {
     return () => { current = false; };
   }, [slug]);
 
-  useEffect(() => { window.scrollTo(0, 0); return load(); }, [load]);
+  useEffect(() => load(), [load]);
 
   const { book } = state;
   const shown = book && book.slug === slug.toLowerCase() ? book : null;

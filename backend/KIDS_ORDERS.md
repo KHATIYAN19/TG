@@ -69,7 +69,7 @@ account, **with the same email**, then opening **My orders**.
 |---|---|
 | before paying | "Complete payment" (latest try per book, for 30 days) |
 | paid, no address | "Add delivery address" |
-| address given | status and tracking; address can be changed until shipped |
+| address given | status and tracking; the buyer can't change the saved address |
 
 Nothing is emailed before payment, so an unpaid buyer has to come back on their own.
 
@@ -130,7 +130,7 @@ after the gateway reports that refund as failed. The background job checks open 
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/orders` | `{ slug, gateway?, phone? }` → `orderId, status, checkout` (`null` for a free book) |
+| POST | `/orders` | `{ slug, gateway?, phone? }` → `orderId, status, checkout` (`null` for a free book). A mobile number is required: `phone`, or the one on the account |
 | POST | `/orders/:orderId/verify` | optional `{ payload }` (Razorpay's three fields) → `state: paid\|pending\|failed`, `order` |
 | GET | `/library` | `purchases[]`, `unconfirmed` |
 | GET | `/library/owned?slug=` | `{ owned, orderId }` |
@@ -201,9 +201,9 @@ its own email status, and any server with this code sends mail still waiting aft
 
 | Where | What |
 |---|---|
-| `backend/.env` | `PAYMENT_GATEWAY` (or `KIDS_PAYMENT_GATEWAY`), `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV`. Production also needs `KIDS_FRONTEND_URL` and `BACKEND_URL` |
+| `backend/.env` | `PAYMENT_GATEWAY` (or `KIDS_PAYMENT_GATEWAY`), `KIDS_RAZORPAY_KEY_ID`, `KIDS_RAZORPAY_KEY_SECRET`, `KIDS_RAZORPAY_WEBHOOK_SECRET` (the store's own Razorpay account; set all three, or none to use the shared `RAZORPAY_*` keys), `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV`. Production also needs `KIDS_FRONTEND_URL` and `BACKEND_URL` |
 | `kids-client/.env` | `VITE_PAYMENT_GATEWAY=razorpay\|cashfree` (a preference; restart after changing). No secrets here |
-| Razorpay dashboard | webhook `{BACKEND_URL}/api/kids/payments/webhook/razorpay`, events `payment.captured` and `order.paid`, secret = `RAZORPAY_WEBHOOK_SECRET`; automatic capture on |
+| Razorpay dashboard | webhook `{BACKEND_URL}/api/kids/payments/webhook/razorpay`, events `payment.captured` and `order.paid`, secret = `KIDS_RAZORPAY_WEBHOOK_SECRET`; automatic capture on. Add it in the store's own Razorpay account |
 | Cashfree | nothing: the webhook address is sent with each order (https only) |
 
 Webhooks can't reach `localhost`; locally the result page and the background check confirm payments.

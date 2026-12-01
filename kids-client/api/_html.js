@@ -25,7 +25,8 @@ export const frame = (body) => `<div class="container-page space-y-8 py-6">${NAV
 const bookPrice = (b) => [b.physical && `Printed ${rupees(b.physical.pricePaise)}`, b.digital && `Printable ${b.digital.isFree ? "free" : rupees(b.digital.pricePaise)}`].filter(Boolean).join(", ");
 const bookLine = (b) => `${link(`/books/${b.slug}`, b.title)} ${e([ageText(b), bookPrice(b)].filter(Boolean).join(" · "))}. ${e(b.shortDescription)}`;
 const productLine = (x) => `${link(`/shop/${x.slug}`, x.title)} ${e([ageText(x), rupees(x.pricePaise)].filter(Boolean).join(" · "))}. ${e(x.shortDescription)}`;
-const bundleLine = (b) => `${link(`/bundles/${b.slug}`, b.title)} ${e(`${b.bookCount} books · ${rupees(b.pricePaise)}`)}. ${e(b.summary)}`;
+const setName = (b) => (b.format === "digital" ? "printable set" : "printed set");
+const bundleLine = (b) => `${link(`/bundles/${b.slug}`, b.title)} ${e(`${b.bookCount}-book ${setName(b)} · ${rupees(b.pricePaise)}`)}. ${e(b.summary)}`;
 const shelves = ({ books = [], products = [], bundles = [] }) =>
   section("Books", ul(books.map(bookLine))) + section("Toys, games and flash cards", ul(products.map(productLine))) + section("Book bundles", ul(bundles.map(bundleLine)));
 
@@ -43,6 +44,7 @@ export const bookHtml = (book, image, related = []) => frame(
   ${section("Inside", ul(book.tableOfContents.map(e)))}
   ${section("Details", facts([["Age", ageText(book)], ["Pages", book.pageCount], ["Language", book.languages.join(", ")], ["Categories", book.categories.join(", ")], ["Publisher", book.publisher], ["ISBN-13", book.isbn13], ["Skills it builds", book.audience.skills.join(", ")]]))}
   ${section("For parents", (book.safety.hasSmallParts ? p("Contains small parts. Choking hazard.") : "") + p(book.safety.warnings) + p(book.safety.contentNotes))}
+  ${section("Get this book in a set", ul((book.bundles || []).map(bundleLine)))}
   ${faq("Quick answers", bookFaq(book))}</article>${section("More books", ul(related.map(bookLine)))}`);
 
 export const productHtml = (item, image, related = []) => frame(
@@ -55,7 +57,7 @@ export const productHtml = (item, image, related = []) => frame(
   ${faq("Quick answers", productFaq(item))}</article>${section("You may also like", ul(related.map(productLine)))}`);
 
 export const bundleHtml = (bundle, image) => frame(
-  `<article class="space-y-6"><h1 class="text-4xl font-bold">${e(bundle.title)}</h1>${p(bundle.subtitle)}${picture(image, bundle.title)}<p>${e(`${bundle.bookCount} books in one set for ${rupees(bundle.pricePaise)}`)}</p>
+  `<article class="space-y-6"><h1 class="text-4xl font-bold">${e(bundle.title)}</h1>${p(bundle.subtitle)}${picture(image, bundle.title)}<p>${e(`${bundle.bookCount} books in one ${setName(bundle)} for ${rupees(bundle.pricePaise)}`)}</p>
   ${section("About this bundle", p(bundle.description) + ul(bundle.highlights.map(e)))}
   ${section("The books in this bundle", ul(bundle.books.map((b) => (b.soldAlone ? link(`/books/${b.slug}`, b.title) : e(b.title)))))}</article>`);
 

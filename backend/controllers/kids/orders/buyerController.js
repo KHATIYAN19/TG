@@ -8,6 +8,7 @@ import KidsBook from "../../../models/kids/KidsBook.js";
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import KidsUser from "../../../models/kids/KidsUser.js";
 import { publicAsset } from "../../../services/kids/catalog/media.js";
+import { buyerMobileProblem } from "../../../config/kidsDialCodes.js";
 import { KidsError, handle } from "../../../services/kids/errors.js";
 import { checkOpenOrders, confirmOrder, createCartOrder, createOrder, ownedOrder, priceCheckout, resumePayment } from "../../../services/kids/orders/checkout.js";
 import { priceCart } from "../../../services/kids/orders/cart.js";
@@ -48,10 +49,11 @@ const started = (order, checkout) => ({
 export const startOrder = handle(async (req, res) => {
   const { slug, gateway, phone } = createOrderSchema.parse(req.body);
   const user = req.kidsUser;
-  const { order, checkout } = await createOrder({
-    user, slug, gateway,
-    contact: { name: user.name, email: user.email, countryCode: phone ? "+91" : user.countryCode || "+91", phone: phone || user.mobile || "" },
-  });
+  const contact = { name: user.name, email: user.email, countryCode: phone ? "+91" : user.countryCode || "+91", phone: phone || user.mobile || "" };
+  // Every order needs a mobile number, here as at checkout.
+  const problem = buyerMobileProblem(contact.countryCode, contact.phone);
+  if (problem) throw new KidsError(400, contact.phone ? "VALIDATION_ERROR" : "PHONE_REQUIRED", problem, { issues: [{ path: "phone", message: problem }] });
+  const { order, checkout } = await createOrder({ user, slug, gateway, contact });
   // Remember a number given at checkout, so it is asked only once.
   if (phone && !user.mobile) await KidsUser.updateOne({ _id: user._id }, { $set: { mobile: phone, countryCode: "+91" } });
   res.status(201).json(started(order, checkout));
@@ -174,6 +176,7 @@ const lineView = async (l) => ({
   mrpPaise: l.mrpPaise ?? null,
   totalPaise: l.problem ? 0 : l.pricePaise * l.quantity,
   maxPerOrder: l.maxPerOrder ?? null,
+  maxQuantity: l.maxQuantity ?? 0, // the most that can be had right now; 0 = sold out
   freeShipping: Boolean(l.freeShipping),
   cancellable: l.cancellable !== false,
   feeRule: l.feeRule || null, // shown before paying: what cancelling one would cost
@@ -196,6 +199,10 @@ export const cartQuote = handle(async (req, res) => {
     printableOnly: priced.printableOnly,
     totalPaise: priced.totalPaise,
     couponCode: priced.coupon?.code || null,
+    // Lets the cart show the new discount at once when a quantity changes, before the next quote arrives.
+    couponRule: priced.coupon
+      ? { type: priced.coupon.type, value: priced.coupon.value, maxDiscountPaise: priced.coupon.maxDiscountPaise || 0, minOrderPaise: priced.coupon.minOrderPaise || 0 }
+      : null,
     couponError: priced.couponError,
     freeDelivery: priced.freeDelivery,
     offers: priced.offers,

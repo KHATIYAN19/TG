@@ -177,6 +177,7 @@ function Result({ orderId }) {
       {view.state === "paid" && !printed && (
         <>
           <Purchase
+            defaultOpen
             purchase={view.order}
             orderKey={orderKey || undefined}
             getLink={orderKey ? (fileId) => checkoutApi.download(orderId, orderKey, fileId) : undefined}

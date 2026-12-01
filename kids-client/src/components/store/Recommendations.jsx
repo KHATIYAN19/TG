@@ -18,7 +18,7 @@ export default function Recommendations({ like = "", title = "You may also like"
   return (
     <section className={className} aria-label={title}>
       <SectionHeading eyebrow="More to read" title={title} />
-      <ul className="tile-grid">{books.map((b) => <BookTile key={b.slug} book={b} format={format} />)}</ul>
+      <ul className="tile-grid tile-row">{books.map((b) => <BookTile key={b.slug} book={b} format={format} />)}</ul>
     </section>
   );
 }

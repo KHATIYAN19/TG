@@ -11,7 +11,7 @@ import { useSeo } from "../seo/useSeo.js";
 
 export default function FaqPage() {
   const [shop, setShop] = useState(null);
-  useEffect(() => { window.scrollTo(0, 0); storeApi.shop().then(setShop, () => {}); }, []);
+  useEffect(() => { storeApi.shop().then(setShop, () => {}); }, []);
   useSeo(faqSeo({ shop }));
 
   return (

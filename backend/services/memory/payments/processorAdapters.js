@@ -17,7 +17,7 @@ const make = ({ id, label, needsPublicUrl, withClientVerify }) => {
     id,
     label,
     needsPublicUrl,
-    isConfigured: () => Boolean(credentialsFor(id, resolveMode(PRODUCT, id))),
+    isConfigured: () => Boolean(credentialsFor(id, resolveMode(PRODUCT, id), PRODUCT)),
 
     async createCheckout({ order, user, amountPaise, urls }) {
       try {

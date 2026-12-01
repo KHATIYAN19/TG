@@ -10,7 +10,7 @@ import { confirmOrder } from "../../../services/kids/orders/checkout.js";
 import { requestOrderEmail } from "../../../services/kids/orders/orderMail.js";
 import { paymentStatus } from "../../../services/payments/index.js";
 import { isMailQueueEnabled } from "../../../services/mail/mailQueue.js";
-import { REFUND_CAN_START, REFUNDED_SUM, OWED_SUM, checkRefund, feeFor, initiateRefund, refundedPaise } from "../../../services/kids/orders/cancellation.js";
+import { REFUND_CAN_START, REFUNDED_SUM, OWED_SUM, checkRefund, feeFor, initiateRefund, owedPaise, refundedPaise } from "../../../services/kids/orders/cancellation.js";
 import { cancelCartItems, quotePartial } from "../../../services/kids/orders/cartCancel.js";
 import {
   approveReturn, canPayFee, completeRefund, completeReplacement, receiveReturn, refundPreview, refundReturnFee, rejectReturn, shipReplacement, switchToRefund,
@@ -68,6 +68,11 @@ const view = (o) => {
     refundQueuedPaise: o.refundQueuedPaise || 0,
     pastRefunds: (o.refundHistory || []).map((r) => ({ amountPaise: r.amountPaise, gatewayRefundId: r.gatewayRefundId || null, refundedAt: r.refundedAt || null })),
     adminNote: o.adminNote || "",
+    spend: o.spend?.totalPaise === undefined ? null : o.spend.toObject?.() || o.spend,
+    // What the store really keeps: the same sum the profit reports use (services/kids/finance/report.js).
+    salesPaise: o.status === "paid"
+      ? o.amountPaise - refundedPaise(o) - owedPaise(o) + (o.returns || []).reduce((t, r) => t + (r.fee?.status === "paid" ? r.fee.amountPaise : 0), 0)
+      : 0,
     title: o.bundle?.title ? `${o.bundle.title} (bundle of ${o.items.length})` : itemsTitle(o),
     kind: o.kind || "digital",
     quantity: o.items.reduce((t, i) => t + (i.quantity || 1), 0),

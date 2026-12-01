@@ -140,7 +140,7 @@ function ProductShelf() {
           <button key={id} type="button" aria-pressed={sort === id} onClick={() => setSort(id)} className={`min-h-11 shrink-0 rounded-full px-5 font-display font-semibold ${sort === id ? "bg-primary text-on-primary" : "border border-line bg-surface hover:border-primary"}`}>{label}</button>
         ))}
       </div>
-      <ul className="tile-grid md:max-xl:[&>li:nth-child(n+7)]:hidden">{data ? data.products.map((p, i) => <ProductCard key={p.slug} product={p} eager={i < 4} />) : <TileSkeletons count={4} />}</ul>
+      <ul className="tile-grid max-sm:[&>li:nth-child(n+5)]:hidden min-[1200px]:[&>li:nth-child(n+7)]:hidden">{data ? data.products.map((p, i) => <ProductCard key={p.slug} product={p} eager={i < 4} />) : <TileSkeletons count={4} />}</ul>
     </section>
   );
 }
@@ -169,7 +169,7 @@ function BookShelf({ data }) {
             <Button to={`/books/${one.slug}`} variant="buy" size="lg" className="mt-5">Look inside <ArrowRight size={20} weight="bold" aria-hidden="true" /></Button>
           </div>
         </div>
-      ) : <ul className="tile-grid">{books.map((b) => <BookTile key={b.slug} book={b} />)}</ul>}
+      ) : <ul className="tile-grid tile-row">{books.map((b) => <BookTile key={b.slug} book={b} />)}</ul>}
     </section>
   );
 }
@@ -182,7 +182,7 @@ function PrintableShelf() {
   return (
     <section className="container-page pt-16">
       <PrintableBanner action="All printable books" to="/books?format=digital" />
-      <ul className="tile-grid">{books.map((b) => <BookTile key={b.slug} book={b} format="digital" />)}</ul>
+      <ul className="tile-grid tile-row">{books.map((b) => <BookTile key={b.slug} book={b} format="digital" />)}</ul>
     </section>
   );
 }
@@ -225,7 +225,6 @@ export default function HomePage() {
   // The router doesn't scroll to #sections by itself.
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
-    else window.scrollTo(0, 0);
   }, [hash, key]);
 
   const shop = info && !info.failed ? info : null;
@@ -249,7 +248,7 @@ export default function HomePage() {
       <Ages />
       {list.length > 0 && (
         <section className="container-page pt-16">
-          <SectionHeading eyebrow="Better together" title="Book bundles" action="See in Books" to="/books#bundles" />
+          <SectionHeading eyebrow="Better together" title="Book bundles" action="See in Books" to="/books?format=bundles" />
           <CardList>{list.slice(0, 3).map((b) => <BundleCard key={b.slug} bundle={b} />)}</CardList>
         </section>
       )}

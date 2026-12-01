@@ -191,7 +191,7 @@ export const paymentStatus = (product) => {
     ready: Boolean(current.credentials),
     gateways: GATEWAY_IDS.map((id) => {
       const mode = resolveMode(product, id);
-      return { id, mode, configured: Boolean(credentialsFor(id, mode)) };
+      return { id, mode, configured: Boolean(credentialsFor(id, mode, product)) };
     }),
   };
 };
@@ -202,7 +202,7 @@ export const paymentStatus = (product) => {
  */
 export const pickGateway = (product, preferred) => {
   const want = String(preferred || "").trim().toLowerCase();
-  if (want && GATEWAY_IDS.includes(want) && credentialsFor(want, resolveMode(product, want))) return want;
+  if (want && GATEWAY_IDS.includes(want) && credentialsFor(want, resolveMode(product, want), product)) return want;
   return resolvePayment(product).gateway;
 };
 

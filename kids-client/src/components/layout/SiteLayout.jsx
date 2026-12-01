@@ -2,6 +2,7 @@ import { Link, Outlet, useLocation } from "react-router-dom";
 
 import { useAuth } from "../../auth/AuthContext.jsx";
 import { PRODUCT } from "../../config/product.js";
+import { useCartSync } from "../../hooks/useCartSync.js";
 import { AGES } from "../../pages/home/content.js";
 import BottomNav from "./BottomNav.jsx";
 import Header from "./Header.jsx";
@@ -10,7 +11,7 @@ import { POLICIES, policyPath } from "../../pages/legal/content.js";
 import { useNoIndex } from "../../seo/useSeo.js";
 
 const COLUMNS = [
-  { title: "Shop", links: [["Toys & games", "/shop"], ["Books", "/books"], ["Book bundles", "/books#bundles"], ["Help & FAQs", "/faq"]] },
+  { title: "Shop", links: [["Toys & games", "/shop"], ["Books", "/books"], ["Book bundles", "/books?format=bundles"], ["Help & FAQs", "/faq"]] },
   { title: "By age", links: AGES.map(({ range, band }) => [`${range} years`, `/shop?ages=${band}`]) },
 ];
 
@@ -26,6 +27,7 @@ export default function SiteLayout() {
   const { pathname } = useLocation();
   const { status } = useAuth();
   useNoIndex(PRIVATE.test(pathname));
+  useCartSync(pathname);
   // Checkout keeps only its own pay button at the bottom of a phone screen.
   const paying = ["/checkout", "/cart/checkout"].includes(pathname);
   return (

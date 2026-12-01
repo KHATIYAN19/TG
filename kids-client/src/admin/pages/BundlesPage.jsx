@@ -1,166 +1,135 @@
+/* Bundles: printed or printable sets of books sold for one price. */
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Archive, ArrowSquareOut, ArrowUUpLeft, Copy, Eye, EyeSlash, Package, PencilSimple, Plus, Star, Trash } from "@phosphor-icons/react";
 
-import Button from "../ui/Button.jsx";
-import Modal from "../ui/Modal.jsx";
-import { Badge, Empty, PageHeader, Spinner, TableSkeleton, Thumb } from "../ui/index.jsx";
-import { Package, Plus } from "@phosphor-icons/react";
 import { PRODUCT } from "../../config/product.js";
-import { useSubmit } from "../../hooks/useSubmit.js";
-import { rupees, toPaise, toRupeeText } from "../../lib/money.js";
-import { useCatalogMeta } from "../AdminLayout.jsx";
+import { rupees } from "../../lib/money.js";
 import { StatusPill } from "../components/Badges.jsx";
-import { ErrorNote } from "../components/dialogs.jsx";
-import { MoneyField, NumberField, Switch, TextArea, TextField } from "../components/fields.jsx";
-import { ImageSlot } from "../components/uploads.jsx";
+import { KIND_NAME } from "../components/BundleBooks.jsx";
+import { ConfirmDialog, DeleteDialog, ErrorNote } from "../components/dialogs.jsx";
 import { adminApi } from "../lib/api.js";
+import Button from "../ui/Button.jsx";
+import { Badge, Empty, Menu, MenuDivider, MenuItem, PageHeader, Pagination, SearchInput, TableSkeleton, Tabs, Thumb, date, useRowLink } from "../ui/index.jsx";
+import { useList } from "../ui/useList.js";
 
-const EMPTY = { title: "", description: "", badge: "", price: "", sku: "", maxPerOrder: "3", freeShipping: false, books: [], cover: null };
+const TABS = [["", "All"], ["published", "Published"], ["draft", "Drafts"], ["archived", "Archived"], ["trash", "Trash"]];
 
-const toForm = (b) => ({
-  title: b.title, description: b.description || "", badge: b.merchandising?.badge || "",
-  price: toRupeeText(b.formats.physical.pricePaise), books: b.books.map((x) => x.id),
-  sku: b.formats.physical.sku || "", maxPerOrder: String(b.formats.physical.maxPerOrder || 3), freeShipping: Boolean(b.formats.physical.freeShipping),
-  cover: b.media.cover ? { ...b.media.cover, alt: b.media.cover.alt || "", fileName: b.media.cover.fileName || "" } : null,
-});
+const fetcher = ({ tab, search, format, page }) =>
+  adminApi.bundles({ search, format, page, sort: "updated", ...(tab === "trash" ? { trash: "true" } : { status: tab }) });
 
-/* Printed bundles: pick the books, set one price, add a cover, publish. Stock comes from the books. */
-function Editor({ bundle, onSaved, onClose }) {
-  const meta = useCatalogMeta();
-  const [form, setForm] = useState(bundle ? toForm(bundle) : EMPTY);
-  const [books, setBooks] = useState(null);
-  const [loadError, setLoadError] = useState(null);
-  const { busy, errors, failure, run } = useSubmit();
-  const set = (field) => (value) => setForm((f) => ({ ...f, [field]: typeof value === "function" ? value(f[field]) : value }));
+/* A published bundle with offer dates may not be on show today. */
+const offerBadge = ({ status, offer }) => {
+  const now = Date.now();
+  if (offer?.endsAt && new Date(offer.endsAt) <= now) return <Badge tone="red">Offer ended {date(offer.endsAt)}</Badge>;
+  if (offer?.startsAt && new Date(offer.startsAt) > now) return <Badge tone="blue">Starts {date(offer.startsAt)}</Badge>;
+  return offer?.endsAt && status === "published" ? <Badge tone="amber">Ends {date(offer.endsAt)}</Badge> : null;
+};
 
-  useEffect(() => { adminApi.books({ status: "published", format: "physical", limit: 100, sort: "title" }).then((r) => setBooks(r.books), setLoadError); }, []);
-
-  const chosen = (books || []).filter((b) => form.books.includes(b.id));
-  const separate = chosen.reduce((t, b) => t + (b.physical?.pricePaise ?? 0), 0);
-
-  const save = (publish) => {
-    const pricePaise = toPaise(form.price);
-    run(async () => {
-      const cover = form.cover ? { key: form.cover.key, fileName: form.cover.fileName, alt: form.cover.alt } : null;
-      const body = {
-        title: form.title.trim(), description: form.description.trim(), books: form.books,
-        media: { cover }, merchandising: { badge: form.badge.trim() },
-        formats: {
-          physical: { enabled: true, pricePaise, sku: form.sku.trim().toUpperCase() || null, maxPerOrder: Number(form.maxPerOrder) || 1, freeShipping: form.freeShipping },
-          digital: { enabled: false },
-        },
-      };
-      let saved = bundle
-        ? (await adminApi.updateBundle(bundle.id, { ...body, version: bundle.version })).bundle
-        : (await adminApi.createBundle(body)).bundle;
-      onSaved(saved);
-      if (publish && saved.status !== "published") {
-        saved = (await adminApi.bundleAction(saved.id, "publish")).bundle;
-        onSaved(saved);
-      }
-      onClose();
-    }, {
-      ...(form.title.trim() ? {} : { title: "Add a title" }),
-      ...(pricePaise === null ? { price: "Enter a valid price" } : {}),
-      ...(form.books.length >= 2 ? {} : { books: "Choose at least 2 books" }),
-      ...(/^\d*$/.test(form.maxPerOrder) && Number(form.maxPerOrder) >= 1 && Number(form.maxPerOrder) <= 100 ? {} : { maxPerOrder: "A whole number from 1 to 100" }),
-    });
-  };
-
-  return (
-    <Modal drawer title={bundle ? "Edit bundle" : "New bundle"} text="Printed books sold together as one set" onClose={onClose}>
-      <form noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(false); }}>
-        <TextField label="Title" maxLength={160} value={form.title} onChange={set("title")} error={errors.title} />
-        <TextArea label="Description" rows={4} max={5000} value={form.description} onChange={set("description")} error={errors.description} hint="At least 30 characters to publish." />
-
-        <fieldset>
-          <legend className="mb-1.5 text-sm font-bold">Books in this bundle ({form.books.length})</legend>
-          {loadError && <ErrorNote error={loadError} />}
-          {!books && !loadError && <Spinner label="Loading books" />}
-          {books?.length === 0 && <p className="text-sm text-muted">Publish at least two books with a printed copy first.</p>}
-          <ul className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-line p-2">
-            {books?.map((b) => (
-              <li key={b.id}>
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-surface-2">
-                  <input type="checkbox" className="h-5 w-5 accent-[rgb(var(--primary))]" checked={form.books.includes(b.id)}
-                    onChange={(e) => set("books")((list) => (e.target.checked ? [...list, b.id] : list.filter((x) => x !== b.id)))} />
-                  <span className="text-sm font-bold">{b.title}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-          {errors.books && <p className="mt-1 text-sm font-bold text-danger">{errors.books}</p>}
-        </fieldset>
-
-        <MoneyField label="Bundle price" value={form.price} onChange={set("price")} error={errors.price || errors["formats.physical.pricePaise"]}
-          hint={separate ? `Bought one by one: ${rupees(separate)}` : "One price for all the books."} />
-        <TextField label="SKU (your stock code, needed to publish)" autoCapitalize="characters" maxLength={40} value={form.sku} onChange={(v) => set("sku")(v.toUpperCase())} error={errors.sku || errors["formats.physical.sku"]} />
-        <NumberField label="Most sets one buyer can order" value={form.maxPerOrder} onChange={set("maxPerOrder")} error={errors.maxPerOrder} />
-        <Switch label="Ships free" hint="The cart is delivery-free when every item in it ships free." checked={form.freeShipping} onChange={set("freeShipping")} />
-        <p className="text-[13px] text-muted">Stock is the scarcest of the books. Cancellation fees and refund or replacement days follow the books: a set offers only what every book in it offers, within the shortest time. A set is cancelled or returned whole.</p>
-        <TextField label="Badge" optional maxLength={30} value={form.badge} onChange={set("badge")} />
-        <ImageSlot label="Bundle cover" hint="Needed to publish. JPG, PNG or WebP." value={form.cover} onChange={set("cover")} rules={meta.uploads} error={errors["media.cover"]} />
-
-        {failure && <ErrorNote error={failure} />}
-        <div className="grid grid-cols-2 gap-3">
-          <Button type="submit" variant="outline" busy={busy}>Save</Button>
-          <Button type="button" busy={busy} onClick={() => save(true)}>{bundle?.status === "published" ? "Save changes" : "Save and publish"}</Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
+const setsLeft = (b) => (b.kind === "digital" ? "Download" : b.pricing.physical.stock === null ? "No limit" : b.pricing.physical.stock);
 
 export default function BundlesPage() {
-  const [bundles, setBundles] = useState(null);
-  const [failure, setFailure] = useState(null);
-  const [editing, setEditing] = useState(null); // null = closed, {} = new
+  const list = useList(fetcher, { tab: "", search: "", format: "", page: 1 });
+  const { query, data, loading, failure } = list;
+  const rowLink = useRowLink();
+  const [error, setError] = useState(null);
+  const [dialog, setDialog] = useState(null);
+  useEffect(() => { document.title = `Bundles | ${PRODUCT.name} admin`; }, []);
 
-  const load = useCallback(() => { adminApi.bundles().then((r) => { setBundles(r.bundles); setFailure(null); }, setFailure); }, []);
-  useEffect(() => { document.title = `Bundles | ${PRODUCT.name} admin`; load(); }, [load]);
+  const act = useCallback(async (task) => {
+    setError(null);
+    try { await task(); await list.load(); } catch (e) { setError(e); window.scrollTo(0, 0); }
+  }, [list]);
 
-  const act = async (work) => {
-    setFailure(null);
-    try { await work(); load(); } catch (error) { setFailure(error); window.scrollTo(0, 0); }
-  };
-  const open = (id) => adminApi.bundle(id).then((r) => setEditing({ bundle: r.bundle }), setFailure);
+  const bundles = data?.bundles || [];
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Bundles" text="Two or more printed books sold together as one set." actions={<Button type="button" onClick={() => setEditing({})}><Plus size={16} weight="bold" aria-hidden="true" /> New bundle</Button>} />
-      {failure && <ErrorNote error={failure} />}
+      <PageHeader title="Bundles" text="Two or more books sold together for one price: a printed set or a printable one."
+        actions={<Button to="/admin/bundles/new"><Plus size={16} weight="bold" aria-hidden="true" /> New bundle</Button>} />
+      {(failure || error) && <ErrorNote error={failure || error} />}
+
       <section className="card overflow-hidden">
-        {!bundles && !failure && <TableSkeleton rows={4} />}
-        {bundles?.length === 0 && <Empty icon={Package} title="No bundles yet" text="Choose two or more books and sell them for one price." />}
-        {bundles?.length > 0 && (
-          <div className="overflow-x-auto">
+        <Tabs label="Status" value={query.tab} onChange={(tab) => list.filter({ tab })} items={TABS} />
+        <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
+          <SearchInput label="Search bundles" placeholder="Search title or SKU" value={list.search} onChange={list.setSearch} className="min-w-56 flex-1" />
+          <select aria-label="Kind" className="field !w-auto" value={query.format} onChange={(e) => list.filter({ format: e.target.value })}>
+            <option value="">All kinds</option>
+            <option value="physical">Printed sets</option>
+            <option value="digital">Printable sets</option>
+          </select>
+        </div>
+
+        {loading && !data && <TableSkeleton rows={4} />}
+        {!loading && !failure && bundles.length === 0 && (
+          <Empty icon={Package} title="No bundles here" text="Choose two or more books and sell them for one price.">
+            <Button to="/admin/bundles/new" size="sm">New bundle</Button>
+          </Empty>
+        )}
+        {bundles.length > 0 && (
+          <div className={`overflow-x-auto ${loading ? "opacity-60" : ""}`}>
             <table className="table">
-              <thead><tr><th>Bundle</th><th>Status</th><th className="!text-right">Price</th><th className="!text-right">Actions</th></tr></thead>
+              <thead><tr><th>Bundle</th><th>Kind</th><th>Status</th><th className="!text-right">Price</th><th>Sets</th><th className="!text-right">Sold</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
-                {bundles.map((b) => (
-                  <tr key={b.id}>
-                    <td data-label="Bundle"><span className="flex items-center gap-4 text-left"><Thumb cover={b.cover} size="lg" /><span className="min-w-0"><strong className="block break-words text-[15px] font-semibold">{b.title}</strong><span className="block text-[13px] text-muted">{b.bookCount} books: {b.bookTitles.join(", ")}</span>{b.needsAttention && <span className="mt-1 block"><Badge tone="red">Needs attention: open to fix</Badge></span>}</span></span></td>
-                    <td data-label="Status"><StatusPill status={b.status} /></td>
-                    <td data-label="Price" className="num text-right text-[15px] font-bold">{rupees(b.pricing.physical.pricePaise)}</td>
-                    <td data-label="Actions">
-                      <span className="flex flex-wrap justify-end gap-1.5">
-                        <Button type="button" size="sm" variant="outline" onClick={() => open(b.id)}>Edit</Button>
-                        {b.status === "published"
-                          ? <Button type="button" size="sm" variant="outline" onClick={() => act(() => adminApi.bundleAction(b.id, "unpublish"))}>Unpublish</Button>
-                          : <Button type="button" size="sm" onClick={() => act(() => adminApi.bundleAction(b.id, "publish"))}>Publish</Button>}
-                        <Button type="button" size="sm" variant="dangerOutline" onClick={() => window.confirm(`Move "${b.title}" to the trash?`) && act(() => adminApi.trashBundle(b.id))}>Trash</Button>
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {bundles.map((b) => {
+                  const price = b.pricing[b.kind];
+                  const trashed = Boolean(b.deletedAt);
+                  return (
+                    <tr key={b.id} {...(trashed ? {} : rowLink(`/admin/bundles/${b.id}`))}>
+                      <td data-label="Bundle">
+                        <span className="flex items-start gap-3 text-left">
+                          <Thumb cover={b.cover} size="lg" />
+                          <span className="min-w-0">
+                            {trashed
+                              ? <strong className="block break-words text-[15px] font-semibold">{b.title}</strong>
+                              : <Link to={`/admin/bundles/${b.id}`} className="block break-words text-[15px] font-semibold hover:text-primary">{b.isFeatured && <Star size={13} weight="fill" className="mr-1 inline text-primary" aria-label="Featured" />}{b.title}</Link>}
+                            <span className="block text-xs text-muted">{b.bookCount} books: {b.bookTitles.join(", ")}</span>
+                            <span className="mt-1.5 flex gap-1">{b.bookCovers.map((x) => <span key={x.id} title={x.title}><Thumb cover={x.cover} size="sm" /></span>)}</span>
+                            {b.needsAttention && <span className="mt-1.5 block"><Badge tone="red">Needs attention: open to fix</Badge></span>}
+                          </span>
+                        </span>
+                      </td>
+                      <td data-label="Kind"><Badge tone={b.kind === "digital" ? "purple" : "blue"}>{KIND_NAME[b.kind] === "printed" ? "Printed" : "Printable"}</Badge></td>
+                      <td data-label="Status"><span className="flex flex-wrap gap-1.5"><StatusPill status={trashed ? "trash" : b.status} />{!trashed && offerBadge(b)}</span></td>
+                      <td data-label="Price" className="num text-right"><span><strong>{rupees(price.pricePaise)}</strong>{price.savingsPaise > 0 && <span className="block text-xs text-success">Saves {price.savingsPercent}%</span>}</span></td>
+                      <td data-label="Sets" className="num">{setsLeft(b)}</td>
+                      <td data-label="Sold" className="num text-right">{b.unitsSold}</td>
+                      <td data-label="Actions" className="text-right">
+                        <Menu label={`Actions for ${b.title}`}>
+                          {trashed ? (
+                            <>
+                              <MenuItem Icon={ArrowUUpLeft} onClick={() => act(() => adminApi.bundleAction(b.id, "restore"))}>Restore</MenuItem>
+                              <MenuItem Icon={Trash} danger onClick={() => setDialog({ type: "delete", bundle: b })}>Delete permanently</MenuItem>
+                            </>
+                          ) : (
+                            <>
+                              <MenuItem Icon={PencilSimple} to={`/admin/bundles/${b.id}`}>Edit</MenuItem>
+                              {b.status === "published"
+                                ? <MenuItem Icon={EyeSlash} onClick={() => act(() => adminApi.bundleAction(b.id, "unpublish"))}>Unpublish</MenuItem>
+                                : <MenuItem Icon={Eye} onClick={() => act(() => adminApi.bundleAction(b.id, "publish"))}>Publish</MenuItem>}
+                              {b.status === "published" && <MenuItem Icon={ArrowSquareOut} onClick={() => window.open(`/bundles/${b.slug}`, "_blank", "noopener")}>View in shop</MenuItem>}
+                              <MenuItem Icon={Star} onClick={() => act(() => adminApi.bulkBundles([b.id], b.isFeatured ? "unfeature" : "feature"))}>{b.isFeatured ? "Stop featuring" : "Feature"}</MenuItem>
+                              <MenuItem Icon={Copy} onClick={() => act(() => adminApi.bundleAction(b.id, "duplicate"))}>Duplicate</MenuItem>
+                              {b.status !== "archived" && <MenuItem Icon={Archive} onClick={() => act(() => adminApi.bundleAction(b.id, "archive"))}>Archive</MenuItem>}
+                              <MenuDivider />
+                              <MenuItem Icon={Trash} danger onClick={() => setDialog({ type: "trash", bundle: b })}>Move to trash</MenuItem>
+                            </>
+                          )}
+                        </Menu>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
+        <Pagination page={data?.page} pages={data?.pages} total={data?.total} onPage={list.setPage} />
       </section>
-      {editing && (
-        <Editor key={editing.bundle?.id || "new"} bundle={editing.bundle} onClose={() => setEditing(null)}
-          onSaved={(saved) => { load(); setEditing((e) => e && { bundle: saved }); }} />
-      )}
+
+      {dialog?.type === "trash" && <ConfirmDialog title="Move to trash?" text={`“${dialog.bundle.title}” leaves the shop. You can restore it later.`} confirmLabel="Move to trash"
+        onConfirm={async () => { await adminApi.trashBundle(dialog.bundle.id); await list.load(); }} onClose={() => setDialog(null)} />}
+      {dialog?.type === "delete" && <DeleteDialog book={dialog.bundle} remove={adminApi.deleteBundle} onDone={() => list.load()} onClose={() => setDialog(null)} />}
     </div>
   );
 }

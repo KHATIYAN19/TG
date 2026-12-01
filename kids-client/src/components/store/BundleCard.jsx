@@ -1,10 +1,9 @@
-/* A set of printed books: their covers fanned out, what's inside, what you save, and one button for the cart. */
+/* A printed or printable set: its covers fanned out, what's inside, what you save, and one button to buy it. */
 import { Link } from "react-router-dom";
 import { CheckCircle, Package } from "@phosphor-icons/react";
 
 import { rupees } from "../../lib/money.js";
-import AddToCart from "../shop/AddToCart.jsx";
-import Button from "../ui/Button.jsx";
+import BundleAction from "./BundleAction.jsx";
 import SmartImage from "./SmartImage.jsx";
 
 const SHOWN = 3;
@@ -25,7 +24,7 @@ function Picture({ bundle }) {
   );
 }
 
-export const CardList = ({ children, className = "", ...props }) => <ul className={`grid gap-5 md:grid-cols-2 xl:grid-cols-3 ${className}`} {...props}>{children}</ul>;
+export const CardList = ({ children, className = "", ...props }) => <ul className={`grid gap-5 sm:grid-cols-2 min-[1200px]:grid-cols-3 ${className}`} {...props}>{children}</ul>;
 
 export default function BundleCard({ bundle }) {
   const to = `/bundles/${bundle.slug}`;
@@ -34,7 +33,7 @@ export default function BundleCard({ bundle }) {
     <li className="flex flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-card transition hover:-translate-y-1 hover:shadow-soft">
       <Link to={to} tabIndex={-1} aria-hidden="true" className="relative block aspect-[16/10] bg-sun-soft">
         <Picture bundle={bundle} />
-        <span className="absolute left-3 top-3 rounded-full bg-primary px-3 py-1 text-xs font-extrabold text-on-primary">Bundle of {bundle.bookCount} books</span>
+        <span className="absolute left-3 top-3 rounded-full bg-primary px-3 py-1 text-xs font-extrabold text-on-primary">{bundle.format === "digital" ? "Printable set" : "Printed set"} · {bundle.bookCount} books</span>
         {bundle.discountPercent > 0 && <span className="absolute right-3 top-3 rounded-full bg-sale px-2.5 py-1 text-xs font-extrabold text-on-cta">−{bundle.discountPercent}%</span>}
       </Link>
       <div className="flex flex-1 flex-col p-5">
@@ -52,12 +51,7 @@ export default function BundleCard({ bundle }) {
             {bundle.savingsPaise > 0 && <s className="text-muted">{rupees(bundle.separatePaise)}</s>}
           </p>
           {bundle.savingsPaise > 0 && <p className="text-sm font-extrabold text-success">You save {rupees(bundle.savingsPaise)}</p>}
-          <div className="mt-3 grid grid-cols-[auto_1fr] items-start gap-2">
-            <Button to={to} variant="outline" size="sm">Details</Button>
-            {bundle.canBuy
-              ? <AddToCart kind="bundle" slug={bundle.slug} title={bundle.title} max={bundle.maxPerOrder} size="sm" />
-              : <Button type="button" variant="outline" size="sm" block disabled>{bundle.soldOut ? "Sold out" : "Not on sale now"}</Button>}
-          </div>
+          <div className="mt-3"><BundleAction bundle={bundle} /></div>
         </div>
       </div>
     </li>

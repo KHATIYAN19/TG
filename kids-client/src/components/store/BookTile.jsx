@@ -24,7 +24,7 @@ export default function BookTile({ book, eager, format }) {
       note={!printable && shown?.availability === "few_left" ? "Only a few left" : ""}
     >
       {shown?.canBuy
-        ? <AddToCart kind={printable ? "printable" : "book"} slug={book.slug} title={book.title} max={printable ? 1 : undefined} size="sm" />
+        ? <AddToCart kind={printable ? "printable" : "book"} slug={book.slug} title={book.title} max={printable ? 1 : shown.maxPerOrder} size="sm" />
         : <Button to={to} variant="outline" size="sm" block>{shown?.availability === "out_of_stock" ? "Sold out · View" : "View book"}</Button>}
       {!printable && book.digital?.canBuy && (
         <Link to={`/books/${book.slug}?format=printable`} className="mt-2 flex min-h-9 items-center justify-center gap-1.5 rounded-full bg-grape-soft px-3 text-center text-xs font-extrabold text-primary hover:underline">

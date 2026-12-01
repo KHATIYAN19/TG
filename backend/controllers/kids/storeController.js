@@ -11,9 +11,10 @@ import KidsBook from "../../models/kids/KidsBook.js";
 import KidsVideo from "../../models/kids/KidsVideo.js";
 import { KidsError, handle } from "../../services/kids/errors.js";
 import { publicAsset } from "../../services/kids/catalog/media.js";
+import { bundleKind } from "../../services/kids/catalog/rules.js";
 import { escapeRegex } from "../../services/kids/catalog/common.js";
 import { videoView } from "../../services/kids/video/playback.js";
-import { bookPrice, bundleBooks, hasStock, isBundleBuyable, isBuyable, isPhysicalBuyable, liveBundle, liveBundleFilter, printablePolicy } from "../../services/kids/orders/products.js";
+import { bookPrice, buyableLimit, bundleBooks, hasStock, isBundleBuyable, isBuyable, isPhysicalBuyable, liveBundle, liveBundleFilter, printablePolicy } from "../../services/kids/orders/products.js";
 import { ratingView } from "../../services/kids/reviews.js";
 import { bookFeeRule, bundleSale, returnPolicyOf } from "../../services/kids/orders/cart.js";
 import KidsBundle from "../../models/kids/KidsBundle.js";
@@ -42,7 +43,7 @@ const image = async (asset, fallbackAlt) => {
   return { url: a.url, srcset: a.srcset, width: a.width, height: a.height, placeholder: a.placeholder, alt: a.alt || fallbackAlt };
 };
 
-/* A shopper learns whether it can be had, not how many are in the warehouse. */
+/* A shopper learns the exact number only when fewer are left than one order may have (maxPerOrder). */
 const availability = (p) => {
   if (!p.trackStock) return "in_stock";
   if (p.stock <= 0) return p.allowBackorder ? "backorder" : "out_of_stock";
@@ -76,7 +77,7 @@ const card = async (book, settings) => {
     cover: await image(book.media.cover, `Cover of ${book.title}`),
     // A few inside pictures for the card. Public gallery pictures only, never the paid files.
     peeks: (await Promise.all(book.media.gallery.slice(0, 4).map((a, i) => image(a, `${book.title}, picture ${i + 1}`)))).filter(Boolean),
-    physical: physical.enabled ? { ...prices(physical), availability: availability(physical), canBuy: isPhysicalBuyable(book, settings) } : null,
+    physical: physical.enabled ? { ...prices(physical), availability: availability(physical), canBuy: isPhysicalBuyable(book, settings), maxPerOrder: buyableLimit(physical, physical.maxPerOrder) } : null,
     digital: digital.enabled ? { ...prices(digital, digital.isFree), isFree: digital.isFree, canBuy: isBuyable(book, settings) } : null,
   };
 };
@@ -143,7 +144,7 @@ const detail = async (book) => {
           ...prices(physical),
           availability: availability(physical),
           canBuy: isPhysicalBuyable(book, settings), // printed copies can be ordered now
-          maxPerOrder: physical.maxPerOrder,
+          maxPerOrder: buyableLimit(physical, physical.maxPerOrder),
           binding: physical.binding,
           paperType: physical.paperType,
           isColorPrint: physical.isColorPrint,
@@ -195,8 +196,11 @@ const ORDER = {
   price_high: { fromPrice: -1, _id: 1 },
 };
 
-export const storeBooks = handle(async (req, res) => {
-  const query = listSchema.parse(req.query);
+/* The shop's filters as a database query on books. */
+const SEARCHED = ["title", "subtitle", "authors", "categories", "tags", "audience.themes"];
+const searchPattern = (text) => new RegExp(escapeRegex(text), "i");
+
+const bookMatch = (query) => {
   const match = { ...VISIBLE };
 
   if (query.category) match.categories = query.category;
@@ -209,29 +213,41 @@ export const storeBooks = handle(async (req, res) => {
     match["audience.ageMax"] = { $gte: low };
   }
   if (query.search) {
-    const pattern = new RegExp(escapeRegex(query.search), "i");
-    match.$or = ["title", "subtitle", "authors", "categories", "tags", "audience.themes"].map((f) => ({ [f]: pattern }));
+    const pattern = searchPattern(query.search);
+    match.$or = SEARCHED.map((f) => ({ [f]: pattern }));
   }
+  return match;
+};
 
-  // "From" price: the cheapest way to get the book (or the price in the chosen format).
+/* "From" price: the cheapest way to get the book (or the price in the chosen format). */
+const sortedBooks = (match, { format, sort }, stages = []) => {
   const priceIn = (name) => ({ $cond: [`$formats.${name}.enabled`, `$formats.${name}.pricePaise`, null] });
-  const fromPrice = query.format ? priceIn(query.format) : { $min: [priceIn("physical"), priceIn("digital")] };
+  const fromPrice = format ? priceIn(format) : { $min: [priceIn("physical"), priceIn("digital")] };
+  return KidsBook.aggregate([
+    { $match: match },
+    { $addFields: { fromPrice, featuredRank: { $cond: ["$merchandising.isFeatured", 0, 1] } } },
+    { $sort: ORDER[sort] },
+    ...stages,
+    { $project: { _id: 1, fromPrice: 1, publishedAt: 1 } },
+  ]);
+};
+
+/* Whole book documents, in the order of `ids`. */
+const booksInOrder = async (ids) => {
+  const docs = await KidsBook.find({ _id: { $in: ids } });
+  const byId = new Map(docs.map((d) => [String(d._id), d]));
+  return ids.map((id) => byId.get(String(id))).filter(Boolean);
+};
+
+export const storeBooks = handle(async (req, res) => {
+  const query = listSchema.parse(req.query);
+  const match = bookMatch(query);
 
   const [rows, total] = await Promise.all([
-    KidsBook.aggregate([
-      { $match: match },
-      { $addFields: { fromPrice, featuredRank: { $cond: ["$merchandising.isFeatured", 0, 1] } } },
-      { $sort: ORDER[query.sort] },
-      { $skip: (query.page - 1) * query.limit },
-      { $limit: query.limit },
-      { $project: { _id: 1 } },
-    ]),
+    sortedBooks(match, query, [{ $skip: (query.page - 1) * query.limit }, { $limit: query.limit }]),
     KidsBook.countDocuments(match),
   ]);
-
-  const docs = await KidsBook.find({ _id: { $in: rows.map((r) => r._id) } });
-  const byId = new Map(docs.map((d) => [String(d._id), d]));
-  const books = await cards(rows.map((r) => byId.get(String(r._id))).filter(Boolean));
+  const books = await cards(await booksInOrder(rows.map((r) => r._id)));
 
   res.json({ success: true, books, total, page: query.page, pages: Math.ceil(total / query.limit) });
 });
@@ -257,7 +273,9 @@ export const storeBook = handle(async (req, res) => {
       .sort({ "merchandising.position": 1, publishedAt: -1 }).limit(4);
   }
 
-  res.json({ success: true, book: await detail(book), related: await cards(related) });
+  const bundles = await shelfBundles({ format: "any", settings: await getStoreSettings(), match: { books: book._id }, limit: 6 });
+
+  res.json({ success: true, book: { ...(await detail(book)), bundles }, related: await cards(related) });
 });
 
 /* A few books to look at next: ones like `like` first, then the shop's picks. */
@@ -284,17 +302,26 @@ export const recommendations = handle(async (req, res) => {
   res.json({ success: true, books: await Promise.all(picked.map((b) => card(b, settings))) });
 });
 
-/* ---------- bundles (digital: one payment, every book's files) ---------- */
+/* ---------- bundles: a printed set (one parcel) or a printable one (one payment, every book's files) ---------- */
 
 const bundleCard = async (bundle, books, settings) => {
   const price = bundle.formats.digital.pricePaise;
   const separate = books.reduce((t, b) => t + bookPrice(b), 0);
+  const covers = await Promise.all(books.map((b) => image(b.media.cover, `Cover of ${b.title}`)));
+  // The tightest of the books' limits (0 = no limit), so the page never promises more than a book gives.
+  const tightest = (key) => Math.min(...books.map((b) => b.formats.digital[key] || Infinity));
+  const limit = (key) => (Number.isFinite(tightest(key)) ? tightest(key) : 0);
   return {
+    format: "digital",
+    accessDays: limit("accessDays"),
+    maxDownloads: limit("maxDownloads"),
+    // Every book in the set, in order. A book sold only inside bundles has no page to link to.
+    items: books.map((b, i) => ({ title: b.title, slug: b.merchandising.soldIndividually !== false ? b.slug : null, cover: covers[i] })),
     slug: bundle.slug,
     title: bundle.title,
     subtitle: bundle.subtitle,
     summary: bundle.description.length > 220 ? `${bundle.description.slice(0, 217).trimEnd()}…` : bundle.description,
-    covers: (await Promise.all(books.slice(0, 4).map((b) => image(b.media.cover, `Cover of ${b.title}`)))).filter(Boolean),
+    covers: covers.slice(0, 4).filter(Boolean),
     badge: bundle.merchandising.badge || "",
     cover: await image(bundle.media.cover, `Cover of ${bundle.title}`),
     bookCount: books.length,
@@ -312,6 +339,7 @@ const printedBundle = async (bundle, books, settings) => {
   const { stock, books: _, feeRule, returnPolicy, ...sale } = bundleSale(bundle, books, true, settings);
   return {
     ...(await bundleCard(bundle, books, settings)),
+    format: "physical",
     pricePaise: sale.pricePaise,
     separatePaise: sale.separatePaise,
     mrpPaise: sale.mrpPaise,
@@ -319,7 +347,7 @@ const printedBundle = async (bundle, books, settings) => {
     discountPercent: sale.separatePaise > sale.pricePaise ? Math.round(((sale.separatePaise - sale.pricePaise) * 100) / sale.separatePaise) : 0,
     canBuy: Boolean(sale.listed && settings.shop.cartEnabled && hasStock(stock)),
     soldOut: !hasStock(stock),
-    maxPerOrder: sale.maxPerOrder,
+    maxPerOrder: buyableLimit(stock, sale.maxPerOrder),
     freeShipping: sale.freeShipping,
     cancellable: sale.cancellable && settings.cancellation.buyerCanCancel,
     dispatchDays: sale.dispatchDays,
@@ -328,20 +356,107 @@ const printedBundle = async (bundle, books, settings) => {
   };
 };
 
-const bundleQuery = z.strictObject({ format: z.enum(FORMATS).default("digital") });
-const bundleView = (format) => (format === "physical" ? printedBundle : bundleCard);
+const bundleQuery = z.strictObject({ format: z.enum([...FORMATS, "any"]).default("digital") });
+const bundleViewFor = (format) => (format === "physical" ? printedBundle : bundleCard);
+
+/* Live bundles as shop cards, in the shop's order. One that is missing a book is left out. */
+const shelfBundles = async ({ format, settings, match = {}, limit = 48 }) => {
+  const found = await KidsBundle.find({ ...liveBundleFilter(new Date(), format), ...match })
+    .sort({ "merchandising.isFeatured": -1, "merchandising.position": 1, publishedAt: -1 }).limit(limit);
+  const views = await Promise.all(found.map(async (bundle) => {
+    const kind = format === "any" ? bundleKind(bundle) : format;
+    const { books, complete } = await bundleBooks(bundle, kind);
+    return complete ? bundleViewFor(kind)(bundle, books, settings) : null;
+  }));
+  return views.filter(Boolean);
+};
 
 export const storeBundles = handle(async (req, res) => {
   const { format } = bundleQuery.parse(req.query);
-  const settings = await getStoreSettings();
-  const found = await KidsBundle.find(liveBundleFilter(new Date(), format))
-    .sort({ "merchandising.isFeatured": -1, "merchandising.position": 1, publishedAt: -1 }).limit(48);
-  const live = [];
-  for (const bundle of found) {
-    const { books, complete } = await bundleBooks(bundle, format);
-    if (complete) live.push(await bundleView(format)(bundle, books, settings));
-  }
-  res.json({ success: true, bundles: live });
+  res.json({ success: true, bundles: await shelfBundles({ format, settings: await getStoreSettings() }) });
+});
+
+/* ---------- the books page: books and bundles on one shelf ---------- */
+
+const shelfSchema = listSchema.extend({ format: z.enum([...FORMATS, "bundles"]).optional() });
+
+/*
+  A set matches when one of its books passes every chosen filter. A search may also name the set itself.
+*/
+const setMatches = ({ bundle, books }, query) => {
+  const [low, high] = query.ages ? query.ages.split("-").map(Number) : [];
+  const pattern = query.search && searchPattern(query.search);
+  const named = pattern && [bundle.title, bundle.subtitle].some((text) => pattern.test(text || ""));
+  return books.some((b) =>
+    (!query.category || b.categories.includes(query.category)) &&
+    (!query.language || b.languages.includes(query.language)) &&
+    (!query.bookType || b.bookType === query.bookType) &&
+    (!query.ages || (b.audience.ageMin <= high && b.audience.ageMax >= low)) &&
+    (!pattern || named || SEARCHED.some((path) => [path.split(".").reduce((v, key) => v?.[key], b)].flat().some((text) => pattern.test(text || ""))))
+  );
+};
+
+/* Live, complete sets that pass the filters, in the shop's own order. `format` empty = either kind. */
+const matchingSets = async (query, format) => {
+  const found = await KidsBundle.find(liveBundleFilter(new Date(), format || "any"))
+    .sort({ "merchandising.isFeatured": -1, "merchandising.position": 1, publishedAt: -1, _id: 1 }).limit(200);
+  const sets = await Promise.all(found.map(async (bundle) => {
+    const kind = format || bundleKind(bundle);
+    // With a format chosen, an old set with both kinds on is only listed under the one it is shown as.
+    if (kind !== bundleKind(bundle)) return null;
+    const { books, complete } = await bundleBooks(bundle, kind);
+    return complete ? { bundle, books, kind, fromPrice: bundle.formats[kind].pricePaise, publishedAt: bundle.publishedAt } : null;
+  }));
+  return sets.filter(Boolean).filter((set) => setMatches(set, query));
+};
+
+const time = (row) => row.publishedAt?.getTime() || 0;
+const BY = {
+  newest: (a, b) => time(b) - time(a),
+  price_low: (a, b) => a.fromPrice - b.fromPrice,
+  price_high: (a, b) => b.fromPrice - a.fromPrice,
+};
+
+/*
+  Books and sets in one list. Sorted by price or date, they mix strictly by that. "Recommended" keeps each
+  side's own order and puts a set after the first two books, then after every three, so sets are never
+  all left on the last page.
+*/
+const mix = (books, sets, sort) => {
+  if (BY[sort]) return [...books, ...sets].sort(BY[sort]);
+  const out = [];
+  let next = 0;
+  books.forEach((book, i) => {
+    out.push(book);
+    if (i % 3 === 1 && next < sets.length) out.push(sets[next++]);
+  });
+  return [...out, ...sets.slice(next)];
+};
+
+export const storeShelf = handle(async (req, res) => {
+  const query = shelfSchema.parse(req.query);
+  const onlySets = query.format === "bundles";
+  const format = onlySets ? undefined : query.format;
+  const [rows, sets, settings] = await Promise.all([
+    onlySets ? [] : sortedBooks(bookMatch({ ...query, format }), { format, sort: query.sort }),
+    matchingSets(query, format),
+    getStoreSettings(),
+  ]);
+
+  const all = mix(rows, sets, query.sort);
+  const shown = all.slice((query.page - 1) * query.limit, query.page * query.limit);
+  const docs = await booksInOrder(shown.filter((x) => !x.bundle).map((x) => x._id));
+  const byId = new Map(docs.map((d) => [String(d._id), d]));
+  const items = await Promise.all(shown.map(async (x) => {
+    if (x.bundle) return { type: "bundle", ...(await bundleViewFor(x.kind)(x.bundle, x.books, settings)) };
+    const book = byId.get(String(x._id));
+    return book ? { type: "book", ...(await card(book, settings)) } : null;
+  }));
+
+  res.json({
+    success: true, items: items.filter(Boolean), total: all.length, bookCount: rows.length, bundleCount: sets.length,
+    page: query.page, pages: Math.ceil(all.length / query.limit),
+  });
 });
 
 export const storeBundle = handle(async (req, res) => {
@@ -358,7 +473,7 @@ export const storeBundle = handle(async (req, res) => {
   res.json({
     success: true,
     bundle: {
-      ...(await bundleView(format)(bundle, books, settings)),
+      ...(await bundleViewFor(found.format)(bundle, books, settings)),
       description: bundle.description,
       highlights: bundle.highlights,
       books: lines,

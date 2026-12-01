@@ -74,7 +74,7 @@ const deliverySchema = new Schema(
     cancelledAt: Date,
     note: String, // why it was cancelled (shown to admins only)
     stockShort: { type: Boolean, default: false }, // paid after the last copy went: restock or refund
-    addressChangedAfterPacking: { type: Boolean, default: false }, // the parcel needs a new label
+    addressChangedAfterPacking: { type: Boolean, default: false }, // older orders only: the parcel needs a new label
     unassigned: Number, // orders sent in parcels: units not in any parcel yet
   },
   { _id: false }
@@ -220,6 +220,18 @@ const refundSchema = new Schema(
   { _id: false }
 );
 
+/* What this order cost the store, typed by an admin (config/kidsFinance.js). Never shown to buyers. */
+const spendSchema = new Schema(
+  {
+    goodsPaise: Number, packagingPaise: Number, courierPaise: Number, gatewayFeePaise: Number, otherPaise: Number,
+    totalPaise: { type: Number, required: true, min: 0 },
+    note: String,
+    updatedAt: Date,
+    updatedByName: String,
+  },
+  { _id: false }
+);
+
 const schema = new Schema(
   {
     orderId: { type: String, required: true }, // our reference, shown to the buyer and sent to the gateway
@@ -251,6 +263,7 @@ const schema = new Schema(
     returnVersion: { type: Number, default: 0 }, // goes up with every change to a request, so two can't overlap
     returnRules: { type: Schema.Types.Mixed, default: undefined }, // the store's return rules when ordered
     adminNote: String, // only admins see it
+    spend: { type: spendSchema, default: undefined }, // missing = not entered yet
     // Changes made by admins, newest last.
     history: { type: [{ _id: false, at: Date, by: { type: Schema.Types.ObjectId, ref: "KidsUser" }, byName: String, changes: [String] }], default: [] },
     amountPaise: { type: Number, required: true, min: 0 },

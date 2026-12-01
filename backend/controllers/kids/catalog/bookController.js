@@ -24,12 +24,15 @@ const stockState = (p) => {
   return p.stock <= p.lowStockAt ? "low_stock" : "in_stock";
 };
 
-const summary = async (book) => {
+/* One book as a list row. The bundle editor shows its books with the same details. */
+export const summary = async (book) => {
   const { physical, digital } = book.formats;
   return {
     id: String(book._id), version: book.__v, title: book.title, slug: book.slug, status: book.status,
     bookType: book.bookType, authors: book.authors, categories: book.categories,
     ageMin: book.audience.ageMin ?? null, ageMax: book.audience.ageMax ?? null,
+    languages: book.languages, pageCount: book.pageCount || null,
+    soldIndividually: book.merchandising.soldIndividually !== false,
     cover: await publicAsset(book.media.cover),
     imageCount: book.media.gallery.length,
     videoCount: book.media.videos.length,

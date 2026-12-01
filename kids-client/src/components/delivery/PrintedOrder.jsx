@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
-import { ArrowSquareOut, CaretDown, EnvelopeSimple, MapPin, PencilSimple, Receipt, ShoppingBag, Star, Truck } from "@phosphor-icons/react";
+import { ArrowSquareOut, ArrowsClockwise, EnvelopeSimple, MapPin, Receipt, ShoppingBag, Star, Truck } from "@phosphor-icons/react";
 
 import { checkoutApi, reviewsApi } from "../../api/checkout.js";
 import Files from "../library/Files.jsx";
@@ -14,12 +14,13 @@ import Button from "../ui/Button.jsx";
 import AddressForm from "./AddressForm.jsx";
 import CancelItems from "./CancelItems.jsx";
 import CancelOrder from "./CancelOrder.jsx";
+import { Card, CardFoot, CardStatus } from "./OrderCard.jsx";
 import { CartCancellations, CartLines } from "./CartItems.jsx";
 import Parcels from "./Parcels.jsx";
-import { Address, Amount, Box, Meta, money, OrderId, Thumbs } from "./OrderParts.jsx";
-import { day, STAGES, stageOf, statusLine } from "./orderStatus.js";
+import { Address, Amount, Box, money, OrderId, Thumbs } from "./OrderParts.jsx";
+import { day, STAGES, stageOf, statusLine, TRACK } from "./orderStatus.js";
 import PayNowButton from "./PayNowButton.jsx";
-import Returns from "./Returns.jsx";
+import Returns, { hasOpenReturn } from "./Returns.jsx";
 import Tracker from "./Tracker.jsx";
 
 const REFUND_TEXT = {
@@ -49,7 +50,7 @@ function Cancelled({ cancellation, refund }) {
 
 /*
   One order that is delivered (a printed book, or a whole cart), wherever it has got to.
-  The card shows where it is and what to do next; "Order details" opens everything else.
+  The card shows where it is and what to do next; "Details" opens everything else.
   With orderKey it works without an account; otherwise it uses the signed-in buyer.
   onPaid(orderId) is called after a saved order is paid.
 */
@@ -79,7 +80,7 @@ export default function PrintedOrder({ order: given, orderKey, onChange, onPaid,
   const save = async (address) => {
     const result = await (orderKey ? checkoutApi.address(order.orderId, orderKey, address) : ordersApi.address(order.orderId, address));
     setEditing(false);
-    toast.success(waiting ? "Your order is placed. We'll email you when it is sent." : "Address updated.");
+    toast.success("Your order is placed. We'll email you when it is sent.");
     update(result.order);
   };
   const review = async (fields) =>
@@ -87,92 +88,98 @@ export default function PrintedOrder({ order: given, orderKey, onChange, onPaid,
       ? (await checkoutApi.review(order.orderId, orderKey, { slug: item.bookSlug, ...fields })).review
       : (await reviewsApi.save({ slug: item.bookSlug, ...fields })).review;
 
+  // On its way = the tracker and parcels are what the buyer came for. Afterwards they move into the details.
+  const moving = !cancelled && !removed && delivery && stage !== "delivered";
+  const parcels = !cancelled && !removed && delivery?.parcels?.length > 0 && <Parcels delivery={delivery} />;
+  const courier = !cancelled && delivery?.courier && (
+    <div className="space-y-2.5 rounded-2xl bg-surface-2 p-3">
+      <p className="flex min-w-0 items-center gap-3"><Truck size={24} weight="duotone" className="shrink-0 text-primary" aria-hidden="true" />
+        <span className="min-w-0"><strong>{delivery.courier}</strong><span className="block break-all text-sm text-muted">Tracking number {delivery.trackingNumber}</span></span>
+      </p>
+      {/^https:\/\//.test(delivery.trackingUrl || "") && <a href={delivery.trackingUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-primary px-4 font-display font-semibold text-on-primary hover:bg-primary-hover">Track parcel <ArrowSquareOut size={16} weight="bold" aria-hidden="true" /><span className="sr-only"> (new tab)</span></a>}
+    </div>
+  );
+  const canAsk = !removed && order.items.some((i) => i.returnOptions);
+  const returns = !removed && (delivery?.status === "delivered" || order.returns?.length > 0 || order.items.some((i) => i.returnOptions))
+    && <Returns order={order} orderKey={orderKey} onChange={update} />;
+  // A request still being worked on stays in view.
+  const returnsOnTop = hasOpenReturn(order);
+
+  // One extra button at most: whatever is most useful for this order now. It opens the details.
+  // Cancelling is never one of these: it stays inside the details.
+  const extra = toRate > 0 ? { Icon: Star, text: "Rate", variant: "sun" }
+    : canAsk && !returnsOnTop ? { Icon: ArrowsClockwise, text: "Return", variant: "outline" }
+      : null;
+  // The tracker starts once there is something to track.
+  const tracked = delivery && !removed && !cancelled && TRACK.some((s) => s.step === delivery.status);
+
   return (
-    <article className="card overflow-hidden">
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-b border-line bg-surface-2/70 px-4 py-3 sm:grid-cols-[auto_auto_1fr] sm:gap-x-10 sm:px-6">
-        <Meta label={order.status === "paid" ? "Ordered on" : "Started on"}>{day(order.paidAt || order.createdAt)}</Meta>
-        <Meta label={order.status === "paid" ? "Paid" : "Total"}>{money(order.amountPaise)}</Meta>
-        <Meta label="Order ID" className="col-span-2 sm:col-span-1 sm:justify-self-end"><OrderId id={order.orderId} /></Meta>
-      </div>
+    <Card>
+      <CardStatus {...look} heading={Heading} text={parcelOnly ? "The items we were going to send have been cancelled." : statusLine(order)} />
 
-      <div className="space-y-5 p-4 sm:p-6">
-        <div className={`flex items-start gap-4 rounded-2xl p-4 ${look.tone}`}>
-          <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-full ${look.dot}`}><look.Icon size={26} weight="fill" aria-hidden="true" /></span>
-          <div className="min-w-0">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-muted">{look.label}</p>
-            <Heading className="text-xl font-semibold leading-snug">{look.title}</Heading>
-            <p className="text-sm">{parcelOnly ? "The items we were going to send have been cancelled." : statusLine(order)}</p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+      <div className="space-y-3 p-3 sm:space-y-4 sm:p-5">
+        {/* What was bought, when and for how much. Tapping it opens the details too. */}
+        <button type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-3 text-left">
           <Thumbs items={order.items} />
-          <div className="min-w-0 flex-1 basis-52">
-            <p className="line-clamp-2 font-extrabold">{names.slice(0, 2).join(", ")}{names.length > 2 ? ` and ${names.length - 2} more` : ""}</p>
-            <p className="text-sm text-muted">{cart ? `${count} item${count === 1 ? "" : "s"}` : `Printed book × ${item.quantity}`}</p>
-          </div>
-        </div>
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-2 break-words text-[0.95rem] font-extrabold leading-snug">{names.slice(0, 2).join(", ")}{names.length > 2 ? ` and ${names.length - 2} more` : ""}</span>
+            <span className="mt-0.5 block text-sm text-muted">{day(order.paidAt || order.createdAt)} · {cart ? `${count} item${count === 1 ? "" : "s"}` : `Printed book × ${item.quantity}`}</span>
+          </span>
+          <span className="shrink-0 self-start text-right">
+            <span className="block font-display text-lg font-bold leading-tight">{money(order.amountPaise)}</span>
+            <span className="block text-[0.68rem] font-extrabold uppercase tracking-wide text-muted">{order.status === "paid" ? "Paid" : "Total"}</span>
+          </span>
+        </button>
 
-        {delivery && !removed && !cancelled && <Tracker delivery={delivery} />}
-
-        {downloads.length > 0 && !removed && (
-          <section aria-label="Your printable books" className="space-y-3 rounded-2xl bg-gradient-to-br from-grape-soft via-sun-soft to-mint-soft p-4">
-            <h3 className="text-base font-semibold">Your printable books are ready</h3>
-            {downloads.map((i) => (
-              <div key={i.lineId} className="space-y-2">
-                <p className="break-words text-sm font-extrabold">{i.title}</p>
-                <Files files={i.files} getLink={(fileId) => (orderKey ? checkoutApi.download(order.orderId, orderKey, fileId) : ordersApi.download(order.orderId, fileId))} />
-              </div>
-            ))}
-          </section>
-        )}
+        {moving && tracked && <Tracker delivery={delivery} />}
 
         {removed && <Alert>This order was closed. Please contact support.</Alert>}
-
         {unpaid && <PayNowButton orderId={order.orderId} orderKey={orderKey} onPaid={onPaid} />}
 
-        {delivery && !removed && !cancelled && editing && delivery.canEditAddress && (
-          <div className="rounded-2xl border-2 border-primary/20 p-4 sm:p-5">
-            {stage === "packed" && <p className="mb-4 rounded-2xl bg-sun-soft p-3 text-sm font-bold">Your parcel is already packed. Please change the address only if you must.</p>}
-            <AddressForm order={order} onSave={save} onCancel={openForm && waiting ? undefined : () => setEditing(false)} />
+        {delivery && !removed && !cancelled && editing && delivery.canAddAddress && (
+          <div className="border-t border-line pt-3 sm:rounded-2xl sm:border-2 sm:border-primary/20 sm:p-5">
+            <AddressForm order={order} onSave={save} onCancel={openForm ? undefined : () => setEditing(false)} />
           </div>
         )}
         {waiting && !removed && !editing && (
           <Button type="button" variant="buy" size="lg" block onClick={() => setEditing(true)}><MapPin size={22} weight="fill" aria-hidden="true" /> Add delivery address</Button>
         )}
 
-        {!cancelled && !removed && delivery?.parcels?.length > 0 && <Parcels delivery={delivery} />}
+        {moving && parcels}
+        {moving && courier}
 
-        {!cancelled && delivery?.courier && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line p-4">
-            <p className="flex min-w-0 items-center gap-3"><Truck size={26} weight="duotone" className="shrink-0 text-primary" aria-hidden="true" />
-              <span className="min-w-0"><strong>{delivery.courier}</strong><span className="block break-all text-sm text-muted">Tracking number {delivery.trackingNumber}</span></span>
-            </p>
-            {/^https:\/\//.test(delivery.trackingUrl || "") && <a href={delivery.trackingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-primary px-4 font-display font-semibold text-on-primary hover:bg-primary-hover">Track parcel <ArrowSquareOut size={16} weight="bold" aria-hidden="true" /><span className="sr-only"> (new tab)</span></a>}
-          </div>
+        {downloads.length > 0 && !removed && (
+          <section aria-label="Your printable books" className="space-y-2.5 rounded-2xl bg-grape-soft p-2.5 sm:p-4">
+            <h3 className="px-1 text-base font-semibold">Your printable books are ready</h3>
+            {downloads.map((i) => (
+              <div key={i.lineId} className="space-y-1.5">
+                <p className="break-words px-1 text-sm font-extrabold">{i.title}</p>
+                <Files files={i.files} getLink={(fileId) => (orderKey ? checkoutApi.download(order.orderId, orderKey, fileId) : ordersApi.download(order.orderId, fileId))} />
+              </div>
+            ))}
+          </section>
         )}
 
         {cancelled && !(cart && order.status === "paid") && <Cancelled cancellation={order.cancellation} refund={order.refund} />}
-        {!removed && (delivery?.status === "delivered" || order.returns?.length > 0 || order.items.some((i) => i.returnOptions)) && <Returns order={order} orderKey={orderKey} onChange={update} />}
-        {cart && <CartCancellations order={order} />}
+        {cart && cancelled && order.refund?.amountPaise > 0 && (
+          <p className="rounded-2xl bg-sun-soft p-3 text-sm">
+            <strong>Refund {rupees(order.refund.amountPaise)}.</strong> {REFUND_TEXT[order.refund.status]?.join(". ")}
+          </p>
+        )}
+        {returnsOnTop && returns}
 
-        <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-          <Button type="button" variant="outline" size="sm" aria-expanded={open} aria-controls={panel} onClick={() => setOpen((o) => !o)}>
-            <Receipt size={18} weight="duotone" aria-hidden="true" /> {open ? "Hide details" : "Order details"} <CaretDown size={14} weight="bold" className={open ? "rotate-180" : ""} aria-hidden="true" />
-          </Button>
-          {toRate > 0 && !open && <Button type="button" variant="sun" size="sm" onClick={() => setOpen(true)}><Star size={18} weight="fill" aria-hidden="true" /> Rate your {toRate === 1 ? "item" : "items"}</Button>}
-          {order.canCancel && !removed && (
-            <div className="ml-auto [&>button]:!w-auto [&>div>button]:!w-auto">
-              {cart && order.status === "paid"
-                ? <CancelItems order={order} orderKey={orderKey} onDone={afterCancel} />
-                : <CancelOrder order={order} orderKey={orderKey} onDone={afterCancel} />}
-            </div>
-          )}
-        </div>
-        {!cart && order.canCancel && !removed && <p className="text-sm text-muted">{printedCancelPolicy(order.cancellationFeePaise)}</p>}
-        {cart && order.status === "paid" && !cancelled && delivery?.status !== "delivered" && !order.canCancel && order.cancelPolicy?.blocked && <p className="text-sm text-muted">{order.cancelPolicy.blocked}</p>}
+        <CardFoot open={open} panel={panel} onToggle={() => setOpen((o) => !o)}
+          extra={extra && (
+            <Button type="button" variant={extra.variant} size="sm" className="!min-h-11" onClick={() => setOpen(true)}>
+              <extra.Icon size={18} weight={extra.variant === "sun" ? "fill" : "duotone"} aria-hidden="true" /> {extra.text}
+            </Button>
+          )} />
 
-        <div id={panel} className={open ? "pop grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]" : "hidden"}>
+        <div id={panel} className={open ? "pop space-y-3 sm:space-y-4" : "hidden"}>
+          {!moving && tracked && <Tracker delivery={delivery} />}
+          {!moving && parcels}
+          {!moving && courier}
+
           <Box title="Items" Icon={ShoppingBag}>
             {cart ? (
               <CartLines key={order.items.map((i) => `${i.activeQuantity}${i.canReview}`).join()} order={order} orderKey={orderKey} />
@@ -186,28 +193,42 @@ export default function PrintedOrder({ order: given, orderKey, onChange, onPaid,
               </div>
             )}
           </Box>
-          <div className="space-y-4">
-            <Box title="Payment summary" Icon={Receipt}>
-              <dl className="space-y-1.5">
-                <Amount label="Items">{rupees(order.subtotalPaise)}</Amount>
-                {order.discountPaise > 0 && <Amount label={`Coupon ${order.couponCode}`} tone="text-success">− {rupees(order.discountPaise)}</Amount>}
-                <Amount label="Delivery">{money(order.shippingPaise)}</Amount>
-                <Amount label={order.status !== "paid" ? (cancelled ? "Order total" : "To pay") : "Paid"} strong>{money(order.amountPaise)}</Amount>
-              </dl>
-              {order.emailStatus && <p className="mt-3 flex items-center gap-2 text-sm text-muted"><EnvelopeSimple size={18} weight="duotone" aria-hidden="true" />{order.emailStatus === "sent" ? "Latest update emailed. Check spam too." : "An email is on its way."}</p>}
+
+          {!returnsOnTop && returns}
+          {cart && <CartCancellations order={order} />}
+
+          <Box title="Payment summary" Icon={Receipt}>
+            <dl className="space-y-1.5">
+              <Amount label="Items">{rupees(order.subtotalPaise)}</Amount>
+              {order.discountPaise > 0 && <Amount label={`Coupon ${order.couponCode}`} tone="text-success">− {rupees(order.discountPaise)}</Amount>}
+              <Amount label="Delivery">{money(order.shippingPaise)}</Amount>
+              <Amount label={order.status !== "paid" ? (cancelled ? "Order total" : "To pay") : "Paid"} strong>{money(order.amountPaise)}</Amount>
+            </dl>
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3 py-2">
+              <span className="shrink-0 text-sm text-muted">Order ID</span>
+              <OrderId id={order.orderId} />
+            </div>
+            {order.emailStatus && <p className="mt-2 flex items-center gap-2 text-sm text-muted"><EnvelopeSimple size={18} weight="duotone" className="shrink-0" aria-hidden="true" />{order.emailStatus === "sent" ? "Latest update emailed. Check spam too." : "An email is on its way."}</p>}
+          </Box>
+
+          {delivery?.address && (
+            <Box title="Delivery address" Icon={MapPin}>
+              <Address a={delivery.address} />
             </Box>
-            {delivery?.address && !editing && (
-              <Box title="Delivery address" Icon={MapPin} action={delivery.canEditAddress && !cancelled && !removed && (
-                <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}><PencilSimple size={16} weight="bold" aria-hidden="true" /> Change</Button>
-              )}>
-                <Address a={delivery.address} />
-                {!delivery.canEditAddress && delivery.status === "shipped" && <p className="mt-1 text-xs text-muted">The parcel has been sent, so the address can't be changed now.</p>}
-                {!delivery.canEditAddress && delivery.parcels?.length > 0 && ["placed", "packed"].includes(delivery.status) && <p className="mt-1 text-xs text-muted">Your parcel is being prepared. To change the address, please contact support.</p>}
-              </Box>
-            )}
-          </div>
+          )}
+
+          {/* Cancelling sits last: easy to find, hard to tap by mistake. */}
+          {order.canCancel && !removed && (
+            <div className="space-y-2 border-t border-line pt-3">
+              {cart && order.status === "paid"
+                ? <CancelItems order={order} orderKey={orderKey} onDone={afterCancel} />
+                : <CancelOrder order={order} orderKey={orderKey} onDone={afterCancel} />}
+              {!cart && <p className="text-sm text-muted">{printedCancelPolicy(order.cancellationFeePaise)}</p>}
+            </div>
+          )}
+          {cart && order.status === "paid" && !cancelled && delivery?.status !== "delivered" && !order.canCancel && order.cancelPolicy?.blocked && <p className="text-sm text-muted">{order.cancelPolicy.blocked}</p>}
         </div>
       </div>
-    </article>
+    </Card>
   );
 }

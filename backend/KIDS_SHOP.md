@@ -85,12 +85,17 @@ A printed bundle is one cart line (`kind: "bundle"`); one unit is one whole set.
 - Rules come from the books: cancellable only if all are; refund and replacement days are the shortest; fees are
   each book's fee on its share of the bundle price, added up.
 - Cancelled, returned and replaced only as whole sets. Sets aren't rated; each book can be rated from its own page.
-- Admin → Bundles creates printed bundles. Public: `/store/bundles?format=physical` (without it, digital bundles).
+- Admin → Bundles creates both kinds. A bundle is **either** a printed set **or** a printable one, never both.
+- Public: `/store/bundles?format=physical|digital|any` (without it, digital). The website asks for `any`; each answer
+  says its `format` and lists its books in `items`. `/store/books/:slug` returns `bundles`: the live sets holding that book.
+- The `/books` page uses `/store/shelf`: books and sets in one paged list (`format=physical|digital|bundles`, or none for all),
+  with the same search, filters and sorts as `/store/books`. A set matches when one of its books passes the filters.
+- A printable set is not a cart line. It is bought at once: `/checkout?type=bundle&slug=…` (one payment, every book's files).
 
 ## Printable books (digital copies)
 
 The website calls a book's digital copy a **printable book**. It can be bought on its own or in the cart
-(`kind: "printable"`, one copy per book). Digital bundles still work in the backend but aren't shown.
+(`kind: "printable"`, one copy per book). Printable sets are described above.
 
 - **Printable-only cart:** a normal download order (`kind: "digital"`): no delivery, files at once. Each line's
   `pricePaise` is what was paid for it (coupon already taken off).

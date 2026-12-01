@@ -79,7 +79,7 @@ export const bookFaq = (book) => {
       q: "How do I get the printable download?",
       a: `${d.isFree ? "Order it for free" : "Pay online"} and download it right away; no account is needed. ${d.maxDownloads ? `You can download each file up to ${d.maxDownloads} times` : "There is no download limit"}${d.accessDays ? `, for ${days(d.accessDays)}.` : "."} It is for your family's own use.`,
     },
-    d && !d.isFree && { q: "Can the printable download be refunded?", a: printableRefundText(d.returnPolicy) },
+    d && !d.isFree && { q: "Can the printable download be returned or replaced?", a: printableRefundText(d.returnPolicy) },
     p && { q: "Can the printed book be returned or replaced?", a: `${returnPolicyLine(p.returnPolicy)}. A damaged or wrong item can always be reported to ${SUPPORT_EMAIL}.` },
   ].filter(Boolean);
 };

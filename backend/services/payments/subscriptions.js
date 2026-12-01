@@ -53,7 +53,7 @@ const wrap = async (ctx, action, fn) => {
  *   2. otherwise the product's normal gateway if it supports subscriptions, else any configured one that does
  */
 export const pickSubscriptionGateway = (product) => {
-  const ok = (id) => ADAPTERS[id]?.supportsSubscriptions && credentialsFor(id, resolveMode(product, id));
+  const ok = (id) => ADAPTERS[id]?.supportsSubscriptions && credentialsFor(id, resolveMode(product, id), product);
   const chosen = subscriptionGatewayId(product);
   if (chosen) {
     if (!ADAPTERS[chosen]?.supportsSubscriptions) throw new PaymentError(503, "Monthly billing isn't set up yet. Please try again later.", "SUBSCRIPTIONS_NOT_CONFIGURED", `SUBSCRIPTION_PAYMENT_GATEWAY=${chosen} is not a gateway that supports subscriptions (use razorpay or cashfree)`);

@@ -6,6 +6,7 @@ import { INDIAN_STATES } from "../../config/states.js";
 import { useSubmit } from "../../hooks/useSubmit.js";
 import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
+import Dropdown from "../ui/Dropdown.jsx";
 import TextField from "../ui/TextField.jsx";
 
 const digits = (max) => (value) => value.replace(/\D/g, "").slice(0, max);
@@ -15,7 +16,6 @@ export default function AddressForm({ order, onSave, onCancel }) {
   const [form, setForm] = useState(() => addressDraft(order));
   const { busy, errors, failure, run, clearError } = useSubmit();
   const stateId = useId();
-  const first = !order.delivery?.address;
 
   const field = (name, clean = (v) => v) => ({
     name,
@@ -52,19 +52,21 @@ export default function AddressForm({ order, onSave, onCancel }) {
         </div>
         <div>
           <label htmlFor={stateId} className="mb-1.5 block text-sm font-bold">State</label>
-          <select id={stateId} autoComplete="shipping address-level1" className="field" value={state.value} onChange={(e) => state.onChange(e.target.value)} aria-invalid={errors.state ? "true" : undefined}>
-            <option value="">Choose your state</option>
-            {INDIAN_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          <Dropdown
+            id={stateId} title="State" placeholder="Choose your state" value={state.value} onChange={state.onChange}
+            options={INDIAN_STATES.map((s) => ({ value: s, label: s }))} invalid={Boolean(errors.state)}
+          />
           {errors.state && <p className="mt-1.5 text-sm font-bold text-danger">{errors.state}</p>}
         </div>
         <p className="text-sm text-muted">Country: <strong className="text-ink">India</strong>. We deliver within India only.</p>
       </fieldset>
 
+      <p className="rounded-2xl bg-sun-soft p-3 text-sm font-bold">Please check your address carefully. You can't change it after placing your order.</p>
+
       {failure && <Alert retryAfter={failure.retryAfter}>{failure.message}</Alert>}
       <div className="space-y-2">
         <Button variant="buy" size="lg" block busy={busy}>
-          <MapPin size={22} weight="fill" aria-hidden="true" /> {first ? "Place my order" : "Save address"}
+          <MapPin size={22} weight="fill" aria-hidden="true" /> Place my order
         </Button>
         {onCancel && <Button type="button" variant="ghost" block disabled={busy} onClick={onCancel}>Cancel</Button>}
       </div>
