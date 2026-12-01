@@ -7,6 +7,7 @@ import { KIDS_GATEWAYS } from "../../../config/kids.js";
 import KidsBook from "../../../models/kids/KidsBook.js";
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import KidsUser from "../../../models/kids/KidsUser.js";
+import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { publicAsset } from "../../../services/kids/catalog/media.js";
 import { buyerMobileProblem } from "../../../config/kidsDialCodes.js";
 import { KidsError, handle } from "../../../services/kids/errors.js";
@@ -143,6 +144,7 @@ export const quote = handle(async (req, res) => {
     discountPaise: priced.discountPaise,
     totalPaise: priced.totalPaise,
     cancellationFeePaise: priced.cancellationFeePaise,
+    cancellable: priced.format === "physical" && priced.settings.cancellation.buyerCanCancel && priced.books[0].formats.physical.cancellable !== false,
     // A single printable book: whether money can be asked back, shown before paying.
     returnPolicy: priced.format === "digital" && priced.type === "book" ? printablePolicy(priced.books[0], priced.settings) : null,
     couponCode: priced.coupon?.code || null,
@@ -164,7 +166,7 @@ export const checkoutStart = handle(async (req, res) => {
 
 /* ---------------- the cart ---------------- */
 
-const lineView = async (l) => ({
+const lineView = async (l, storeAllows) => ({
   kind: l.kind,
   slug: l.slug,
   quantity: l.quantity,
@@ -178,7 +180,7 @@ const lineView = async (l) => ({
   maxPerOrder: l.maxPerOrder ?? null,
   maxQuantity: l.maxQuantity ?? 0, // the most that can be had right now; 0 = sold out
   freeShipping: Boolean(l.freeShipping),
-  cancellable: l.cancellable !== false,
+  cancellable: storeAllows && l.cancellable !== false,
   feeRule: l.feeRule || null, // shown before paying: what cancelling one would cost
   dispatchDays: l.dispatchDays ?? null,
   returnPolicy: l.returnPolicy || null,
@@ -191,7 +193,7 @@ export const cartQuote = handle(async (req, res) => {
   const rules = priced.settings.cancellation;
   res.json({
     success: true,
-    lines: await Promise.all(priced.lines.map(lineView)),
+    lines: await Promise.all(priced.lines.map((l) => lineView(l, rules.buyerCanCancel))),
     subtotalPaise: priced.subtotalPaise,
     mrpSavingPaise: priced.mrpSavingPaise,
     discountPaise: priced.discountPaise,
@@ -215,6 +217,7 @@ export const cartQuote = handle(async (req, res) => {
       recoverDeliveryBelowFree: rules.recoverDeliveryBelowFree, reclaimCouponBelowMinimum: rules.reclaimCouponBelowMinimum,
       policyText: rules.policyText,
     },
+    returnsEnabled: priced.settings.returns.enabled,
   });
 });
 
@@ -328,10 +331,17 @@ const forBuyer = (work) => ({
 const sendOrder = async (res, order, account, extra = {}) => res.json({ success: true, ...extra, order: await buyerView(order, { account }) });
 const returnIdOf = (req) => returnParams.parse(req.params).returnId;
 
+/* No new requests while returns are off for the store. Requests already made carry on. */
+const needReturnsOn = async () => {
+  if (!(await getStoreSettings()).returns.enabled) throw new KidsError(409, "NOT_RETURNABLE", "Items can't be returned or replaced.");
+};
+
 export const returnQuote = forBuyer(async (req, res, order) => {
+  await needReturnsOn();
   res.json({ success: true, quote: quoteReturn(order, returnRequestSchema.parse(req.body)) });
 });
 export const returnCreate = forBuyer(async (req, res, order, account) => {
+  await needReturnsOn();
   const updated = await requestReturn(order, returnRequestSchema.parse(req.body));
   await sendOrder(res, updated, account, { message: "Request sent. We'll email you our answer." });
 });

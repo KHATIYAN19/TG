@@ -1,4 +1,5 @@
 /* What to call each state of a delivered order, and how it looks. */
+import { SHIP_LINE } from "../../config/delivery.js";
 import { CheckCircle, CreditCard, Cube, House, MapPin, Package, Truck, XCircle } from "@phosphor-icons/react";
 
 export const day = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -25,7 +26,7 @@ export const statusLine = (order) => {
   return {
     unpaid: "This order isn't paid yet. Pay to place it.",
     awaiting_address: "Payment received. Add your delivery address so we can send it.",
-    placed: "We'll email you when it is on its way.",
+    placed: `${SHIP_LINE}. We'll email you when it is on its way.`,
     packed: "It will be handed to the courier soon.",
     shipped: d?.courier ? `Sent with ${d.courier}${d.shippedAt ? ` on ${day(d.shippedAt)}` : ""}.` : "It is with the courier.",
     delivered: d?.deliveredAt ? `Delivered on ${day(d.deliveredAt)}.` : "Your order has arrived.",

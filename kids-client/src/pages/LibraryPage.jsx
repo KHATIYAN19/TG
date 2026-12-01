@@ -80,7 +80,7 @@ export default function LibraryPage() {
       <header className="flex items-center justify-between gap-3 px-1 pb-1">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold leading-tight sm:text-3xl">My orders</h1>
-          <p className="text-sm text-muted">Track, download, return or rate.</p>
+          <p className="text-sm text-muted">Track, download and rate.</p>
         </div>
         <button type="button" aria-label="Refresh orders" disabled={state.loading} onClick={load} className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-surface text-primary hover:border-primary disabled:opacity-60">
           <ArrowClockwise size={20} weight="bold" className={state.loading ? "animate-spin" : ""} aria-hidden="true" />

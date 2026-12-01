@@ -10,6 +10,7 @@
   A new id is made only after the gateway says the earlier refund failed.
 */
 import KidsOrder from "../../../models/kids/KidsOrder.js";
+import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { fetchRefund, refundPayment, PaymentError } from "../../payments/index.js";
 import { KidsError } from "../errors.js";
 import { afterUnitsCancelled } from "../fulfilment/reconcile.js";
@@ -33,8 +34,10 @@ const mail = async (order, about) => {
   }
 };
 
-export const isCancellable = (order) => {
+/* storeAllows = the "Buyers can cancel" switch as it is now. Off stops every order, old ones too, unless the fault is ours. */
+export const isCancellable = (order, { storeAllows = true } = {}) => {
   if (order.kind !== "physical" || order.cancellation?.at || order.access?.revokedAt) return false;
+  if (!storeAllows && !order.duplicateOf && !order.delivery?.stockShort) return false;
   if (order.cart && order.status === "paid") return !buyerBlock(order);
   // One of its parcels has arrived: from here it is a return, not a cancellation.
   if (liveParcels(order).some((p) => p.status === "delivered")) return false;
@@ -55,11 +58,11 @@ export const feeFor = (order) => {
   return cancellationFeeFor(perOrder, 1, order.amountPaise);
 };
 
-const refuse = (order) => {
+const refuse = (order, storeAllows) => {
   if (order.kind !== "physical") throw new KidsError(409, "NOT_CANCELLABLE", "Printable books can't be cancelled. If the book offers a refund, ask for it from your order.");
   if (order.cancellation?.at || order.delivery?.status === "cancelled") throw new KidsError(409, "ORDER_CANCELLED", "This order is already cancelled.");
   if (order.delivery?.status === "delivered") throw new KidsError(409, "NOT_CANCELLABLE", "This order has been delivered, so it can't be cancelled. Please contact support.");
-  if (!isCancellable(order)) throw new KidsError(409, "NOT_CANCELLABLE", "This order can't be cancelled. Please contact support.");
+  if (!isCancellable(order, { storeAllows })) throw new KidsError(409, "NOT_CANCELLABLE", "This order can't be cancelled. Please contact support.");
 };
 
 /* An unpaid order is checked with the gateway first, so money already taken is counted. */
@@ -79,7 +82,8 @@ const amounts = (order) => {
 /* What the buyer is told before confirming. `lines` (cart orders only) = cancel just these. */
 export const cancelQuote = async (given, { lines } = {}) => {
   const order = await latest(given);
-  refuse(order);
+  const { cancellation } = await getStoreSettings();
+  refuse(order, cancellation.buyerCanCancel);
   if (lines?.length && !(order.cart && order.status === "paid")) {
     throw new KidsError(400, "VALIDATION_ERROR", "This order can only be cancelled as a whole.");
   }

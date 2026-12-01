@@ -158,7 +158,7 @@ const detail = async (book) => {
           codAllowed: physical.codAllowed,
           returnDays: physical.returnDays,
           cancellationFeePaise: physical.cancellationFeePaise || 0,
-          cancellable: physical.cancellable !== false,
+          cancellable: settings.cancellation.buyerCanCancel && physical.cancellable !== false,
           // What the cart would apply, and what can be asked for after delivery.
           feeRule: bookFeeRule(book, settings.cancellation),
           returnPolicy: returnPolicyOf("book", book, settings),

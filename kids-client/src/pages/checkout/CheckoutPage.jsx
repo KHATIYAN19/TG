@@ -15,6 +15,7 @@ import TextField from "../../components/ui/TextField.jsx";
 import { buyerNameError } from "../../config/buyer.js";
 import { buyerMobileProblem, dialOfIso, isoForDial } from "../../config/dialCodes.js";
 import { preferredGateway } from "../../config/payment.js";
+import { SHIP_LINE } from "../../config/delivery.js";
 import { PRODUCT } from "../../config/product.js";
 import { emailError, onlyErrors } from "../../config/validation.js";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh.js";
@@ -254,7 +255,7 @@ function Checkout() {
 
   const payText = quote.totalPaise ? `Pay ${rupees(quote.totalPaise)}` : printed ? "Continue" : "Get it free";
   const back = type === "bundle" ? `/bundles/${slug}` : `/books/${slug}${printed ? "" : "?format=printable"}`;
-  const after = printed ? "Add your delivery address after paying." : "Download right after.";
+  const after = printed ? `Add your delivery address after paying. ${SHIP_LINE}.` : "Download right after.";
   const likes = quote.books.map((b) => b.slug).join(",");
 
   return (
@@ -302,7 +303,7 @@ function Checkout() {
           </div>
 
           {(printed || quote.totalPaise > 0) && (
-            <p className="rounded-2xl bg-sky-soft p-3 text-sm font-bold">{printed ? printedCancelPolicy(quote.cancellationFeePaise) : printableRefundText(quote.returnPolicy)}</p>
+            <p className="rounded-2xl bg-sky-soft p-3 text-sm font-bold">{!printed ? printableRefundText(quote.returnPolicy) : quote.cancellable ? printedCancelPolicy(quote.cancellationFeePaise) : "This order can't be cancelled after payment."}</p>
           )}
 
           {ownedOrder && <Alert tone="success">You already own this. <Link to="/library" className="link">Open my library</Link></Alert>}

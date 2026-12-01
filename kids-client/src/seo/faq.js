@@ -3,6 +3,7 @@
   (pages/legal/content.js, backend/KIDS_ORDERS.md), so a rule changed there has to be changed here too.
   Shared by the pages and the server rendering: what a crawler reads is what a shopper sees.
 */
+import { DELIVERY_DAYS, SHIP_DAYS } from "../config/delivery.js";
 import { PROMISES } from "../config/legal.js";
 import { PRODUCT, SUPPORT_EMAIL } from "../config/product.js";
 import { ageText } from "../lib/ages.js";
@@ -34,14 +35,13 @@ export const siteFaq = (shop) => [
   ["Delivery and payment", [
     { q: `Where does ${SITE} deliver?`, a: "We deliver within India only. A valid 10-digit Indian mobile number and a 6-digit PIN code are needed.", link: ["Shipping & Delivery Policy", "/shipping"] },
     { q: "How much is delivery?", a: deliveryText(shop), link: ["Shipping & Delivery Policy", "/shipping"] },
-    { q: "How long does delivery take?", a: "Each product page shows the usual time needed to dispatch, counted after payment once we have your address. Delivery time then depends on your location and the courier, so dates are estimates." },
+    { q: "How long does delivery take?", a: `Orders usually ship in ${SHIP_DAYS} days and are delivered in ${DELIVERY_DAYS} days, counted after payment once we have your address. The time depends on your location and the courier, so dates are estimates.` },
     { q: "How can I pay? Is cash on delivery available?", a: "You pay online through Razorpay or Cashfree. We do not see or store your full card number, UPI PIN or net-banking password. Cash on delivery is not available." },
     { q: "How do I track my order?", a: "When a parcel is sent we share the courier and tracking details by email and in My orders. Without an account, use the private order link in your email." },
   ]],
   ["Cancellations, returns and help", [
     { q: "Can I cancel an order?", a: "It depends on the product. Each product page says whether it can be cancelled and the fee, and you see the exact refund before you confirm. A delivered parcel can't be cancelled.", link: ["Cancellation & Refund Policy", "/refund-policy"] },
-    { q: "Can I return or replace something?", a: "Each product has its own rule. Its page shows whether a refund or replacement is offered, for how many days after delivery, and any fee.", link: ["Return & Replacement Policy", "/returns"] },
-    { q: "What if my item arrives damaged or wrong?", a: `Email ${SUPPORT_EMAIL} as soon as you can with your order ID and clear photos of the item and packaging, even if the product is marked as non-returnable.` },
+    { q: "Can I return or replace something?", a: "Please read our Return & Replacement Policy before you order.", link: ["Return & Replacement Policy", "/returns"] },
     { q: "How long does a refund take?", a: `We start a refund within ${PROMISES.refundStartDays} working days after it is due or approved. Your bank or payment app then usually takes ${PROMISES.bankDays} working days to show it. Refunds go to the original payment method.` },
     { q: `How do I contact ${SITE}?`, a: `Email ${SUPPORT_EMAIL}. We acknowledge complaints within ${PROMISES.acknowledgeHours} hours and aim to resolve them within ${PROMISES.resolveDays} days.`, link: ["Contact & Grievances", "/contact"] },
   ]],
@@ -80,7 +80,7 @@ export const bookFaq = (book) => {
       a: `${d.isFree ? "Order it for free" : "Pay online"} and download it right away; no account is needed. ${d.maxDownloads ? `You can download each file up to ${d.maxDownloads} times` : "There is no download limit"}${d.accessDays ? `, for ${days(d.accessDays)}.` : "."} It is for your family's own use.`,
     },
     d && !d.isFree && { q: "Can the printable download be returned or replaced?", a: printableRefundText(d.returnPolicy) },
-    p && { q: "Can the printed book be returned or replaced?", a: `${returnPolicyLine(p.returnPolicy)}. A damaged or wrong item can always be reported to ${SUPPORT_EMAIL}.` },
+    p && { q: "Can the printed book be returned or replaced?", a: `${returnPolicyLine(p.returnPolicy)}.` },
   ].filter(Boolean);
 };
 
@@ -91,7 +91,7 @@ export const productFaq = (product) => {
     product.boxContents.length > 0 && { q: `What is in the box of ${title}?`, a: `${product.boxContents.join("; ")}.` },
     { q: `How much does ${title} cost?`, a: `It costs ${rupees(product.pricePaise)}, including taxes.` },
     product.safety.hasSmallParts && { q: `Does ${title} have small parts?`, a: "Yes. It contains small parts, which are a choking hazard. An adult should decide whether it suits a child." },
-    product.dispatchDays > 0 && { q: "When will it be sent?", a: `It usually ships in ${days(product.dispatchDays)}, counted after payment once we have your delivery address. We deliver within India only.` },
-    { q: "Can it be returned or replaced?", a: `${returnPolicyLine(product.returnPolicy)}. A damaged or wrong item can always be reported to ${SUPPORT_EMAIL}.` },
+    { q: "When will it arrive?", a: `It usually ships in ${SHIP_DAYS} days and is delivered in ${DELIVERY_DAYS} days, counted after payment once we have your delivery address. We deliver within India only.` },
+    { q: "Can it be returned or replaced?", a: `${returnPolicyLine(product.returnPolicy)}.` },
   ].filter(Boolean);
 };

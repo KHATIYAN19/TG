@@ -16,6 +16,7 @@ import TextField from "../../components/ui/TextField.jsx";
 import { buyerNameError } from "../../config/buyer.js";
 import { buyerMobileProblem, dialOfIso, isoForDial } from "../../config/dialCodes.js";
 import { preferredGateway } from "../../config/payment.js";
+import { SHIP_LINE } from "../../config/delivery.js";
 import { PRODUCT } from "../../config/product.js";
 import { emailError, onlyErrors } from "../../config/validation.js";
 import { useCartQuote } from "../../hooks/useCartQuote.js";
@@ -128,7 +129,7 @@ export default function CartCheckoutPage() {
             <summary className="min-h-8 cursor-pointer font-display font-semibold">Cancellation and return rules</summary>
             <div className="mt-3 space-y-3">
               {quote.lines.some((l) => l.kind === "printable") && <p className="rounded-2xl bg-grape-soft p-3 text-sm font-bold">Printable books can't be cancelled. Each shows in your cart whether you can ask for a refund.</p>}
-              {!quote.printableOnly && <PolicyGrid items={cartPolicies(quote.cancellation)} columns="grid-cols-1" />}
+              {!quote.printableOnly && <PolicyGrid items={cartPolicies(quote.cancellation, quote.returnsEnabled)} columns="grid-cols-1" />}
             </div>
           </details>
 
@@ -147,7 +148,7 @@ export default function CartCheckoutPage() {
             <Button variant="buy" size="lg" block busy={busy} disabled={status === "loading" || loading}>
               <LockSimple size={22} weight="fill" aria-hidden="true" /> {quote.totalPaise ? `Pay ${rupees(quote.totalPaise)}` : "Place order"}
             </Button>
-            <p className="mt-1.5 text-center text-xs text-muted">{quote.totalPaise ? "Secure payment." : "Nothing to pay."} {quote.printableOnly ? "Download right after." : "Add your delivery address after paying."}</p>
+            <p className="mt-1.5 text-center text-xs text-muted">{quote.totalPaise ? "Secure payment." : "Nothing to pay."} {quote.printableOnly ? "Download right after." : `Add your delivery address after paying. ${SHIP_LINE}.`}</p>
           </div>
         </form>
 

@@ -110,7 +110,7 @@ export default function BuyBox({ book, format, onFormat }) {
           </section>
 
           <PolicyGrid label="Delivery, cancellation and returns" items={itemPolicies({
-            cancellable: data.cancellable, feeRule: data.feeRule, returnPolicy: data.returnPolicy, dispatchDays: data.dispatchDays,
+            cancellable: data.cancellable, feeRule: data.feeRule, returnPolicy: data.returnPolicy,
             deliveryText: data.freeShipping ? "Free delivery on this book." : data.shippingChargePaise > 0 ? `Ordering it alone: ${rupees(data.shippingChargePaise)} delivery. In the cart, the cart's delivery rule applies.` : "Delivered within India.",
           })} />
           {data.cancellable && data.cancellationFeePaise !== (data.feeRule?.type === "flat" ? data.feeRule.value : 0) && (

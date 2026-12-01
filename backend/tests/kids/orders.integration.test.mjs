@@ -2842,6 +2842,37 @@ await t("finance: spend on an order gives its profit, refunds lower sales, and b
   fails(await admin.call("PUT", `/admin/orders/${unpaid.orderId}/spend`, { otherPaise: 1 }), 409, "INVALID_STATE");
 });
 
+await t("store switches off: existing orders lose cancel and return at once", async () => {
+  await allRules();
+  const item = await returnable();
+  const open = await payCart([line(item)]);
+  ok(await byKey(open, "address", ADDRESS));
+  const single = await printedStart(await printedBook());
+  await payFor(single);
+  const arrived = await delivered([line(item)]);
+  assert.equal((await view(open)).canCancel, true);
+  assert.equal(Boolean((await view(arrived)).items[0].returnOptions), true);
+
+  await allRules({ more: { buyerCanCancel: false }, returns: { enabled: false } });
+  for (const o of [open, single]) {
+    const shown = await view(o);
+    assert.equal(shown.canCancel, false);
+    assert.ok(!shown.cancelPolicy?.blocked);
+    assert.ok(shown.items.every((i) => !i.canCancel));
+    fails(await byKey(o, "cancel-quote"), 409, "NOT_CANCELLABLE");
+  }
+  const back = (await view(arrived)).items[0];
+  assert.deepEqual([back.returnOptions, back.returnPolicy], [null, null]);
+  fails(await ask(arrived), 409, "NOT_RETURNABLE");
+
+  const quoted = ok(await request("POST", "/checkout/cart/quote", { body: { items: [{ kind: "product", slug: item.slug, quantity: 1 }] } }));
+  assert.deepEqual([quoted.lines[0].cancellable, quoted.returnsEnabled, quoted.cancellation.buyerCanCancel], [false, false, false]);
+  const book = await printedBook();
+  assert.equal(ok(await request("GET", `/store/books/${book.slug}`)).book.physical.cancellable, false);
+  assert.equal(ok(await request("POST", "/checkout/quote", { body: { type: "book", slug: book.slug, format: "physical", quantity: 1 } })).cancellable, false);
+  await allRules();
+});
+
 server.close();
 redisServer.close();
 await mongoose.disconnect();

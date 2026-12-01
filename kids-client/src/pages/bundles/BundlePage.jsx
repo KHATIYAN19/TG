@@ -68,7 +68,7 @@ function Content({ bundle }) {
           <PolicyGrid label={printable ? "Downloading, cancelling and refunds" : "Delivery, cancellation and returns"} items={printable
             ? printablePolicies({ accessDays: bundle.accessDays, maxDownloads: bundle.maxDownloads, returnPolicy: null })
             : itemPolicies({
-              cancellable: bundle.cancellable, feeRule: bundle.feeRule, returnPolicy: bundle.returnPolicy, dispatchDays: bundle.dispatchDays,
+              cancellable: bundle.cancellable, feeRule: bundle.feeRule, returnPolicy: bundle.returnPolicy,
               deliveryText: bundle.freeShipping ? "Ships free when everything in your cart ships free." : "Delivery follows the cart's rule.",
             })} />
         </div>

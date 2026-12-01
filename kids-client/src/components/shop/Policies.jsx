@@ -4,6 +4,7 @@
 */
 import { ArrowsClockwise, ArrowUUpLeft, Clock, DownloadSimple, Package, Printer, Receipt, ShieldCheck, Tag, Truck, XCircle } from "@phosphor-icons/react";
 
+import { DELIVERS_IN, SHIPS_IN } from "../../config/delivery.js";
 import { rupees } from "../../lib/money.js";
 import { feeRuleText, printableRefundText } from "../../lib/policy.js";
 
@@ -49,10 +50,10 @@ const returnCards = (p) => {
 };
 
 /* The delivery, cancelling and return cards for one product or printed book. */
-export const itemPolicies = ({ cancellable, feeRule, returnPolicy: p, dispatchDays, deliveryText }) => [
+export const itemPolicies = ({ cancellable, feeRule, returnPolicy: p, deliveryText }) => [
   {
-    Icon: Truck, tone: "blue", title: dispatchDays ? `Ships in ${days(dispatchDays)}` : "Ships quickly",
-    text: deliveryText || "Delivered within India. Add your address after paying.",
+    Icon: Truck, tone: "blue", title: SHIPS_IN,
+    text: `${DELIVERS_IN}. ${deliveryText || "Delivered within India. Add your address after paying."}`,
   },
   cancellable
     ? { Icon: XCircle, tone: "yellow", title: "Cancel before delivery", text: `${feeRuleText(feeRule)}.` }
@@ -74,7 +75,7 @@ export const printablePolicies = ({ accessDays, maxDownloads, returnPolicy: p })
 ];
 
 /* The store's cart rules (from the cart quote). */
-export const cartPolicies = (c) => {
+export const cartPolicies = (c, returnsEnabled = true) => {
   if (!c) return [];
   const when = !c.buyerCanCancel ? null
     : c.allowAfterPacking === false ? "until it is packed" : !c.allowAfterShipping ? "until it is sent" : "any time before delivery";
@@ -90,10 +91,12 @@ export const cartPolicies = (c) => {
   return [
     c.buyerCanCancel
       ? { Icon: XCircle, tone: "yellow", title: c.allowPartial ? "Cancel some or all" : "Cancel the whole order", text: `You can cancel ${when}.${c.maxCancellations > 0 ? ` Up to ${c.maxCancellations} time${c.maxCancellations === 1 ? "" : "s"} per order.` : ""}` }
-      : { Icon: XCircle, tone: "red", title: "Online cancelling is off", text: "Contact support if you need help with an order." },
+      : { Icon: XCircle, tone: "red", title: "No cancellation", text: "Orders can't be cancelled after payment." },
     c.buyerCanCancel && { Icon: Receipt, tone: "blue", title: "Cancellation fees", text: `Each item shows its own fee. You see the exact refund before you confirm. ${fees}` },
     c.buyerCanCancel && c.allowPartial && adjust && { Icon: Tag, tone: "plum", title: "Offers on part-cancels", text: `If what you keep drops below ${adjust}, the difference comes out of your refund.` },
-    { Icon: ShieldCheck, tone: "green", title: "Returns and replacements", text: "Each item shows whether it can be returned or replaced after delivery, and until when." },
+    returnsEnabled
+      ? { Icon: ShieldCheck, tone: "green", title: "Returns and replacements", text: "Each item shows whether it can be returned or replaced after delivery, and until when." }
+      : { Icon: ShieldCheck, tone: "grey", title: "No return, no replacement", text: "Items can't be returned or replaced after delivery." },
     c.policyText && { Icon: Package, tone: "grey", title: "Store note", text: c.policyText },
   ].filter(Boolean);
 };

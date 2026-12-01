@@ -6,7 +6,7 @@ import { PRODUCT } from "../../config/product.js";
 import Logo from "./Logo.jsx";
 import { useNoIndex } from "../../seo/useSeo.js";
 
-const POINTS = ["Follow every parcel in one place", "Cancel, return or replace items online", "Rate the books and toys you buy", "No child details needed"];
+const POINTS = ["Follow every parcel in one place", "See all your orders together", "Rate the books and toys you buy", "No child details needed"];
 
 /* Phones: just the form. Wide screens: why an account helps, beside it. */
 export default function AuthLayout({ title, subtitle, children, footer }) {

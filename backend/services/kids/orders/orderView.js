@@ -79,15 +79,16 @@ const returnViews = (order) => ({
 });
 
 /* Cart orders: what is kept, what can still be cancelled, and each cancellation so far. */
-const cartView = (order) => {
+const cartView = (order, storeAllows) => {
   if (!order.cart) return {};
   const rules = order.cart.rules;
-  const blocked = order.status === "paid" ? buyerBlock(order) : null;
+  // With cancelling off there is no button, and nothing to explain.
+  const blocked = storeAllows && order.status === "paid" ? buyerBlock(order) : null;
   return {
     isCart: true,
     cart: { subtotalPaise: order.cart.subtotalPaise, discountPaise: order.cart.discountPaise, shippingPaise: order.cart.shippingPaise },
     cancelPolicy: {
-      allowPartial: rules.allowPartial, allowAfterShipping: rules.allowAfterShipping, buyerCanCancel: rules.buyerCanCancel,
+      allowPartial: rules.allowPartial, allowAfterShipping: rules.allowAfterShipping, buyerCanCancel: storeAllows && rules.buyerCanCancel,
       shippedFeePaise: rules.shippedFeePaise, blocked,
       requireReason: Boolean(rules.requireReason),
       freeUntil: rules.freeCancelHours > 0 && order.payment.paidAt ? new Date(order.payment.paidAt.getTime() + rules.freeCancelHours * 3600_000) : null,
@@ -104,8 +105,12 @@ export const buyerView = async (order, { account } = {}) => {
   const reviewFor = await orderReviews(order, { account });
   const byId = await itemDocs(order.items, "media.cover slug status deletedAt");
   const state = accessState(order);
+  // The two store switches as they are now: with one off, no order offers it, whatever it was placed under.
+  const store = await getStoreSettings();
+  const storeAllows = store.cancellation.buyerCanCancel;
+  const returnsOn = store.returns.enabled;
   // `id` stays on the server: buyers know parcels only by their number.
-  const parcels = order.shipments?.length ? buyerParcels(order, await getStoreSettings()).map(({ id, ...parcel }) => parcel) : [];
+  const parcels = order.shipments?.length ? buyerParcels(order, store).map(({ id, ...parcel }) => parcel) : [];
 
   const items = await Promise.all(order.items.map(async (item) => {
     const doc = byId.get(String(itemId(item)));
@@ -127,13 +132,13 @@ export const buyerView = async (order, { account } = {}) => {
       cancelledQuantity: item.cancelledQuantity || 0,
       activeQuantity: left,
       cancellableQuantity: order.cart && left ? buyerCancellable(order, item) : 0,
-      canCancel: Boolean(order.cart && left && buyerCancellable(order, item)),
+      canCancel: Boolean((storeAllows || order.duplicateOf || order.delivery?.stockShort) && order.cart && left && buyerCancellable(order, item)),
       nonCancellable: item.cancellable === false,
       returnedQuantity: item.returnedQuantity || 0,
-      returnPolicy: item.returnPolicy?.returnDays || item.returnPolicy?.replacementDays
+      returnPolicy: returnsOn && (item.returnPolicy?.returnDays || item.returnPolicy?.replacementDays)
         ? { returnDays: item.returnPolicy.returnDays || 0, replacementDays: item.returnPolicy.replacementDays || 0, returnFeeType: item.returnPolicy.returnFeeType, returnFeeValue: item.returnPolicy.returnFeeValue || 0, replacementFeePaise: item.returnPolicy.replacementFeePaise || 0 }
         : null,
-      returnOptions: lineOptions(order, item),
+      returnOptions: returnsOn ? lineOptions(order, item) : null,
       returnLineId: lineIdOf(item),
       unitPricePaise: item.pricePaise,
       cover: doc ? await publicAsset(doc.media.cover) : null,
@@ -159,9 +164,9 @@ export const buyerView = async (order, { account } = {}) => {
           shippingPaise: order.shippingPaise,
           discountPaise: order.coupon?.discountPaise || 0,
           delivery: deliveryView(order, parcels),
-          canCancel: isCancellable(order),
+          canCancel: isCancellable(order, { storeAllows }),
           cancellationFeePaise: order.cart ? 0 : order.status === "paid" ? feeFor(order) : order.items.reduce((t, i) => t + (i.cancellationFeePaise || 0) * (i.quantity || 1), 0),
-          ...cartView(order),
+          ...cartView(order, storeAllows),
           cancellation: cancellationView(order.cancellation),
           refund: refundView(order),
           customer: { name: order.customer.name, email: order.customer.email, countryCode: order.customer.countryCode, phone: order.customer.phone },

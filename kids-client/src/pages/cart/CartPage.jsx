@@ -8,6 +8,7 @@ import Alert from "../../components/ui/Alert.jsx";
 import Button from "../../components/ui/Button.jsx";
 import { EmptyState, SectionHeading } from "../../components/ui/PageHero.jsx";
 import Spinner from "../../components/ui/Spinner.jsx";
+import { SHIP_LINE } from "../../config/delivery.js";
 import { PRODUCT } from "../../config/product.js";
 import { useCartQuote } from "../../hooks/useCartQuote.js";
 import { cart, useCart, useCartCount } from "../../lib/cart.js";
@@ -54,7 +55,7 @@ function Line({ line, wanted }) {
 
       {!line.problem && (
         <p className="mt-3 flex flex-wrap gap-2">
-          {printable && <Chip tone="bg-sky-soft">Download right after paying</Chip>}
+          <Chip tone="bg-sky-soft">{printable ? "Download right after paying" : SHIP_LINE}</Chip>
           {line.cancellable ? <Chip tone="bg-sun-soft">{feeRuleText(line.feeRule)}</Chip> : <Chip tone="bg-coral-soft">Not cancellable</Chip>}
           <Chip tone={offersReturn ? "bg-mint-soft" : "bg-surface-2"}>{printable ? (offersReturn ? `${line.returnPolicy.returnDays}-day refund after paying` : "No return, no replacement") : returnPolicyLine(line.returnPolicy)}</Chip>
         </p>
@@ -144,7 +145,7 @@ export default function CartPage() {
         {/* These are rules for parcels. A printable book shows its own rule on its line. */}
         {!quote.printableOnly && <section className="mt-14">
           <SectionHeading eyebrow="Good to know" title="Cancellations, returns and offers" text="These rules are saved with your order, so they stay the same for it." />
-          <PolicyGrid items={cartPolicies(quote.cancellation)} columns="sm:grid-cols-2 xl:grid-cols-3" />
+          <PolicyGrid items={cartPolicies(quote.cancellation, quote.returnsEnabled)} columns="sm:grid-cols-2 xl:grid-cols-3" />
         </section>}
       </div>
 

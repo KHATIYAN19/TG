@@ -177,7 +177,7 @@ const printedEmail = ({ order, supportEmail, settings }) => {
     [subject, title, intro] = [`Your ${parcel} has arrived`, `Your ${parcel} has arrived`, `Your order is marked as delivered. We hope your child enjoys it.${order.cart ? " You can now rate each item." : ""}`];
     tag = ["Delivered", "green"];
   } else {
-    [subject, title, intro] = ["Order placed", "Your order is placed", `Thank you! We'll email you again when your ${parcel} is sent.`];
+    [subject, title, intro] = ["Order placed", "Your order is placed", `Thank you! Your ${parcel} usually ships in 3 days and arrives in 5–10 days. We'll email you again when it is sent.`];
     tag = ["Order placed", "green"];
   }
 

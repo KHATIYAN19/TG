@@ -4,6 +4,8 @@
 
   A section: { id, title, text?: [paragraphs], points?: [bullets], after?: [paragraphs], table?: { head, rows } }.
 */
+import { DELIVERY_DAYS, SHIP_DAYS } from "../../config/delivery.js";
+import { AFTER_PROOF, IN_TIME, ONLY_FAULTY, OTHER_CASES, PROOF, REPORT_DAYS } from "../../config/defects.js";
 import { PRODUCT, SUPPORT_EMAIL } from "../../config/product.js";
 import { PROMISES } from "../../config/legal.js";
 
@@ -19,7 +21,7 @@ const terms = {
   highlights: [
     "Buying or using the site means you accept these terms.",
     "Buyers and account holders must be 18 or older.",
-    "Each product page tells you its own cancellation, refund and replacement rules.",
+    `${ONLY_FAULTY} ${IN_TIME} See our Return & Replacement Policy.`,
   ],
   sections: [
     { id: "about", title: "About these terms", text: [`These terms apply to ${PRODUCT.domain} ("the site"), run by ${SITE} ("we", "us"). They include our Cancellation & Refund Policy, Return & Replacement Policy, Shipping & Delivery Policy and Privacy Policy. Please read them before you order.`] },
@@ -83,7 +85,7 @@ const refunds = {
     ], after: [`Email ${MAIL} with your order ID, the email used to order, the payment or UTR reference and a screenshot. We reply within ${PROMISES.acknowledgeHours} hours to acknowledge it.`] },
     { id: "cancel", title: "Cancelling an item we ship", text: ["This covers printed books, toys, games, flash cards, kits and other items we send to you."], points: [
       "Some products cannot be cancelled after payment. The product page says so.",
-      "Where cancelling is allowed, you can do it from My orders, or from the private order link in your email, up to the stage shown for your order. Once a parcel has been delivered it cannot be cancelled; see returns and replacements instead.",
+      "Where cancelling is allowed, you can do it from My orders, or from the private order link in your email, up to the stage shown for your order. Once a parcel has been delivered it cannot be cancelled. A defective, damaged or wrong item is covered by our Return & Replacement Policy.",
       "You may be able to cancel the whole order or only some items.",
       "An order you have not paid for can be cancelled free of charge.",
       "A cancelled order or item cannot be restored. Please order it again.",
@@ -117,45 +119,40 @@ const refunds = {
 
 const returns = {
   slug: "returns",
-  title: "Return, Refund & Replacement Policy",
-  summary: "What can be returned or replaced after delivery.",
+  title: "Return & Replacement Policy",
+  summary: "Returns and replacements for defective, damaged or wrong items.",
   highlights: [
-    "Not every product can be returned or replaced. Check the product page before you buy.",
-    "The product page shows the number of days and any return or replacement fee.",
-    `Received something damaged or wrong? Email ${MAIL} with photos.`,
+    ONLY_FAULTY,
+    `Email ${MAIL} within ${REPORT_DAYS} days of delivery, with ${PROOF}.`,
+    `${AFTER_PROOF} ${OTHER_CASES}`,
   ],
   sections: [
-    { id: "product", title: "Each product has its own rule", text: ["Some products offer a refund, a replacement, both or neither. Open the product page to see:"], points: [
-      "whether it can be returned for a refund, and for how many days after delivery;",
-      "whether it can be replaced, and for how many days after delivery;",
-      "any return fee or replacement fee.",
-    ], after: ["Items marked as having no return or no replacement cannot be returned or replaced because you changed your mind. For those items, only cancellation before delivery is possible, where the product page allows it, and the cancellation fee applies."] },
-    { id: "damaged", title: "Damaged, defective, wrong or incomplete items", text: [`Contact us as soon as you can at ${MAIL} if an item arrives damaged, defective, incomplete, wrong or not as described, even if the product is marked as non-returnable. Send your order ID, clear photos of the item and packaging, and a short video if it helps. An unboxing video is useful but not compulsory.`, "We investigate and, where the problem is confirmed, offer a suitable remedy such as a replacement or refund. This does not limit your rights under consumer law."] },
-    { id: "request", title: "How to ask for a return or replacement", points: [
-      "Open My orders, or the private order link, and choose the return or replacement option on a delivered item. It appears only while that item is eligible.",
-      "We review the request and tell you whether it is approved. We may ask for the item to be sent back and checked first.",
-      "Send the item unused where possible, with all parts, tags, books and accessories, packed safely. Pickup is not automatic; we will tell you how to send it.",
-      "A printed bundle is returned or replaced only as a complete set.",
-    ] },
+    { id: "rule", title: "What can be returned or replaced", text: [`${ONLY_FAULTY} This includes an item that arrives broken, does not work, has missing parts or is not what you ordered.`, "We do not accept a return or replacement for any other reason, such as a change of mind."] },
+    { id: "proof", title: "What we need from you", text: [`Email ${MAIL} within ${REPORT_DAYS} days of the day your parcel is delivered, and send:`], points: [
+      "your order ID and the email used to order;",
+      "a video of you opening the package. Start recording before you open it, show the sealed parcel and its label, and keep recording until the problem can be seen;",
+      "clear photos of the problem, the item, the packaging and the label;",
+      "a short note of what is wrong.",
+    ], after: ["Please record this video every time you open a parcel from us. Keep the item, all its parts and the packaging until we reply."] },
+    { id: "process", title: "What happens next", points: [
+      "Our team checks your video and photos. We may ask for more details.",
+      "We email you whether the problem is confirmed.",
+      "If it is, we process a replacement or a return. We may ask you to send the item back first, and we will tell you how. Pickup is not automatic.",
+    ], after: [OTHER_CASES, "This does not limit your rights under consumer law."] },
     { id: "notaccepted", title: "When a request can be refused", points: [
-      "The product offers no return or replacement and has no confirmed fault.",
-      "The number of days shown on the product has passed.",
-      "The item was used, written on, damaged after delivery or is missing parts, and that is not the fault you reported.",
+      "The item is not defective, damaged or wrong.",
+      `We receive your email more than ${REPORT_DAYS} days after delivery.`,
+      "We do not receive the opening video and photos, or they do not show the problem.",
+      "The item was used, written on or damaged after delivery.",
       "The item sent back is not the one we sent.",
-      "Printable or digital books, unless the book's page offered a refund and you ask within the days shown. They are never replaced.",
     ] },
-    { id: "money", title: "Return refunds, fees and deductions", points: [
-      "A return fee may apply, as shown on the product. A fee is not charged for a confirmed fault where our store rules waive it.",
-      "If what you keep falls below a coupon's minimum value, the coupon discount may be taken back from your refund.",
-      "The original delivery charge is normally not refunded after delivery. It may be refunded when the whole order is returned because of a confirmed fault on our side.",
+    { id: "replace", title: "Replacements and refunds", points: [
+      "A replacement is for the same product, subject to stock. We do not offer exchange for a different product.",
+      "If we cannot send a replacement for a confirmed problem, we refund you for that item.",
       TO_ORIGINAL,
       REFUND_TIME,
     ] },
-    { id: "replace", title: "Replacements", points: [
-      "A replacement is for the same product, subject to stock. We do not offer exchange for a different product.",
-      "If a replacement fee applies, you pay it online after approval. We send the replacement after it is paid.",
-      "If we cannot send a replacement, we will offer a refund instead and return any replacement fee you paid.",
-    ] },
+    { id: "digital", title: "Printable and digital books", text: [`A download cannot be returned or replaced. If a fault on our side stops you from getting your book, email ${MAIL}; see our Cancellation & Refund Policy.`] },
   ],
 };
 
@@ -174,8 +171,8 @@ const shipping = {
       "If you cancel items and the order no longer qualifies for free delivery, the charge may be deducted from your refund.",
     ] },
     { id: "time", title: "Dispatch and delivery time", points: [
-      "Product pages show the usual time needed to dispatch an item. This starts after payment, once we have your address.",
-      "Delivery time depends on your location and the courier. Dates are estimates, not guarantees.",
+      `Orders usually ship in ${SHIP_DAYS} days and are delivered in ${DELIVERY_DAYS} days. This is counted from payment, once we have your address.`,
+      "The time depends on your location and the courier. Dates are estimates, not guarantees.",
       "Holidays, weather, strikes and courier problems can cause delays.",
     ] },
     { id: "address", title: "Your address", points: [
@@ -235,7 +232,7 @@ const contact = {
       "your order ID and the email used to order;",
       "what happened and what you would like us to do;",
       "for a payment problem, the payment or UTR reference, amount, date and a screenshot;",
-      "for a damaged or wrong item, clear photos of the item and parcel.",
+      `for a defective, damaged or wrong item, within ${REPORT_DAYS} days of delivery: ${PROOF}.`,
     ], after: ["Never send card numbers, CVV, UPI PIN, passwords or sign-in codes. We will never ask for them."] },
     { id: "process", title: "What happens next", points: [
       `We acknowledge your complaint within ${PROMISES.acknowledgeHours} hours.`,

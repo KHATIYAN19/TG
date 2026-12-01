@@ -83,7 +83,7 @@ export function ReturnSettings({ form, set, errors }) {
   const f = form.returns;
   return (
     <Group icon={ArrowsClockwise} id="returns" title="Refunds & replacements" text="After delivery. Days and fees are set on each product and book; 0 days means not offered. You approve or reject every request.">
-      <Row title="Requests" text="Each order keeps the rules and the item's policy from when it was placed.">
+      <Row title="Requests" text="Off stops new requests on every order. Otherwise each order keeps the rules and the item's policy from when it was placed.">
         <Switch label="Buyers can ask for a refund or replacement" checked={f.enabled} onChange={r("enabled")} />
       </Row>
       {f.enabled && (
@@ -110,7 +110,7 @@ export function CancellationSettings({ form, set, errors }) {
   const c = change(form, set, "cancellation");
   const f = form.cancellation;
   return (
-    <Group icon={ArrowUUpLeft} id="cancellation" title="Cancellation" text="For cart orders. Each order keeps the rules it was placed under, so changes apply to new orders only.">
+    <Group icon={ArrowUUpLeft} id="cancellation" title="Cancellation" text="“Buyers can cancel” applies to every order at once: off removes the cancel button. The other rules are saved with each order, so changes to them apply to new orders only.">
       <Row title="Who can cancel" text="You can always cancel from the order page. Orders already delivered can't be cancelled.">
         <Switch label="Buyers can cancel" checked={f.buyerCanCancel} onChange={c("buyerCanCancel")} />
         {f.buyerCanCancel && (

@@ -209,8 +209,8 @@ function Ages() {
 }
 
 const PROMISES = [
-  { Icon: Truck, title: "Follow every order", text: "Track your parcel, and manage cancellations, returns and replacements from My orders.", tone: "bg-sky-soft" },
-  { Icon: ShieldCheck, title: "Clear rules before you pay", text: "Each item shows its cancellation fee and what you can return or replace.", tone: "bg-mint-soft" },
+  { Icon: Truck, title: "Follow every order", text: "Track your parcel and see every order in My orders.", tone: "bg-sky-soft" },
+  { Icon: ShieldCheck, title: "Clear rules before you pay", text: "Each item shows its price, delivery time and rules before you pay.", tone: "bg-mint-soft" },
   { Icon: UserCircle, title: "Grown-ups in charge", text: "Accounts are for adults. Signing up never asks for your child's name, age or photo.", tone: "bg-grape-soft" },
 ];
 
@@ -270,7 +270,7 @@ export default function HomePage() {
           <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-primary px-6 py-7 text-on-primary sm:px-10">
             <div>
               <h2 className="text-2xl font-bold">Keep every order in one place</h2>
-              <p className="mt-1 text-on-primary/85">Create a parent account to follow your orders, returns and refunds.</p>
+              <p className="mt-1 text-on-primary/85">Create a parent account to follow your orders in one place.</p>
             </div>
             <Button to="/signup" variant="sun" size="lg">Create account</Button>
           </div>

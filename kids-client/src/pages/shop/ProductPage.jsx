@@ -107,7 +107,7 @@ function Content({ product, related, info }) {
 
           <BuyPanel product={product} />
           <PolicyGrid label="Delivery, cancellation and returns" items={itemPolicies({
-            cancellable: product.cancellation.allowed, feeRule: product.cancellation.feeRule, returnPolicy: product.returnPolicy, dispatchDays: product.dispatchDays,
+            cancellable: product.cancellation.allowed, feeRule: product.cancellation.feeRule, returnPolicy: product.returnPolicy,
             deliveryText: product.freeShipping ? "Ships free when everything in your cart ships free." : info?.delivery.freeAbovePaise > 0 ? `Free on cart orders above ${rupees(info.delivery.freeAbovePaise)}.` : undefined,
           })} />
           {info && <ShopOffers info={info} compact />}
