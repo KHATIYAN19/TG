@@ -9,6 +9,20 @@ kids login (`KIDS_AUTH.md`). Guests get 401, parents get 403.
   Lists (authors, gallery, digital files, bundle books) and `dimensions` are replaced whole. `null` clears an optional value.
 - Unknown fields are rejected.
 
+## File storage (AWS, Google Cloud Storage, Cloudinary)
+
+Where **new** uploads go is chosen in admin Settings > File storage (`PATCH /admin/settings` `{ "storage": { "provider": "aws" | "gcs" | "cloudinary" } }`).
+A switch is accepted only after a test file works there. The upload steps below are the same for all three: post `fields` + the file to `url`.
+
+* Books and orders keep only the file's `key`. `kids_file_locations` records which storage holds it; **no record = AWS**.
+* Videos need a bucket: with Cloudinary chosen they go to Google Cloud Storage (AWS if Google is not set up).
+* Cloudinary stores everything as private ("authenticated") raw files. Its plan limits file size, free accounts must allow PDF delivery,
+  and admin downloads keep Cloudinary's file name.
+* Moving old files from AWS to Google: `node scripts/moveKidsFilesToGcs.mjs` (report), `--copy`, `--switch`, `--rollback`.
+  Keys never change and AWS originals stay, so a server without this code keeps working.
+* A server without the `STORAGE_*` settings reads moved files from their AWS originals.
+* Google bucket CORS: `node scripts/setS3Cors.mjs --gcs` (`--apply` sets it).
+
 ## The flow
 
 ```

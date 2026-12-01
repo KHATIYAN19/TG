@@ -20,7 +20,7 @@ import { deliverKidsMail } from "../mail.js";
 import { envInt } from "../../../utils/limits.js";
 import { isMailQueueEnabled } from "../../mail/mailQueue.js";
 import { sendMessage } from "../../mail/sqs.js";
-import { getObjectBuffer } from "../../storage/s3.js";
+import { getObjectBuffer } from "../storage/index.js";
 import { openFiles } from "./downloads.js";
 import { purchaseEmail } from "./mailTemplate.js";
 

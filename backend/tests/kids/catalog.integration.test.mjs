@@ -22,6 +22,13 @@ Object.assign(process.env, {
   S3_KEY_PREFIX: "test",
   MEDIA_CDN_DOMAIN: "",
   KIDS_VIDEO_WORKER_ENABLED: "false", // the test runs the converter itself
+  STORAGE_BUCKET: "gcs-test",
+  STORAGE_ACCESS_KEY_ID: "GOOGEXAMPLE",
+  STORAGE_SECRET_ACCESS_KEY: "secret",
+  STORAGE_ENDPOINT: "https://storage.googleapis.com",
+  CLOUDINARY_CLOUD_NAME: "demo",
+  CLOUDINARY_API_KEY: "123",
+  CLOUDINARY_API_SECRET: "secret",
 });
 
 /* Fake bucket holding real bytes, including multipart uploads. Presigning is offline. */
@@ -828,6 +835,71 @@ await t("home hero: four light cards, toys and books taking turns; cached, and c
   clearHomeHero();
   const together = await Promise.all(Array.from({ length: 6 }, hero));
   assert.ok(together.every((c) => c.length === 4));
+});
+
+await t("file storage: the admin chooses where new uploads go; older files stay where they are", async () => {
+  const { default: Location } = await import("../../models/kids/KidsFileLocation.js");
+  const { createDownloadUrl, deleteObject, forgetCachedLocations, uploadBuffer } = await import("../../services/kids/storage/index.js");
+  const host = async (key) => new URL((await createDownloadUrl(key)).url).host;
+  const choose = (provider) => admin("PATCH", "/settings", { storage: { provider } });
+  const presign = async (purpose = "cover") =>
+    ok(await admin("POST", "/uploads/presign", { purpose, contentType: "image/png", size: 100, fileName: "a.png" }), 201).upload;
+
+  const { settings } = ok(await admin("GET", "/settings"));
+  assert.equal(settings.storage.provider, "aws");
+  assert.deepEqual(settings.server.storage.map((o) => [o.id, o.configured]), [["aws", true], ["gcs", true], ["cloudinary", true]]);
+  assert.equal(JSON.stringify(settings).includes("secret"), false, "no keys are sent to the browser");
+
+  const before = await presign();
+  assert.match(before.url, /test-bucket/);
+  assert.equal(await Location.countDocuments(), 0, "AWS needs no record");
+
+  ok(await choose("gcs"));
+  const google = await presign();
+  assert.match(google.url, /^https:\/\/storage\.googleapis\.com\/gcs-test/);
+  assert.equal((await Location.findById(google.key)).provider, "gcs");
+  assert.match(await host(google.key), /storage\.googleapis\.com/);
+  assert.match(await host(before.key), /amazonaws\.com/);
+
+  // A copy of a file is kept with the original, whatever is chosen now.
+  await uploadBuffer(`${before.key}.d/w320.webp`, Buffer.from("x"), "image/webp", { like: before.key });
+  assert.match(await host(`${before.key}.d/w320.webp`), /amazonaws\.com/);
+  await uploadBuffer(`${google.key}.d/w320.webp`, Buffer.from("x"), "image/webp", { like: google.key });
+  assert.match(await host(`${google.key}.d/w320.webp`), /storage\.googleapis\.com/);
+
+  // A copied file is read from its new place, and from the original if this server lacks the settings.
+  await Location.create({ _id: "test/kids/catalog/cover/moved.png", provider: "gcs", copiedFrom: "aws" });
+  forgetCachedLocations();
+  assert.match(await host("test/kids/catalog/cover/moved.png"), /storage\.googleapis\.com/);
+  const bucketName = process.env.STORAGE_BUCKET;
+  process.env.STORAGE_BUCKET = "";
+  try {
+    assert.match(await host("test/kids/catalog/cover/moved.png"), /amazonaws\.com/);
+    await assert.rejects(host(google.key), { code: "GCS_NOT_CONFIGURED" });
+    ok(await choose("aws"));
+    fails(await choose("gcs"), 400, "STORAGE_NOT_CONFIGURED");
+  } finally {
+    process.env.STORAGE_BUCKET = bucketName;
+  }
+
+  await deleteObject(google.key);
+  assert.equal(await Location.findById(google.key), null);
+
+  // Cloudinary takes files by signed form post; videos still need a bucket.
+  await mongoose.connection.db.collection("kids_settings").updateOne({ _id: "store" }, { $set: { "storage.provider": "cloudinary" } });
+  const cloud = await presign();
+  assert.equal(cloud.url, "https://api.cloudinary.com/v1_1/demo/raw/upload");
+  assert.equal(cloud.fields.public_id, cloud.key);
+  assert.equal(cloud.fields.type, "authenticated");
+  assert.ok(cloud.fields.signature && !JSON.stringify(cloud).includes("secret"));
+  assert.match(await host(cloud.key), /res\.cloudinary\.com/);
+  const paid = new URL((await createDownloadUrl(cloud.key, { sensitive: true, ttl: 60 })).url);
+  assert.ok(Number(paid.searchParams.get("expires_at")) <= Date.now() / 1000 + 61, "paid links expire");
+  const video = ok(await admin("POST", "/videos", { fileName: "a.mp4", contentType: "video/mp4", size: 1000 }), 201);
+  assert.match(video.upload.parts[0].url, /storage\.googleapis\.com/);
+
+  fails(await admin("PATCH", "/settings", { storage: { provider: "dropbox" } }), 400, "VALIDATION_ERROR");
+  ok(await choose("aws"));
 });
 
 await rm(scratch, { recursive: true, force: true });

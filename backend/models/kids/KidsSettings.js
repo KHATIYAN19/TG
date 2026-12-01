@@ -1,12 +1,17 @@
 import mongoose from "mongoose";
 
 import { KIDS } from "../../config/kids.js";
+import { STORAGE_PROVIDERS } from "./KidsFileLocation.js";
 
 const schema = new mongoose.Schema(
   {
     _id: { type: String, default: "store" }, // there is only ever this one document
     digitalSalesEnabled: { type: Boolean, default: true },
     physicalSalesEnabled: { type: Boolean, default: true },
+    /* Where NEW uploads go (services/kids/storage). Files already stored stay where they are. */
+    storage: {
+      provider: { type: String, enum: STORAGE_PROVIDERS, default: "aws" },
+    },
     /* The cart: several products and printed books in one payment. */
     shop: {
       cartEnabled: { type: Boolean, default: true },

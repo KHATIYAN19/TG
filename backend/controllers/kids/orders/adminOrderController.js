@@ -1,6 +1,7 @@
 import { KIDS_GATEWAYS } from "../../../config/kids.js";
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import { publicAsset } from "../../../services/kids/catalog/media.js";
+import { checkProvider, storageOptions } from "../../../services/kids/storage/index.js";
 import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { KidsError, handle } from "../../../services/kids/errors.js";
 import { adminParcels } from "../../../services/kids/fulfilment/adminView.js";
@@ -397,6 +398,7 @@ const settingsView = (s) => {
     fulfilment: group(s.fulfilment),
     digitalSalesEnabled: s.digitalSalesEnabled,
     physicalSalesEnabled: s.physicalSalesEnabled,
+    storage: { provider: s.storage?.provider || "aws" },
     email: {
       sendAfterPurchase: s.email.sendAfterPurchase, attachFiles: s.email.attachFiles,
       maxAttachmentMb: s.email.maxAttachmentMb, supportEmail: s.email.supportEmail,
@@ -404,6 +406,7 @@ const settingsView = (s) => {
     // Read-only facts from the server's .env (never the keys).
     server: {
       emailQueue: isMailQueueEnabled(),
+      storage: storageOptions(),
       gateway: payments.gateway,
       gateways: payments.gateways.filter((g) => KIDS_GATEWAYS.includes(g.id)),
     },
@@ -417,6 +420,10 @@ export const getSettings = handle(async (req, res) => {
 export const updateSettings = handle(async (req, res) => {
   const body = settingsSchema.parse(req.body);
   const settings = await getStoreSettings();
+  const provider = body.storage?.provider;
+  // Only switch to storage that can really take a file now.
+  if (provider && provider !== (settings.storage?.provider || "aws")) await checkProvider(provider);
+  if (provider) settings.storage.provider = provider;
   if (body.digitalSalesEnabled !== undefined) settings.digitalSalesEnabled = body.digitalSalesEnabled;
   if (body.physicalSalesEnabled !== undefined) settings.physicalSalesEnabled = body.physicalSalesEnabled;
   for (const name of ["email", "shop", "delivery", "cancellation", "returns", "fulfilment"]) {

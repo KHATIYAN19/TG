@@ -34,13 +34,13 @@ import { bookConsistency, bookPublishProblems, bundlePublishProblems, productCon
 import { booksOf } from "../services/kids/catalog/common.js";
 import { runFfmpeg } from "../services/kids/video/ffmpeg.js";
 import { processQueuedVideos, removeKeys } from "../services/kids/video/processor.js";
-import { isS3Configured, s3Config, uploadBuffer } from "../services/storage/s3.js";
+import { isStorageConfigured, keyPrefix, uploadBuffer } from "../services/kids/storage/index.js";
 import connectDB from "../utils/dbConnection.js";
 
 const VIDEO_NAME = "sample-shop-flash-cards.mp4";
 const NOTE = "This is a SAMPLE product added for testing the store. It is not a real product.";
 
-const folder = (purpose) => [s3Config().keyPrefix, "kids", "catalog", purpose].filter(Boolean).join("/");
+const folder = (purpose) => [keyPrefix(), "kids", "catalog", purpose].filter(Boolean).join("/");
 const put = async (purpose, name, buffer, contentType) => {
   const key = `${folder(purpose)}/${crypto.randomUUID()}-${name}`;
   await uploadBuffer(key, buffer, contentType);
@@ -394,7 +394,7 @@ const remove = async () => {
 };
 
 try {
-  if (!isS3Configured()) throw new Error(`S3 is not configured (missing: ${s3Config().missing.join(", ")}).`);
+  if (!isStorageConfigured()) throw new Error("File storage is not configured. See services/kids/storage/index.js.");
   await connectDB();
   await (process.argv.includes("--remove") ? remove() : add());
 } catch (error) {

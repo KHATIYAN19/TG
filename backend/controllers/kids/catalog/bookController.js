@@ -1,6 +1,6 @@
 import KidsBook from "../../../models/kids/KidsBook.js";
 import { KidsError, handle } from "../../../services/kids/errors.js";
-import { createDownloadUrl } from "../../../services/storage/s3.js";
+import { createDownloadUrl } from "../../../services/kids/storage/index.js";
 import {
   assetsOf, checkVideoRefs, deleteUnusedFiles, privateAsset, publicAsset, resolveBodyAssets, videoProblems, videosView,
 } from "../../../services/kids/catalog/media.js";

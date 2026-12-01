@@ -10,7 +10,7 @@
   Nothing here waits for a payment company.
 */
 import KidsOrder from "../../../models/kids/KidsOrder.js";
-import { createDownloadUrl, isS3Configured } from "../../storage/s3.js";
+import { createDownloadUrl, isStorageConfigured } from "../storage/index.js";
 import { activeQuantity, isDownload, itemDocs, itemId, itemsTitle, kindOf, stillBought } from "./itemRef.js";
 
 const DAY = 86400_000;
@@ -81,7 +81,7 @@ const coversFor = async (items) => {
     await Promise.all([...missing.keys()].map(async (id) => {
       const cover = docs.get(id)?.media?.cover;
       const key = cover?.variants?.[0]?.key || cover?.key;
-      const url = key && isS3Configured() ? (await createDownloadUrl(key, { stable: true, ttl: 3600 })).url : null;
+      const url = key && isStorageConfigured() ? (await createDownloadUrl(key, { stable: true, ttl: 3600 })).url : null;
       pictures.set(id, { url, until: now + KEEP_MS });
     }));
     while (pictures.size > MAX_KEPT) pictures.delete(pictures.keys().next().value);

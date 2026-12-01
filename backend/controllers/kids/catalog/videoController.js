@@ -1,6 +1,6 @@
 /*
   Video library.
-    1. POST /videos                  -> part links (the file is sent in 8 MB parts, straight to S3)
+    1. POST /videos                  -> part links (the file is sent in 8 MB parts, straight to the bucket)
     2. GET  /videos/:id/upload       -> resume: which parts S3 has, fresh links for the rest
     3. POST /videos/:id/complete     -> checks the parts, joins them, queues conversion
     4. GET  /videos/:id              -> status and progress until "ready"
@@ -16,8 +16,8 @@ import KidsProduct from "../../../models/kids/KidsProduct.js";
 import KidsVideo from "../../../models/kids/KidsVideo.js";
 import { KidsError, handle } from "../../../services/kids/errors.js";
 import {
-  abortMultipartUpload, completeMultipartUpload, createMultipartUpload, headObject, listParts, presignParts, s3Config,
-} from "../../../services/storage/s3.js";
+  abortMultipartUpload, completeMultipartUpload, createMultipartUpload, headObject, keyPrefix, listParts, presignParts,
+} from "../../../services/kids/storage/index.js";
 import { escapeRegex } from "../../../services/kids/catalog/common.js";
 import { videoView } from "../../../services/kids/video/playback.js";
 import { kickVideoWorker, removeKeys } from "../../../services/kids/video/processor.js";
@@ -54,7 +54,7 @@ export const createVideo = handle(async (req, res) => {
   }
 
   const base = path.parse(fileName).name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "video";
-  const sourceKey = [s3Config().keyPrefix, KIDS.slug, "catalog", "video", `${crypto.randomUUID()}-${base}${extension}`].filter(Boolean).join("/");
+  const sourceKey = [keyPrefix(), KIDS.slug, "catalog", "video", `${crypto.randomUUID()}-${base}${extension}`].filter(Boolean).join("/");
 
   const partSize = VIDEO.partSize;
   const partCount = Math.ceil(size / partSize);

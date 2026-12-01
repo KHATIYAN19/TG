@@ -7,14 +7,14 @@ import KidsBook from "../../../models/kids/KidsBook.js";
 import KidsBundle from "../../../models/kids/KidsBundle.js";
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import KidsProduct from "../../../models/kids/KidsProduct.js";
-import { createDownloadUrl, createPostTarget, deleteObject, headObject, isS3Configured, s3Config } from "../../storage/s3.js";
+import { createDownloadUrl, createPostTarget, deleteObject, headObject, isStorageConfigured, keyPrefix } from "../storage/index.js";
 import { KidsError } from "../errors.js";
 import KidsVideo from "../../../models/kids/KidsVideo.js";
 import { videoView } from "../video/playback.js";
 import { BadImage, processImage, variantKeys } from "./images.js";
 
 /* Keys look like  [prefix/]kids/catalog/<purpose>/<uuid>-name.ext  so a key says what it may be used for. */
-const folder = (purpose) => [s3Config().keyPrefix, KIDS.slug, "catalog", purpose].filter(Boolean).join("/") + "/";
+const folder = (purpose) => [keyPrefix(), KIDS.slug, "catalog", purpose].filter(Boolean).join("/") + "/";
 
 export const createCatalogUpload = async ({ purpose, contentType, size, fileName }) => {
   const rule = UPLOAD_RULES[purpose];
@@ -38,7 +38,7 @@ export const createCatalogUpload = async ({ purpose, contentType, size, fileName
 /*
   Turns { key, alt?, title?, fileName? } from the admin into a stored asset.
   The folder is checked first, every time: a paid ebook key can never be attached as a free preview.
-  Size and type come from S3, not from the browser.
+  Size and type come from storage, not from the browser.
 */
 const resolveAsset = async (input, purposes, existing, field) => {
   const bad = (code, message) => new KidsError(400, code, message, { issues: [{ path: field, message }] });
@@ -131,10 +131,10 @@ const plain = (asset) => ({
   size: asset.size, alt: asset.alt, title: asset.title,
 });
 
-/* Images and previews get a temporary view link. Paid files never do: see the download endpoint. */
+/* Images and previews get a signed view link. Paid files never do: see the download endpoint. */
 export const publicAsset = async (asset) => {
   if (!asset?.key) return null;
-  const link = async (key) => (isS3Configured() ? (await createDownloadUrl(key, { stable: true, holdSeconds: 24 * 3600, ttl: 3600 })).url : null);
+  const link = async (key) => (isStorageConfigured() ? (await createDownloadUrl(key, { stable: true, holdSeconds: 24 * 3600, ttl: 3600 })).url : null);
   const variants = await Promise.all(
     (asset.variants || []).map(async (v) => ({ width: v.width, height: v.height, url: await link(v.key) }))
   );

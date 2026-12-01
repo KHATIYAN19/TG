@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 
 import { KIDS, kidsSecret } from "../../../config/kids.js";
 import KidsOrder from "../../../models/kids/KidsOrder.js";
-import { headObject } from "../../storage/s3.js";
+import { headObject } from "../storage/index.js";
 import { KidsError } from "../errors.js";
 import { activeAccess } from "./checkout.js";
 import { itemsTitle, stillBought } from "./itemRef.js";

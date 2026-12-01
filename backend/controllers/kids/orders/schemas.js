@@ -1,3 +1,4 @@
+import { STORAGE_PROVIDERS } from "../../../models/kids/KidsFileLocation.js";
 import { z } from "zod";
 
 import { KIDS_GATEWAYS } from "../../../config/kids.js";
@@ -261,6 +262,7 @@ export const settingsSchema = z.strictObject({
   }).partial().optional(),
   digitalSalesEnabled: z.boolean().optional(),
   physicalSalesEnabled: z.boolean().optional(),
+  storage: z.strictObject({ provider: z.enum(STORAGE_PROVIDERS) }).partial().optional(),
   email: z.strictObject({
     sendAfterPurchase: z.boolean(),
     attachFiles: z.boolean(),

@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken";
 
 import { KIDS, kidsSecret } from "../../../config/kids.js";
 import { VIDEO } from "../../../config/kidsCatalog.js";
-import { createDownloadUrl, isS3Configured } from "../../storage/s3.js";
+import { createDownloadUrl, isStorageConfigured } from "../storage/index.js";
 
 /*
   Video players cannot send an Authorization header, so a playlist link carries its own short-lived pass
@@ -63,7 +63,7 @@ export const videoView = async (video) => {
   const ready = video.status === "ready";
   const poster = ready && video.poster?.key
     ? {
-        url: isS3Configured() ? (await createDownloadUrl(video.poster.key, { stable: true, ttl: 3600 })).url : null,
+        url: isStorageConfigured() ? (await createDownloadUrl(video.poster.key, { stable: true, ttl: 3600 })).url : null,
         width: video.poster.width, height: video.poster.height, placeholder: video.poster.placeholder,
       }
     : null;

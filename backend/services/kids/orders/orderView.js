@@ -1,5 +1,5 @@
 /* What a buyer sees of an order, and handing out its files. Storage keys and gateway internals stay on the server. */
-import { createDownloadUrl } from "../../storage/s3.js";
+import { createDownloadUrl } from "../storage/index.js";
 import { publicAsset } from "../catalog/media.js";
 import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { KidsError } from "../errors.js";

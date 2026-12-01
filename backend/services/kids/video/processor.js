@@ -15,7 +15,7 @@ import sharp from "sharp";
 
 import { VIDEO } from "../../../config/kidsCatalog.js";
 import KidsVideo from "../../../models/kids/KidsVideo.js";
-import { deleteObject, downloadToFile, uploadBuffer, uploadFile } from "../../storage/s3.js";
+import { deleteObject, downloadToFile, uploadBuffer, uploadFile } from "../storage/index.js";
 import { BadVideo, encodeLevel, inputArgs, ladderFor, probe, readSegments, runFfmpeg } from "./ffmpeg.js";
 
 const LOCK_MS = 5 * 60_000;
@@ -85,7 +85,7 @@ const convert = async (video) => {
         const file = path.join(out, segment.file);
         const key = `${folder}/${segment.file}`;
         made.push(key);
-        const size = await uploadFile(key, file, "video/mp2t");
+        const size = await uploadFile(key, file, "video/mp2t", { like: video.sourceKey });
         bytes += size;
         peak = Math.max(peak, (size * 8) / Math.max(segment.duration, 1));
       });
@@ -104,7 +104,7 @@ const convert = async (video) => {
     const tiny = await sharp(image.data).resize({ width: 24 }).webp({ quality: 40 }).toBuffer();
     const posterKey = `${base}/poster.webp`;
     made.push(posterKey);
-    await uploadBuffer(posterKey, image.data, "image/webp");
+    await uploadBuffer(posterKey, image.data, "image/webp", { like: video.sourceKey });
 
     const previous = video.outputKeys || [];
     await update({

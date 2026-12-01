@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowsClockwise, ArrowUUpLeft, CreditCard, EnvelopeSimple, Package, ShoppingCart, Storefront } from "@phosphor-icons/react";
+import { ArrowsClockwise, ArrowUUpLeft, CreditCard, Database, EnvelopeSimple, Package, ShoppingCart, Storefront } from "@phosphor-icons/react";
 
 import { PRODUCT } from "../../config/product.js";
 import { useSubmit } from "../../hooks/useSubmit.js";
@@ -8,13 +8,14 @@ import { humanize, Select, Switch, TextField } from "../components/fields.jsx";
 import { adminApi } from "../lib/api.js";
 import { CancellationSettings, CartSettings, ReturnSettings, cartForm, cartPayload, cartProblems } from "../settings/CartSettings.jsx";
 import { Group, Row } from "../settings/layout.jsx";
+import StorageSettings from "../settings/StorageSettings.jsx";
 import ParcelSettings, { parcelForm, parcelPayload, parcelProblems } from "../settings/ParcelSettings.jsx";
 import Button from "../ui/Button.jsx";
 import { Badge, PageHeader, Spinner } from "../ui/index.jsx";
 
-const toForm = (s) => ({ digitalSalesEnabled: s.digitalSalesEnabled, physicalSalesEnabled: s.physicalSalesEnabled, email: { ...s.email }, ...cartForm(s), ...parcelForm(s) });
+const toForm = (s) => ({ digitalSalesEnabled: s.digitalSalesEnabled, physicalSalesEnabled: s.physicalSalesEnabled, storage: { ...s.storage }, email: { ...s.email }, ...cartForm(s), ...parcelForm(s) });
 
-const SECTIONS = [["selling", "Selling", Storefront], ["cart", "Cart & delivery", ShoppingCart], ["cancellation", "Cancellation", ArrowUUpLeft], ["returns", "Returns", ArrowsClockwise], ["parcels", "Parcels", Package], ["email", "Email", EnvelopeSimple], ["payments", "Payments", CreditCard]];
+const SECTIONS = [["selling", "Selling", Storefront], ["cart", "Cart & delivery", ShoppingCart], ["cancellation", "Cancellation", ArrowUUpLeft], ["returns", "Returns", ArrowsClockwise], ["parcels", "Parcels", Package], ["email", "Email", EnvelopeSimple], ["storage", "File storage", Database], ["payments", "Payments", CreditCard]];
 
 export default function SettingsPage() {
   const [saved, setSaved] = useState(null);
@@ -42,6 +43,7 @@ export default function SettingsPage() {
     run(async () => {
       const r = await adminApi.saveSettings({
         digitalSalesEnabled: form.digitalSalesEnabled, physicalSalesEnabled: form.physicalSalesEnabled,
+        ...(server.storage ? { storage: form.storage } : {}),
         email: { ...e, supportEmail: e.supportEmail.trim() }, ...cartPayload(form), ...parcelPayload(form),
       });
       setSaved(r.settings);
@@ -51,13 +53,13 @@ export default function SettingsPage() {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4 pb-20">
-      <PageHeader title="Settings" text="How the store sells, emails and takes payment." />
+      <PageHeader title="Settings" text="How the store sells, emails, stores files and takes payment." />
       {failure && <ErrorNote error={failure} />}
 
       <div className="grid items-start gap-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
         <nav aria-label="Settings sections" className="lg:sticky lg:top-20">
           <ul className="flex gap-1 overflow-x-auto lg:flex-col">
-            {SECTIONS.map(([id, label, Icon]) => (
+            {SECTIONS.filter(([id]) => id !== "storage" || server.storage).map(([id, label, Icon]) => (
               <li key={id}>
                 <button type="button" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" })} className="flex h-9 w-full items-center gap-2 rounded-md px-3 text-left font-semibold hover:bg-surface-2">
                   <Icon size={16} aria-hidden="true" /> {label}
@@ -101,6 +103,8 @@ export default function SettingsPage() {
               <p>Email queue (Amazon SQS): <Badge tone={server.emailQueue ? "green" : "amber"}>{server.emailQueue ? "Set up" : "Not set up: sent directly"}</Badge></p>
             </Row>
           </Group>
+
+          {server.storage && <StorageSettings form={form} set={set} saved={saved} options={server.storage} error={errors["storage.provider"]} />}
 
           <Group icon={CreditCard} id="payments" title="Payments" text="Set in the server's environment. Keys are never shown here, so they can't be changed from this page.">
             {server.gateways.map((g) => (

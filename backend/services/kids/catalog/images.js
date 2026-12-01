@@ -6,7 +6,7 @@
 import sharp from "sharp";
 
 import { IMAGE_WIDTHS } from "../../../config/kidsCatalog.js";
-import { getObjectBuffer, uploadBuffer } from "../../storage/s3.js";
+import { getObjectBuffer, uploadBuffer } from "../storage/index.js";
 
 const OPTIONS = { failOn: "error", limitInputPixels: 50_000_000 };
 
@@ -36,7 +36,7 @@ export const processImage = async (key, maxBytes) => {
     const out = await sharp(upright).resize({ width: target, withoutEnlargement: true }).webp({ quality: 80 }).toBuffer({ resolveWithObject: true });
     if (variants.some((v) => v.width === out.info.width)) continue; // small original: no repeats
     const variantKey = `${key}.d/w${target}.webp`;
-    await uploadBuffer(variantKey, out.data, "image/webp");
+    await uploadBuffer(variantKey, out.data, "image/webp", { like: key });
     variants.push({ width: out.info.width, height: out.info.height, key: variantKey });
   }
 
