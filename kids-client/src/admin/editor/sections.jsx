@@ -232,11 +232,7 @@ export function Formats({ form, set, err, meta, book, onDownload, onStock }) {
             </Grid>
             <Switch label="Allow reading online" checked={d.allowOnlineReading} onChange={set("formats.digital.allowOnlineReading")} />
           </Card>
-          {!d.isFree && (
-            <Card icon={Key} title="Printable book: refunds" text="Shown on the book page before buying.">
-              <ReturnFields download value={d} set={(field) => set(`formats.digital.${field}`)} err={(field) => err(`formats.digital.${field}`)} />
-            </Card>
-          )}
+          <p className="rounded-lg bg-surface-2 p-3 text-[13px] text-muted">Printable books can't be cancelled, returned or refunded by buyers. The book page and checkout say so.</p>
         </>
       )}
     </div>

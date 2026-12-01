@@ -36,11 +36,13 @@ const bundle = {
   items: [{ title: "Moon Adventures", files: files("moon-adventures") }, { title: "Counting With Cranes", files: files("counting-with-cranes") }],
 };
 
-const order = (base, delivery, extra = {}) => purchaseEmail({ order: { ...base, delivery, ...extra }, attached: [], later: [], part: 1, parts: 1 });
+const order = (base, delivery, extra = {}) => purchaseEmail({ order: { ...base, delivery, ...extra } });
 const shipped = { status: "shipped", address, courier: "India Post", trackingNumber: "IP123456789IN", trackingUrl: "https://example.com/track" };
 const returned = (status, type = "refund", more = {}) => ({ returns: [{ id: "R1", type, status, lines: [{ title: "The Little Mango Tree", quantity: 1 }], ...more }], email: { about: "return:R1" } });
 const gone = (by, refund, fee) => ({ cancellation: { by, feePaise: fee, refundPaise: 64800 - fee }, refund: { status: refund, amountPaise: 64800 - fee, gatewayRefundId: "rfnd_Qx81" } });
-const attach = (base, extra = {}) => purchaseEmail({ order: base, attached: base.items.flatMap((i) => i.files.map((f) => f.fileName)), later: [], part: 1, parts: 1, ...extra });
+/* `attached(n)` says whether the n-th file travels with the email. */
+const withFiles = (base, attached) =>
+  purchaseEmail({ order: base, files: base.items.flatMap((item) => item.files.map((f) => ({ item, name: `${item.title} - ${f.fileName}` }))).map((f, n) => ({ ...f, size: (n + 1) * 2_400_000, attached: attached(n) })) });
 
 const all = {
   "01-signup-code": account.otpMessage({ purpose: "signup", name: "Asha Verma", code: "482913" }),
@@ -69,10 +71,11 @@ const all = {
   "34-return-completed": order(printed, { status: "delivered" }, returned("completed", "refund", { result: { refundPaise: 29900 } })),
   "35-return-rejected": order(printed, { status: "delivered" }, returned("rejected", "refund", { messageToBuyer: "The return period has ended." })),
   "36-return-withdrawn": order(printed, { status: "delivered" }, returned("withdrawn")),
-  "40-book-with-pdfs": attach(digital),
-  "41-bundle-with-pdfs": attach(bundle),
-  "42-large-files-split": attach(bundle, { attached: ["moon-adventures-colour.pdf"], later: ["counting-with-cranes-colour.pdf"], part: 1, parts: 2 }),
-  "43-download-link-only": purchaseEmail({ order: digital, attached: [], later: [], part: 1, parts: 1 }),
+  "40-book-with-pdfs": withFiles(digital, () => true),
+  "41-bundle-with-pdfs": withFiles(bundle, () => true),
+  "42-large-bundle-some-attached": withFiles(bundle, (n) => n < 2),
+  "43-download-link-only": withFiles(digital, () => false),
+  "44-cart-printed-and-printable": withFiles({ ...cart, items: [cart.items[0], { ...digital.items[0], format: "digital", quantity: 1, pricePaise: 14900 }], delivery: { status: "awaiting_address" } }, () => true),
 };
 
 const out = path.resolve(process.argv[2] || path.join(tmpdir(), "thedoodle-emails"));

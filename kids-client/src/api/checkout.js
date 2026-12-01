@@ -20,6 +20,7 @@ export const checkoutApi = {
   cancelQuote: (orderId, key, body = {}) => keyed(`${id(orderId)}/cancel-quote`, key, body),
   cancel: (orderId, key, body) => notify(keyed(`${id(orderId)}/cancel`, key, body), said("Cancellation done.")),
   download: (orderId, key, fileId) => keyed(`${id(orderId)}/files/${fileId}/download`, key),
+  downloadAll: (orderId, key) => keyed(`${id(orderId)}/download-all`, key, {}),
   review: (orderId, key, body) => notify(keyed(`${id(orderId)}/reviews`, key, body), REVIEW_DONE),
 };
 

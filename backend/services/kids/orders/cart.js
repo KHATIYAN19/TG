@@ -9,8 +9,8 @@ import KidsCoupon from "../../../models/kids/KidsCoupon.js";
 import KidsProduct from "../../../models/kids/KidsProduct.js";
 import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { KidsError } from "../errors.js";
-import { applyCoupon, discountFor } from "./coupons.js";
-import { MIN_PAISE, bookPrice, buyableLimit, bundleBooks, isBuyable, liveBundleFilter, printablePolicy, shares } from "./products.js";
+import { applyCoupon, discountFor, findCoupon } from "./coupons.js";
+import { MIN_PAISE, bookPrice, buyableLimit, bundleBooks, isBuyable, liveBundleFilter, PRINTABLE_POLICY, shares } from "./products.js";
 
 const rupees = (paise) => `Rs ${(paise / 100).toLocaleString("en-IN")}`;
 
@@ -143,7 +143,7 @@ const KINDS = {
       // One copy is all a family needs: there is no stock to count.
       stock: { trackStock: false }, pricePaise: bookPrice(book), mrpPaise: book.formats.digital.mrpPaise, sku: undefined, maxPerOrder: 1,
       freeShipping: true, cancellable: false, dispatchDays: 0,
-      feeRule: { type: "none", value: 0 }, returnPolicy: printablePolicy(book, settings),
+      feeRule: { type: "none", value: 0 }, returnPolicy: PRINTABLE_POLICY,
     }),
     path: (slug) => `/books/${slug}?format=printable`,
   },
@@ -239,16 +239,19 @@ export const couponText = (c) =>
   c.description
   || `${c.type === "percent" ? `${c.value}% off` : `${rupees(c.value)} off`}${c.minOrderPaise ? ` on orders above ${rupees(c.minOrderPaise)}` : ""}${c.type === "percent" && c.maxDiscountPaise ? `, up to ${rupees(c.maxDiscountPaise)}` : ""}`;
 
-export const offersFor = async (subtotalPaise) => {
+const advertisedCoupons = () => {
   const now = new Date();
-  const coupons = await KidsCoupon.find({
+  return KidsCoupon.find({
     active: true, showInCart: true,
     $and: [
       { $or: [{ startsAt: null }, { startsAt: { $lte: now } }] },
       { $or: [{ endsAt: null }, { endsAt: { $gt: now } }] },
     ],
   }).sort({ minOrderPaise: 1, code: 1 }).limit(20);
-  return coupons
+};
+
+const offersFrom = (coupons, subtotalPaise) =>
+  coupons
     .filter((c) => !c.usageLimit || c.usedCount < c.usageLimit)
     .map((c) => {
       const eligible = subtotalPaise > 0 && subtotalPaise >= c.minOrderPaise;
@@ -256,9 +259,12 @@ export const offersFor = async (subtotalPaise) => {
         code: c.code, text: couponText(c), minOrderPaise: c.minOrderPaise, endsAt: c.endsAt,
         eligible, shortPaise: Math.max(0, c.minOrderPaise - subtotalPaise),
         savesPaise: eligible ? discountFor(c, subtotalPaise) : 0,
+        // What it is worth on the smallest cart that can use it, to show before it is unlocked.
+        unlockSavesPaise: discountFor(c, Math.max(subtotalPaise, c.minOrderPaise)),
       };
     });
-};
+
+export const offersFor = async (subtotalPaise) => offersFrom(await advertisedCoupons(), subtotalPaise);
 
 /* ---------- the whole cart ---------- */
 
@@ -268,7 +274,12 @@ export const offersFor = async (subtotalPaise) => {
 */
 export const priceCart = async ({ items, couponCode, email, settings }) => {
   const config = settings || (await getStoreSettings());
-  const lines = await Promise.all(merge(items).map((i) => readLine(i, config)));
+  // Asked together: the buyer is waiting, and none of these needs another's answer.
+  const [lines, advertised, found] = await Promise.all([
+    Promise.all(merge(items).map((i) => readLine(i, config))),
+    advertisedCoupons(),
+    couponCode ? findCoupon({ code: couponCode, email }) : null,
+  ]);
   limitLines(lines);
   const good = lines.filter((l) => !l.problem);
   const subtotalPaise = good.reduce((t, l) => t + l.pricePaise * l.quantity, 0);
@@ -279,7 +290,7 @@ export const priceCart = async ({ items, couponCode, email, settings }) => {
   let couponError = null;
   if (couponCode && subtotalPaise) {
     try {
-      ({ coupon, discountPaise } = await applyCoupon({ code: couponCode, subtotalPaise, email }));
+      ({ coupon, discountPaise } = await applyCoupon({ code: couponCode, subtotalPaise, email, found }));
     } catch (error) {
       if (!(error instanceof KidsError)) throw error;
       couponError = error.message;
@@ -321,7 +332,7 @@ export const priceCart = async ({ items, couponCode, email, settings }) => {
       shortPaise: shippingPaise && threshold ? Math.max(0, threshold - shippedPaise) : 0,
       unlocked: !shippingPaise && shippedPaise > 0,
     },
-    offers: await offersFor(subtotalPaise),
+    offers: offersFrom(advertised, subtotalPaise),
     ready: !blocked,
     blocked,
   };

@@ -5,6 +5,7 @@
 import { z } from "zod";
 
 import KidsBook from "../../models/kids/KidsBook.js";
+import KidsEmailLog from "../../models/kids/KidsEmailLog.js";
 import KidsOrder from "../../models/kids/KidsOrder.js";
 import KidsProduct from "../../models/kids/KidsProduct.js";
 import KidsReview from "../../models/kids/KidsReview.js";
@@ -29,7 +30,7 @@ const productWatch = { deletedAt: null, status: "published", trackStock: { $ne: 
 
 /* Each of these is something an admin can act on. */
 const attention = async () => {
-  const [toPack, toShip, awaitingAddress, refundsDue, emailFailed, outOfStock, lowStock, productsOut, productsLow, returnsToReview, parcelProblems, toOrder] = await Promise.all([
+  const [toPack, toShip, awaitingAddress, refundsDue, emailFailed, outOfStock, lowStock, productsOut, productsLow, returnsToReview, parcelProblems, toOrder, mailFailed] = await Promise.all([
     KidsOrder.countDocuments({ status: "paid", "delivery.status": "placed" }),
     KidsOrder.countDocuments({ status: "paid", "delivery.status": "packed" }),
     KidsOrder.countDocuments({ status: "paid", "delivery.status": "awaiting_address" }),
@@ -42,8 +43,10 @@ const attention = async () => {
     KidsOrder.countDocuments({ "returns.status": "requested" }),
     KidsOrder.countDocuments({ "shipments.todo.type": { $exists: true } }), // orders with a parcel waiting on staff
     KidsOrder.countDocuments(TO_ORDER),
+    // Emails that failed and nobody has dealt with yet (account emails too).
+    KidsEmailLog.countDocuments({ status: { $in: ["failed", "stopped"] }, handledAt: null }),
   ]);
-  return { toPack, toShip, awaitingAddress, refundsDue, emailFailed, outOfStock, lowStock, productsOut, productsLow, returnsToReview, parcelProblems, toOrder };
+  return { toPack, toShip, awaitingAddress, refundsDue, emailFailed, outOfStock, lowStock, productsOut, productsLow, returnsToReview, parcelProblems, toOrder, mailFailed };
 };
 
 export const adminAttention = handle(async (req, res) => {

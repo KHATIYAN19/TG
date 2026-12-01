@@ -111,7 +111,7 @@ const view = (o) => {
     downloads: o.items.flatMap((item) => item.files.map((f) => ({
       name: `${o.items.length > 1 ? `${item.title}: ` : ""}${f.title || f.fileName}`, used: o.downloadCounts.get(f.fileId) || 0, limit: item.maxDownloads || null,
     }))),
-    email: { status: o.email.status, attempts: o.email.attempts, sentAt: o.email.sentAt || null, error: o.email.error || null, attachFiles: o.email.attachFiles ?? null },
+    email: { status: o.email.status, attempts: o.email.attempts, sentAt: o.email.sentAt || null, error: o.email.error || null, attachFiles: o.email.attachFiles ?? null, note: o.email.note || null, lastFailure: o.email.lastFailure || null, attached: o.email.status === "sent" ? o.email.sentFileIds.length : null },
     duplicateOf: o.duplicateOf || null,
   };
 };
@@ -172,7 +172,7 @@ export const resendEmail = handle(async (req, res) => {
   }
   // An admin asked, so it goes even when automatic emails are off. The attachment choice follows the setting.
   const settings = await getStoreSettings();
-  await requestOrderEmail(order, { attachFiles: settings.email.attachFiles });
+  await requestOrderEmail(order, { attachFiles: settings.email.attachFiles, by: req.kidsUser.name });
   res.json({ success: true, message: "Email is on its way.", order: view(await find(order.orderId)) });
 });
 
@@ -342,7 +342,7 @@ const PAYMENT_STATE = {
 };
 
 /* A day typed by the admin is a day in India. */
-const dayRange = (from, to) => {
+export const dayRange = (from, to) => {
   const range = {};
   if (from) range.$gte = new Date(`${from}T00:00:00+05:30`);
   if (to) range.$lte = new Date(`${to}T23:59:59.999+05:30`);

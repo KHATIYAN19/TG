@@ -24,7 +24,9 @@ import PolicyPage from "./pages/legal/PolicyPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
 import SearchPage from "./pages/SearchPage.jsx";
 import LibraryPage from "./pages/LibraryPage.jsx";
+import OrderDetailPage from "./pages/OrderDetailPage.jsx";
 import PaymentResultPage from "./pages/PaymentResultPage.jsx";
+import DownloadsPage from "./pages/DownloadsPage.jsx";
 
 /* Wraps every page, so scrolling behaves the same on all of them. */
 function Root() {
@@ -52,12 +54,14 @@ const router = createBrowserRouter(
         <Route path="cart" element={<CartPage />} />
         <Route path="cart/checkout" element={<CartCheckoutPage />} />
         <Route path="payment/result" element={<PaymentResultPage />} />
+        <Route path="downloads" element={<DownloadsPage />} />
         {["terms", "refund-policy", "returns", "shipping", "privacy", "contact"].map((slug) => (
           <Route key={slug} path={slug} element={<PolicyPage key={slug} slug={slug} />} />
         ))}
         <Route element={<RequireAuth />}>
           <Route path="profile" element={<ProfilePage />} />
           <Route path="library" element={<LibraryPage />} />
+          <Route path="library/:orderId" element={<OrderDetailPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>
@@ -87,6 +91,8 @@ const router = createBrowserRouter(
           <Route path="bundles/:id" lazy={page(() => import("./admin/pages/BundleEditorPage.jsx"))} />
           <Route path="coupons" lazy={page(() => import("./admin/pages/CouponsPage.jsx"))} />
           <Route path="reviews" lazy={page(() => import("./admin/pages/ReviewsPage.jsx"))} />
+          <Route path="emails" lazy={page(() => import("./admin/pages/EmailsPage.jsx"))} />
+          <Route path="emails/:id" lazy={page(() => import("./admin/pages/EmailPage.jsx"))} />
           <Route path="settings" lazy={page(() => import("./admin/pages/SettingsPage.jsx"))} />
         </Route>
       </Route>

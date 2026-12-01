@@ -13,6 +13,7 @@ import { assertSafe, hiddenWords } from "../fulfilment/privacy.js";
 import { afterUnitsCancelled } from "../fulfilment/reconcile.js";
 import { hasLiveParcels, stillOutThere } from "../fulfilment/rules.js";
 import { confirmOrder } from "./checkout.js";
+import { forgetOrderEmails } from "../emails/log.js";
 import { requestOrderEmail } from "./orderMail.js";
 import { activeQuantity, holdingsOf, itemId, itemModel } from "./itemRef.js";
 import { takeStock } from "./stock.js";
@@ -185,6 +186,7 @@ export const deleteOrder = async (given, { admin, acknowledgeRefundOwed }) => {
   const removed = await KidsOrder.findOneAndDelete({ _id: order._id, "refund.status": order.refund?.status ?? null, status: order.status });
   if (!removed) throw new KidsError(409, "VERSION_CONFLICT", "This order just changed. Reload and try again.");
 
+  await forgetOrderEmails(removed.orderId); // they hold the buyer's details too
   await KidsDeletionLog.create({
     orderId: removed.orderId, kind: removed.kind || "digital", status: removed.status, amountPaise: removed.amountPaise,
     gateway: removed.payment.gateway, mode: removed.payment.mode, gatewayOrderId: removed.payment.gatewayOrderId, paymentId: removed.payment.paymentId,

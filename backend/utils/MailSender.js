@@ -475,6 +475,11 @@ const sendViaResend = async (
 ===================================================== */
 
 const SES_TIMEOUT_MS = 30_000;
+const SES_MAX_TIMEOUT_MS = 4 * 60_000;
+const SLOWEST_UPLOAD = 100 * 1024; // bytes a second we still wait for
+
+/* An email with attachments can be many MB: 30 seconds covers the answer, plus time to upload it. */
+export const sesTimeoutMs = (bytes) => Math.min(SES_MAX_TIMEOUT_MS, SES_TIMEOUT_MS + Math.ceil(bytes / SLOWEST_UPLOAD) * 1000);
 
 const firstEnv = (...names) => {
   for (const name of names) {
@@ -591,7 +596,7 @@ const sendViaSes = async (
   });
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SES_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), sesTimeoutMs(Buffer.byteLength(body)));
 
   try {
     const response = await fetch(url, {
@@ -775,6 +780,10 @@ const assertSendingEnabled = (args) => {
 export const deliverMail = async (...args) => {
   const recorded = assertSendingEnabled(args);
   if (recorded) return recorded;
+
+  // options.provider: a storefront that always uses one provider. No switching and no failover.
+  const only = args[4]?.provider;
+  if (only) return sendMailWith(only, ...args);
 
   const settings = await getMailSettings();
 

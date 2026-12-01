@@ -22,6 +22,8 @@ Object.assign(process.env, {
   SQS_EMAIL_QUEUE_NAME: "", SQS_EMAIL_QUEUE_URL: "", MAIL_QUEUE_ENABLED: "true",
   MAIL_PROVIDER: "resend", RESEND_API_KEY: "re_test", MAILTRAP_TOKEN: "", MAIL_DISABLE_SEND: "false",
   MAIL_WORKER_RATE_PER_SEC: "1000", KIDS_MAIL_QUEUE_WAIT_SECONDS: "1",
+  // Most tests read the mail from the fake Resend and drive the queue by hand; the real defaults have tests of their own.
+  KIDS_MAIL_PROVIDER: "resend", KIDS_MAIL_USE_QUEUE: "true", NODE_ENV: "test",
 });
 
 /* ---------- fake gateways (both SDKs speak through axios) ---------- */
@@ -36,6 +38,7 @@ const fakeHttp = async (config) => {
     return Promise.resolve(response);
   };
   if (gateway.down) return answer({ message: "down" }, 503);
+  if (gateway.slowMs) await new Promise((r) => setTimeout(r, gateway.slowMs));
   if (url.host === "api.razorpay.com") {
     if (url.pathname === "/v1/orders") {
       const id = `order_${gateway.orders.size + 1}`;
@@ -85,6 +88,10 @@ const rzpPay = (orderId, { amount, status = "captured" } = {}) => {
 const sqs = { messages: [], deleted: [], down: false };
 const mails = [];
 let mailDown = false;
+let mailError = null; // the exact words the fake provider refuses with
+const sesMails = [];
+let sesUp = false;
+let mailSizeCap = null; // the most attachments the fake provider accepts
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init = {}) => {
   const target = String(url);
@@ -99,8 +106,15 @@ globalThis.fetch = async (url, init = {}) => {
     if (action === "GetQueueAttributes") return json({ Attributes: {} });
     return json({});
   }
+  if (target.startsWith("https://email.ap-south-1.amazonaws.com")) {
+    if (!sesUp) return json({ message: "provider down" }, 500);
+    sesMails.push(JSON.parse(init.body));
+    return json({ MessageId: `ses${sesMails.length}` });
+  }
   if (target.startsWith("https://api.resend.com")) {
+    if (mailError) return json({ message: mailError }, 403);
     if (mailDown) return json({ message: "provider down" }, 500);
+    if (mailSizeCap !== null && (JSON.parse(init.body).attachments || []).length > mailSizeCap) return json({ message: "Message is too large" }, 413);
     mails.push(JSON.parse(init.body));
     return json({ id: `r${mails.length}` });
   }
@@ -115,6 +129,11 @@ S3Client.prototype.send = async (command) => {
   const name = command.constructor.name;
   const key = command.input.Key;
   if (name === "GetObjectCommand") { const body = bucket.get(key); if (!body) throw new Error("NoSuchKey"); return { ContentLength: body.length, Body: Readable.from([body]) }; }
+  if (name === "HeadObjectCommand") {
+    const body = bucket.get(key);
+    if (!body) throw Object.assign(new Error("NotFound"), { name: "NotFound" });
+    return { ContentLength: body.length, ContentType: "application/pdf" };
+  }
   if (name === "DeleteObjectCommand") { bucket.delete(key); return {}; }
   throw new Error(`unexpected S3 ${name}`);
 };
@@ -132,7 +151,7 @@ const { default: KidsBook } = await import("../../models/kids/KidsBook.js");
 const { default: KidsOrder } = await import("../../models/kids/KidsOrder.js");
 const { checkOpenOrders } = await import("../../services/kids/orders/checkout.js");
 const { checkOpenRefunds } = await import("../../services/kids/orders/cancellation.js");
-const { sendWaitingEmails, planAttachments } = await import("../../services/kids/orders/orderMail.js");
+const { sendWaitingEmails, sendOrderEmail, planAttachments } = await import("../../services/kids/orders/orderMail.js");
 const { processMessage } = await import("../../services/mail/mailWorker.js");
 const { deleteUnusedFiles } = await import("../../services/kids/catalog/media.js");
 const { hashPassword } = await import("../../utils/authUtils.js");
@@ -196,7 +215,7 @@ const paidOrder = async (buyer, book) => {
 
 let failures = 0;
 const t = async (name, fn) => {
-  gateway.down = false; gateway.refundMode = "ok"; mailDown = false; sqs.down = false;
+  gateway.down = false; gateway.slowMs = 0; gateway.refundMode = "ok"; mailDown = false; mailError = null; mailSizeCap = null; sesUp = false; sqs.down = false;
   try { await fn(); console.log(`PASS  ${name}`); }
   catch (e) { failures++; console.log(`FAIL  ${name}\n      → ${e.message.split("\n").slice(0, 8).join("\n        ")}`); }
 };
@@ -238,6 +257,65 @@ await t("razorpay: the price comes from the database; the order is paid only aft
   const saved = await dbOrder(started.orderId);
   assert.equal(saved.payment.mode, "test");
   assert.equal(saved.payment.confirmedBy, "browser");
+});
+
+await t("check payment: says what the bank has, shares one gateway call between taps, and never hangs", async () => {
+  const buyer = await person();
+  const started = await buy(buyer, await makeBook());
+  const verify = () => buyer.call("POST", `/orders/${started.orderId}/verify`, {});
+  assert.deepEqual((({ state, progress }) => [state, progress])(ok(await verify())), ["pending", "none"]);
+  rzpPay(started.checkout.orderId, { status: "authorized" });
+  assert.equal(ok(await verify()).progress, "processing");
+
+  const asked = () => gateway.calls.filter((c) => c.path === `/v1/orders/${started.checkout.orderId}/payments`).length;
+  gateway.slowMs = 200;
+  let before = asked();
+  (await Promise.all([verify(), verify(), verify()])).forEach((r) => assert.equal(ok(r).state, "pending"));
+  assert.equal(asked() - before, 1, "three taps, one question to the gateway");
+
+  process.env.KIDS_PAYMENT_CHECK_TIMEOUT_MS = "300";
+  gateway.slowMs = 1500;
+  const from = Date.now();
+  fails(await verify(), 504, "GATEWAY_SLOW");
+  assert.ok(Date.now() - from < 1200, `answered in ${Date.now() - from} ms`);
+  delete process.env.KIDS_PAYMENT_CHECK_TIMEOUT_MS;
+  gateway.slowMs = 0;
+  await sleep(1600); // let the slow answer finish
+  rzpPay(started.checkout.orderId);
+  assert.equal(ok(await verify()).state, "paid");
+});
+
+await t("My orders: the newest payments are checked together; a slow gateway doesn't hold up the list", async () => {
+  const buyer = await person();
+  const all = [];
+  for (let i = 0; i < 6; i += 1) all.push(await buy(buyer, await makeBook()));
+  const newest = all.at(-1);
+  rzpPay(newest.checkout.orderId);
+
+  gateway.slowMs = 4000; // far slower than the page is willing to wait
+  const from = Date.now();
+  ok(await buyer.call("GET", "/library"));
+  assert.ok(Date.now() - from < 3500, `the list came in ${Date.now() - from} ms`);
+  await sleep(2600); // the check carries on by itself
+  gateway.slowMs = 0;
+  assert.equal((await dbOrder(newest.orderId)).status, "paid", "the one just paid is among those checked");
+
+  // The button asks again at once, five at a time and together.
+  await KidsOrder.updateMany({ orderId: { $in: all.map((o) => o.orderId) } }, { $unset: { "payment.lastCheckedAt": 1 } });
+  rzpPay(all[3].checkout.orderId);
+  rzpPay(all[4].checkout.orderId, { status: "authorized" });
+  await KidsOrder.updateOne({ orderId: all[3].orderId }, { status: "failed" }); // the gateway had called this try failed
+  gateway.slowMs = 400;
+  const started = Date.now();
+  const result = ok(await buyer.call("POST", "/library/check-payments"));
+  assert.ok(Date.now() - started < 1400, `five checks took ${Date.now() - started} ms`);
+  assert.deepEqual(result, { success: true, found: 5, paid: 1, processing: 1, unreachable: 0 });
+  assert.equal((await dbOrder(all[3].orderId)).status, "paid");
+  // A second tap straight away doesn't ask the gateway again.
+  const calls = gateway.calls.length;
+  ok(await buyer.call("POST", "/library/check-payments"));
+  assert.equal(gateway.calls.length, calls);
+  assert.equal((await request("POST", "/library/check-payments")).status, 401);
 });
 
 await t("a different amount at the gateway is never accepted", async () => {
@@ -353,7 +431,7 @@ await t("downloads: short-lived private link, limit holds under parallel taps, a
   const fileId = String(book.formats.digital.files[0]._id);
   const get = () => buyer.call("POST", `/library/${orderId}/files/${fileId}/download`);
   const first = ok(await get());
-  assert.match(first.url, /X-Amz-Expires=300/);
+  assert.match(first.url, /X-Amz-Expires=900/);
   assert.match(decodeURIComponent(first.url), /response-content-disposition=attachment/);
   assert.equal(first.downloadsLeft, 2);
   const results = await Promise.all(Array.from({ length: 8 }, get));
@@ -401,14 +479,14 @@ await t("paying twice for the same book is flagged for refund", async () => {
   assert.equal((await dbOrder(b.orderId)).duplicateOf, a.orderId);
 });
 
-await t("settings: email is off until the admin switches it on; bad values are refused", async () => {
+await t("settings: email is on from the start and can be switched off; bad values are refused", async () => {
   const s = ok(await admin.call("GET", "/admin/settings")).settings;
-  assert.equal(s.email.sendAfterPurchase, false);
-  assert.equal(s.email.attachFiles, true);
+  assert.deepEqual([s.email.sendAfterPurchase, s.email.attachFiles, s.email.maxAttachmentMb], [true, true, 15]);
   assert.equal(s.server.gateway, "razorpay");
   assert.ok(!JSON.stringify(s).includes("secret"));
   fails(await admin.call("PATCH", "/admin/settings", { email: { maxAttachmentMb: 50 } }), 400, "VALIDATION_ERROR");
   fails(await admin.call("PATCH", "/admin/settings", { email: { supportEmail: "nope" } }), 400, "VALIDATION_ERROR");
+  await settings({ sendAfterPurchase: false });
   const before = mails.length;
   const buyer = await person();
   const { orderId } = await paidOrder(buyer, await makeBook());
@@ -430,6 +508,11 @@ await t("email on, no queue: the book is attached and sent to the buyer once", a
   assert.equal(mail.attachments.length, 1);
   assert.equal(Buffer.from(mail.attachments[0].content, "base64").length, 1000);
   assert.match(mail.html, /https:\/\/kids\.example\.test\/library/);
+  assert.equal(mail.from, "kids <purchases@thedoodle.in>");
+  // An account buyer's download button asks them to log in: no private key in their email.
+  assert.match(mail.html, new RegExp(`https://kids\\.example\\.test/downloads\\?order=${orderId}"`));
+  assert.ok(!mail.html.includes("#key="));
+  assert.equal(mail.attachments[0].filename, `${(await dbOrder(orderId)).items[0].title}.pdf`);
 });
 
 const jobs = () => sqs.messages.map((m) => JSON.parse(m)).filter((m) => m.kind === "kids_order_mail");
@@ -451,11 +534,11 @@ await t("email on with SQS: only the order id goes on the queue; the worker atta
   assert.equal(mails.length, before + 1);
 });
 
-await t("big files: split over several emails, oversized ones left to the website; a failed part isn't resent twice", async () => {
+await t("big files: ONE email names every file, attaches what fits and links the rest", async () => {
   await settings({ maxAttachmentMb: 1 });
   const MB = 1024 * 1024;
   const buyer = await person();
-  const { orderId } = await paidOrder(buyer, await makeBook({ sizes: [700000, 700000, 2 * MB] }));
+  const { orderId } = await paidOrder(buyer, await makeBook({ sizes: [2 * MB, 600000, 300000, 700000] }));
   const before = mails.length;
   mailDown = true;
   await worker(jobs().at(-1));
@@ -466,12 +549,132 @@ await t("big files: split over several emails, oversized ones left to the websit
   await worker(jobs().at(-1), 2);
   order = await dbOrder(orderId);
   assert.equal(order.email.status, "sent");
-  const sent = mails.slice(before);
-  assert.deepEqual(sent.map((m) => m.attachments.map((a) => a.filename.slice(-9))), [["part1.pdf"], ["part2.pdf"]]);
-  assert.match(sent[1].text, /Too large to email.*part3\.pdf/);
-  assert.match(sent[0].subject, /\(1\/2\)/);
-  assert.deepEqual(planAttachments([{ size: 5 }, { size: 6 }, { size: 20 }, { size: 4 }], 10).groups.map((g) => g.length), [1, 2]);
+  assert.equal(mails.length, before + 1);
+  const mail = mails.at(-1);
+  const title = order.items[0].title;
+  // The two smallest fit in 1 MB together; every file is still named.
+  assert.deepEqual(mail.attachments.map((a) => a.filename), [`${title} - Part 2.pdf`, `${title} - Part 3.pdf`]);
+  for (const n of [1, 2, 3, 4]) assert.ok(mail.text.includes(`${title} - Part ${n}.pdf`), `part ${n}`);
+  assert.match(mail.text, /2 of your 4 files are attached/);
+  assert.match(mail.text, /Download all 4 files: https:\/\/kids\.example\.test\/downloads\?order=/);
+  assert.match(mail.text, /downloaded 3 times/);
+  assert.ok(!/\(\d\/\d\)/.test(mail.subject));
+  assert.equal(order.email.sentFileIds.length, 2);
   await settings({ maxAttachmentMb: 7 });
+  const sizes = (list) => list.map((f) => f.size);
+  const plan = planAttachments([{ size: 6 }, { size: 20 }, { size: 5 }, { size: 4 }], 10);
+  assert.deepEqual([sizes(plan.attached), sizes(plan.linked)], [[5, 4], [6, 20]]);
+});
+
+await t("a mail provider that refuses the size still delivers: the same email without files", async () => {
+  mailSizeCap = 0;
+  const { orderId } = await paidOrder(await person(), await makeBook({ sizes: [1000, 1000] }));
+  const before = mails.length;
+  await worker(jobs().at(-1));
+  assert.equal(mails.length, before + 1);
+  assert.ok(!mails.at(-1).attachments);
+  assert.match(mails.at(-1).text, /ready to download/);
+  const order = await dbOrder(orderId);
+  assert.deepEqual([order.email.status, order.email.sentFileIds.length], ["sent", 0]);
+});
+
+await t("files that can't be read don't hold the email back for ever: the fourth try goes without them, and says why", async () => {
+  const book = await makeBook();
+  const { orderId } = await paidOrder(await person(), book);
+  const key = book.formats.digital.files[0].key;
+  const saved = bucket.get(key);
+  bucket.delete(key);
+  const before = mails.length;
+  await worker(jobs().at(-1));
+  await worker(jobs().at(-1), 2);
+  await worker(jobs().at(-1), 3);
+  assert.equal(mails.length, before);
+  await worker(jobs().at(-1), 4);
+  assert.equal(mails.length, before + 1);
+  assert.ok(!mails.at(-1).attachments);
+  const sent = (await dbOrder(orderId)).email;
+  assert.deepEqual([sent.status, sent.error], ["sent", ""]);
+  assert.match(sent.note, /without attachments after 3 failed tries/);
+  assert.match(sent.lastFailure, /^Try 3: .*NoSuchKey/);
+  assert.match(ok(await admin.call("GET", `/admin/orders/${orderId}`)).order.email.note, /without attachments/);
+  bucket.set(key, saved);
+});
+
+await t("kids mail goes through Amazon SES only: no other provider, even when SES fails", async () => {
+  const keep = process.env.KIDS_MAIL_PROVIDER;
+  delete process.env.KIDS_MAIL_PROVIDER; // the real default
+  try {
+    const { orderId } = await paidOrder(await person(), await makeBook());
+    const before = mails.length;
+    await worker(jobs().at(-1));
+    let order = await dbOrder(orderId);
+    assert.equal(order.email.status, "pending");
+    assert.match(order.email.error, /provider down/);
+    assert.equal(mails.length, before, "the platform's other provider is never used");
+
+    sesUp = true;
+    await worker(jobs().at(-1), 2);
+    order = await dbOrder(orderId);
+    assert.equal(order.email.status, "sent");
+    const sent = sesMails.at(-1);
+    assert.equal(sent.FromEmailAddress, "kids <purchases@thedoodle.in>");
+    assert.deepEqual(sent.Content.Simple.Attachments.map((a) => [a.FileName, a.ContentType, Buffer.from(a.RawContent, "base64").length]), [[`${order.items[0].title}.pdf`, "application/pdf", 1000]]);
+    assert.equal(mails.length, before);
+  } finally {
+    process.env.KIDS_MAIL_PROVIDER = keep;
+  }
+});
+
+await t("by default the email goes straight away, with the shared queue left alone", async () => {
+  delete process.env.KIDS_MAIL_USE_QUEUE;
+  try {
+    assert.ok(process.env.SQS_EMAIL_QUEUE_NAME, "the platform's queue is configured");
+    const queued = jobs().length;
+    const before = mails.length;
+    const { orderId } = await paidOrder(await person(), await makeBook());
+    await until(async () => (await dbOrder(orderId)).email.status === "sent", "sent at once");
+    assert.deepEqual([jobs().length, mails.length], [queued, before + 1]);
+
+    // A failed try is picked up again by the retry check.
+    mailDown = true;
+    const second = await paidOrder(await person(), await makeBook());
+    await until(async () => (await dbOrder(second.orderId)).email.attempts === 1 && (await dbOrder(second.orderId)).email.status === "pending", "first try failed");
+    mailDown = false;
+    await sleep(1100);
+    await sendWaitingEmails();
+    assert.equal((await dbOrder(second.orderId)).email.status, "sent");
+  } finally {
+    process.env.KIDS_MAIL_USE_QUEUE = "true";
+  }
+});
+
+await t("a development server never emails a live order from a shared database", async () => {
+  const { orderId } = await paidOrder(await person(), await makeBook());
+  await KidsOrder.updateOne({ orderId }, { "payment.mode": "live" });
+  const before = mails.length;
+  process.env.NODE_ENV = "development";
+  try {
+    await sleep(1100);
+    assert.equal(await sendOrderEmail(orderId), "skipped");
+    await sendWaitingEmails();
+    assert.deepEqual([mails.length, (await dbOrder(orderId)).email.attempts], [before, 0]);
+  } finally {
+    process.env.NODE_ENV = "test";
+  }
+  await sendWaitingEmails(); // the live server sends it
+  assert.equal((await dbOrder(orderId)).email.status, "sent");
+  await KidsOrder.updateOne({ orderId }, { "payment.mode": "test" }); // later tests add up test money only
+});
+
+redisServer.flush(); // the sign-ins above count towards the per-IP limit
+
+await t("a large email is given time to upload to SES", async () => {
+  const { sesTimeoutMs } = await import("../../utils/MailSender.js");
+  const MB = 1024 * 1024;
+  assert.ok(sesTimeoutMs(2000) <= 31_000);
+  assert.ok(sesTimeoutMs(5 * MB) >= 75_000);
+  assert.equal(sesTimeoutMs(40 * MB), 240_000);
+  assert.ok(sesTimeoutMs(40 * MB) < 10 * 60_000, "shorter than the claim on the order");
 });
 
 await t("attachments off: a receipt with the library link and no file", async () => {
@@ -571,7 +774,7 @@ await t("guest: pays, downloads with the order key only; the email carries a pri
   const mail = mails[before];
   assert.ok(mail.html.includes(`#key=${started.orderKey}`), "private link in the email");
   assert.ok(!mail.attachments?.length, "no attachments while automatic email is off");
-  assert.match(ok(await keyed("POST", `${started.orderId}/files/${fileId}/download`, started.orderKey)).url, /X-Amz-Expires=300/);
+  assert.match(ok(await keyed("POST", `${started.orderId}/files/${fileId}/download`, started.orderKey)).url, /X-Amz-Expires=900/);
 
   unlimited();
   const other = ok(await checkout(buyerForm(await makeBook(), { email: "guest2@example.com" })), 201);
@@ -1661,6 +1864,56 @@ await t("cart: sold out while paying is flagged, and those items cancel with no 
   assert.equal((await dbOrder(restarted.orderId)).items[0].quantity, 2);
 });
 
+await t("cancelling switched off means off: every stage, unpaid, oversold and paid twice; staff still can", async () => {
+  await storeRules();
+  const item = await makeProduct();
+  const book = await printedBook({ stock: 20 });
+  // One order for each place it can be, made while cancelling was still allowed.
+  const orders = {};
+  for (const stage of ["awaiting_address", "placed", "packed", "shipped"]) {
+    const o = await payCart([line(item)]);
+    if (stage !== "awaiting_address") ok(await byKey(o, "address", ADDRESS));
+    if (stage === "packed") ok(await admin.call("PATCH", `/admin/orders/${o.orderId}/delivery`, { status: "packed" }));
+    if (stage === "shipped") ok(await admin.call("PATCH", `/admin/orders/${o.orderId}/delivery`, { status: "shipped", courier: "Delhivery", trackingNumber: "TRK100200" }));
+    orders[stage] = o;
+  }
+  const single = await printedStart(book);
+  await payFor(single);
+  orders["one printed book"] = single;
+  orders.unpaid = await startCart([line(item)]);
+  const scarce = await makeProduct({ stock: 1 });
+  const first = await startCart([line(scarce)]);
+  const second = await startCart([line(scarce)]);
+  for (const o of [first, second]) await byKey(o, "verify", { payload: rzpPay(o.checkout.orderId) });
+  assert.equal((await dbOrder(second.orderId)).delivery.stockShort, true);
+  orders.oversold = second;
+  const twice = await payCart([line(item)]);
+  await KidsOrder.updateOne({ orderId: twice.orderId }, { duplicateOf: orders.placed.orderId });
+  orders["paid twice"] = twice;
+
+  await storeRules({ cancellation: { buyerCanCancel: false } });
+  for (const [name, o] of Object.entries(orders)) {
+    const shown = ok(await byKey(o, "verify")).order;
+    assert.equal(shown.canCancel, false, name);
+    assert.ok(shown.items.every((i) => !i.canCancel), `${name}: no item button`);
+    assert.ok(!shown.cancelPolicy?.blocked, `${name}: nothing said about cancelling`);
+    fails(await byKey(o, "cancel-quote"), 409, "NOT_CANCELLABLE");
+    fails(await byKey(o, "cancel", { expectedRefundPaise: shown.status === "paid" ? shown.amountPaise : 0 }), 409, "NOT_CANCELLABLE");
+    assert.equal((await dbOrder(o.orderId)).cancellation?.at, undefined, `${name}: untouched`);
+  }
+  // Staff are not limited by the buyer's switch.
+  ok(await admin.call("PATCH", `/admin/orders/${orders.oversold.orderId}/delivery`, { status: "cancelled", note: "Sold out" }));
+
+  // A book its seller marked "can't be cancelled" stays so, even if we oversold it.
+  await storeRules();
+  const fixed = await makeProduct({ stock: 1, cancellation: { allowed: false } });
+  const a = await startCart([line(fixed)]);
+  const b = await startCart([line(fixed)]);
+  for (const o of [a, b]) await byKey(o, "verify", { payload: rzpPay(o.checkout.orderId) });
+  assert.equal(ok(await byKey(b, "verify")).order.canCancel, false);
+  fails(await byKey(b, "cancel-quote"), 409, "NOT_CANCELLABLE");
+});
+
 await t("product ratings: only after delivery, once, never for cancelled items; totals and admin screens follow", async () => {
   await storeRules();
   const a = await makeProduct({ merchandising: { showReviews: true } });
@@ -2211,16 +2464,16 @@ await t("brand: store emails are sent as thedoodle, with the logo and no Target 
     await payFor(o);
     await until(async () => mails.slice(before).some((m) => m.subject.includes(o.orderId)), "brand mail");
     const mail = mails.slice(before).find((m) => m.subject.includes(o.orderId));
-    assert.equal(mail.from, "thedoodle <no-reply@thedoodle.in>"); // the store's own address with no setting at all
+    assert.equal(mail.from, "thedoodle <purchases@thedoodle.in>"); // order emails, with no setting at all
     assert.match(mail.subject, /\| thedoodle$/);
     // The logo is the live public file, even when the site itself runs on localhost.
     assert.match(mail.html, /<img src="https:\/\/thedoodle\.in\/email-logo\.png"[^>]*alt="thedoodle"/);
     assert.doesNotMatch(`${mail.from} ${mail.subject} ${mail.html} ${mail.text}`, /target\s*trek/i);
-    process.env.KIDS_MAIL_FROM = "orders@thedoodle.in";
+    process.env.KIDS_PURCHASE_MAIL_FROM = "orders@thedoodle.in";
     ok(await admin.call("POST", `/admin/orders/${o.orderId}/resend-email`));
     await until(async () => mails.slice(before).some((m) => m.from === "thedoodle <orders@thedoodle.in>"), "changed address");
   } finally {
-    delete process.env.KIDS_MAIL_FROM;
+    delete process.env.KIDS_PURCHASE_MAIL_FROM;
     process.env.KIDS_PRODUCT_NAME = keep;
   }
 });
@@ -2258,19 +2511,21 @@ await t("emails: refunds on an order that carries on say so, are sent once per c
   assert.equal(count(), 1);
 });
 
-await t("emails: a bundle purchase lists each book's attached files", async () => {
+await t("emails: a bundle purchase lists each book's files, under the book", async () => {
   const { purchaseEmail } = await import("../../services/kids/orders/mailTemplate.js");
+  const items = [{ title: "Book A", files: [] }, { title: "Book <B>", files: [], expiresAt: new Date("2030-01-05T12:00:00Z"), maxDownloads: 1 }];
   const message = purchaseEmail({
-    order: {
-      orderId: "KID_b", kind: "digital", guest: true, customer: { name: "Asha" }, amountPaise: 19900, payment: { paidAt: new Date() },
-      bundle: { title: "Story Pack" }, items: [{ title: "Book A", files: [{ fileName: "a.pdf" }] }, { title: "Book B", files: [{ fileName: "b.pdf" }] }], email: {},
-    },
-    attached: ["a.pdf", "b.pdf"], later: [], part: 1, parts: 1,
+    order: { orderId: "KID_b", kind: "digital", guest: true, customer: { name: "Asha" }, amountPaise: 19900, payment: { paidAt: new Date() }, bundle: { title: "Story Pack" }, items, email: {} },
+    files: [{ item: items[0], name: "Book A.pdf", size: 2_500_000, attached: true }, { item: items[1], name: "Book <B>.pdf", size: 900, attached: false }],
   });
-  assert.match(message.subject, /Your books: Story Pack \| /);
-  assert.match(message.text, /Book A\n- a\.pdf/);
-  assert.match(message.text, /Book B\n- b\.pdf/);
+  assert.match(message.subject, /Your printable books: Story Pack \| /);
+  assert.match(message.text, /Book A\n- Book A\.pdf \(2\.4 MB · Attached to this email\)/);
+  assert.match(message.text, /Book <B>\n- Book <B>\.pdf \(1 KB · Get it from the download button\)/);
   assert.match(message.html, /Your bundle is ready/);
+  assert.ok(!message.html.includes("<B>"), "titles are escaped");
+  assert.match(message.text, /1 of your 2 files is attached/);
+  assert.match(message.text, /Download your files by 5 Jan 2030/);
+  assert.match(message.text, /downloaded 1 time from our website/);
   assert.match(message.text, /#key=/);
 });
 
@@ -2367,74 +2622,146 @@ await t("the store cancelling a whole mixed order takes the download back too", 
   await balanced(o);
 });
 
-await t("printable refunds: off by default; when offered, fee kept, parcel not needed, download removed once recorded", async () => {
+await t("printable books are final: no cancel, no return, no refund, even where an older setting offered one", async () => {
   await storeRules();
-  const never = await makeBook({ price: 20000 });
-  const offered = await makeBook({ price: 20000, returnDays: 7, returnFeeType: "percent", returnFeeValue: 10 });
+  // A book still carrying the old per-book refund setting, and a store with returns on and fault reports on.
+  await storeRules({ returns: { enabled: true, faultReportDays: 30 } });
+  const old = await makeBook({ price: 20000, returnDays: 7, returnFeeType: "percent", returnFeeValue: 10 });
   const game = await makeProduct();
+  const shown = ok(await request("GET", `/store/books/${old.slug}`)).book.digital;
+  assert.equal(shown.returnPolicy.returnDays, 0);
+  assert.equal(ok(await request("POST", "/checkout/quote", { body: { type: "book", slug: old.slug } })).returnPolicy.returnDays, 0);
+  assert.equal((await quoteCart([printableLine(old)])).lines[0].returnPolicy.returnDays, 0);
 
-  const direct = await payCart([printableLine(never)]);
-  assert.equal((await view(direct)).items[0].returnOptions, null);
-  fails(await byKey(direct, "returns/quote", { type: "refund", reason: "not_needed", lines: [{ lineId: "L1", quantity: 1 }] }), 409, "NOT_RETURNABLE");
-
-  for (const items of [[printableLine(offered)], [printableLine(offered), line(game)]]) {
+  const refused = async (o, lineId) => {
+    for (const [type, reason] of [["refund", "not_needed"], ["refund", "damaged"], ["replacement", "defective"]]) {
+      fails(await byKey(o, "returns/quote", { type, reason, lines: [{ lineId, quantity: 1 }] }), 409, "NOT_RETURNABLE");
+      fails(await byKey(o, "returns", { type, reason, lines: [{ lineId, quantity: 1 }] }), 409, "NOT_RETURNABLE");
+    }
+  };
+  for (const items of [[printableLine(old)], [printableLine(old), line(game)]]) {
     const o = await payCart(items);
-    const before = await view(o);
-    assert.ok(before.items[0].returnOptions.refundUntil);
-    assert.equal(before.items[0].returnOptions.replacementUntil, null);
-    fails(await byKey(o, "returns/quote", { type: "replacement", reason: "not_needed", lines: [{ lineId: "L1", quantity: 1 }] }), 409, "NOT_RETURNABLE");
-    const fileId = before.items[0].files[0].id;
-
-    const asked = ok(await byKey(o, "returns", { type: "refund", reason: "not_needed", lines: [{ lineId: "L1", quantity: 1 }] })).order;
-    const id = asked.returns[0].id;
-    const listed = ok(await admin.call("GET", "/admin/returns?view=review")).returns.find((r) => r.orderId === o.orderId);
-    ok(await admin.call("POST", `/admin/orders/${o.orderId}/returns/${id}/approve`, { chargeFee: true }));
-    assert.ok(listed);
-    ok(await keyDownload(o, fileId)); // still theirs until the refund is recorded
-    const recorded = ok(await admin.call("POST", `/admin/orders/${o.orderId}/returns/${id}/complete-refund`, {}));
-    assert.ok(!recorded.order.returns[0].actions.includes("receive"));
-    const after = await view(o);
-    assert.deepEqual([after.returns[0].result.feePaise, after.returns[0].result.refundPaise], [2000, 18000]);
-    assert.equal(after.items[0].files.length, 0);
-    fails(await keyDownload(o, fileId), 403, "ACCESS_REMOVED");
-    assert.equal((await dbOrder(o.orderId)).refund.amountPaise, 18000);
+    const checkLine = async (label) => {
+      const item = (await view(o)).items.find((i) => i.printable);
+      assert.deepEqual([item.canCancel, item.cancellableQuantity, item.returnOptions, item.returnPolicy], [false, 0, null, null], label);
+      assert.equal(item.files.length, 1, `${label}: still theirs`);
+    };
+    await checkLine("new order");
+    // As an order sold earlier with a refund window recorded it.
+    await KidsOrder.updateOne({ orderId: o.orderId }, { $set: { "items.0.returnPolicy": { returnDays: 30, returnFeeType: "none" } } });
+    await checkLine("older order");
+    await refused(o, "L1");
+    // Even when it was paid twice, the buyer has no button: staff handle that.
+    await KidsOrder.updateOne({ orderId: o.orderId }, { duplicateOf: "KID_other" });
+    assert.equal((await view(o)).items[0].canCancel, false);
+    const quote = await byKey(o, "cancel-quote", { lines: [{ lineId: "L1", quantity: 1 }] });
+    assert.ok([409, 400].includes(quote.status), JSON.stringify(quote.body));
   }
-});
-
-await t("buy now: one printable book carries its refund rule; owners can't buy it again until it is refunded", async () => {
-  await storeRules();
-  const book = await makeBook({ price: 15000, returnDays: 3 });
+  // A single printable book bought directly.
   const buyer = await person();
-  const quote = ok(await buyer.call("POST", "/checkout/quote", { type: "book", slug: book.slug }));
-  assert.equal(quote.returnPolicy.returnDays, 3);
-  const started = await paidOrder(buyer, book);
-  fails(await buyer.call("POST", "/checkout/cart/orders", cartBody([printableLine(book)], 15000)), 409, "ALREADY_OWNED");
-
-  ok(await buyer.call("POST", `/orders/${started.orderId}/returns`, { type: "refund", reason: "not_needed", lines: [{ lineId: "L1", quantity: 1 }] }));
-  ok(await admin.call("POST", `/admin/orders/${started.orderId}/returns/R1/approve`, {}));
-  ok(await admin.call("POST", `/admin/orders/${started.orderId}/returns/R1/complete-refund`, {}));
-  assert.equal(ok(await buyer.call("GET", `/library/owned?slug=${book.slug}`)).owned, false);
-  assert.equal((await dbOrder(started.orderId)).refund.amountPaise, 15000);
+  const started = await paidOrder(buyer, old);
+  fails(await buyer.call("POST", `/orders/${started.orderId}/cancel-quote`), 409, "NOT_CANCELLABLE");
+  fails(await buyer.call("POST", `/orders/${started.orderId}/returns`, { type: "refund", reason: "not_needed", lines: [{ lineId: "L1", quantity: 1 }] }), 409, "NOT_RETURNABLE");
 });
 
-await t("a printable refund window closes, and a delivered parcel doesn't reopen it", async () => {
+await t("a printable refund request made before this rule can still be settled by staff", async () => {
   await storeRules();
-  const book = await makeBook({ price: 20000, returnDays: 2 });
-  const game = await makeProduct();
-  const o = await payCart([printableLine(book), line(game)]);
-  await KidsOrder.updateOne({ orderId: o.orderId }, { $set: { "payment.paidAt": new Date(Date.now() - 3 * 86400000) } });
-  await deliver(o);
-  assert.equal((await view(o)).items[0].returnOptions, null);
+  const o = await payCart([printableLine(await makeBook({ price: 15000 }))]);
+  await KidsOrder.updateOne({ orderId: o.orderId }, { $set: { returns: [{ id: "R1", type: "refund", status: "requested", lines: [{ lineId: "L1", title: "Book", quantity: 1 }], reason: "not_needed", at: new Date() }], returnVersion: 1 } });
+  ok(await admin.call("POST", `/admin/orders/${o.orderId}/returns/R1/approve`, {}));
+  ok(await admin.call("POST", `/admin/orders/${o.orderId}/returns/R1/complete-refund`, {}));
+  assert.equal((await dbOrder(o.orderId)).refund.amountPaise, 15000);
+  assert.equal((await view(o)).items[0].files.length, 0);
 });
 
-await t("admin: a printable book's refund fee is checked", async () => {
-  const book = await makeBook({ price: 10000 });
+await t("an order placed while cancelling was off never gets it, though the switch is turned on later", async () => {
+  await storeRules({ cancellation: { buyerCanCancel: false } });
+  const item = await makeProduct();
+  const book = await printedBook({ stock: 20 });
+  const made = {};
+  made["one printed book, paid"] = await printedStart(book);
+  await payFor(made["one printed book, paid"]);
+  made["one printed book, unpaid"] = await printedStart(book);
+  made["cart, paid"] = await payCart([line(item)]);
+  made["cart, unpaid"] = await startCart([line(item)]);
+
+  await storeRules(); // on again
+  for (const [name, o] of Object.entries(made)) {
+    const shown = ok(await byKey(o, "verify")).order;
+    assert.equal(shown.canCancel, false, name);
+    assert.ok(shown.items.every((i) => !i.canCancel), `${name}: no item button`);
+    fails(await byKey(o, "cancel-quote"), 409, "NOT_CANCELLABLE");
+  }
+  ok(await byKey(made["cart, paid"], "address", ADDRESS));
+  assert.equal(ok(await byKey(made["cart, paid"], "verify")).order.canCancel, false, "still not, after it moves on");
+  ok(await admin.call("PATCH", `/admin/orders/${made["cart, paid"].orderId}/delivery`, { status: "cancelled", note: "Asked by phone" }));
+
+  // Orders placed with it on behave as before: off hides it, on brings it back.
+  const later = await printedStart(book);
+  await payFor(later);
+  const cartLater = await payCart([line(item)]);
+  for (const o of [later, cartLater]) assert.equal(ok(await byKey(o, "verify")).order.canCancel, true);
+  await storeRules({ cancellation: { buyerCanCancel: false } });
+  for (const o of [later, cartLater]) assert.equal(ok(await byKey(o, "verify")).order.canCancel, false);
+  await storeRules();
+  for (const o of [later, cartLater]) assert.equal(ok(await byKey(o, "verify")).order.canCancel, true);
+});
+
+await t("admin: an old printable refund setting no longer blocks saving or publishing a book", async () => {
+  const book = await makeBook({ price: 10000, returnDays: 5, returnFeeType: "flat", returnFeeValue: 20000 });
   await KidsBook.updateOne({ _id: book._id }, { $set: { status: "draft" } });
-  const patch = async (digital) => admin.call("PATCH", `/admin/books/${book._id}`, { version: (await KidsBook.findById(book._id)).__v, formats: { digital } });
-  assert.equal((await patch({ returnFeeType: "percent", returnFeeValue: 150 })).status, 400);
-  assert.equal((await patch({ returnFeeType: "flat", returnFeeValue: 20000 })).status, 400);
-  const saved = ok(await patch({ returnDays: 5, returnFeeType: "flat", returnFeeValue: 1000 }));
-  assert.equal(saved.book.formats.digital.returnDays, 5);
+  ok(await admin.call("PATCH", `/admin/books/${book._id}`, { version: (await KidsBook.findById(book._id)).__v, formats: { digital: { pricePaise: 12000 } } }));
+});
+
+await t("my orders list: one short line each with its stage; a private order page; never waits for the gateway", async () => {
+  await storeRules();
+  redisServer.flush();
+  const buyer = await person({ emailVerifiedAt: new Date() });
+  const list = async () => ok(await buyer.call("GET", "/library/orders"));
+  assert.deepEqual((await list()).orders, []);
+  const item = await makeProduct();
+  const pdf = await makeBook({ price: 20000 });
+  const mine = { email: buyer.email };
+  const waiting = await payCart([line(item), printableLine(pdf)], mine);
+  const shipped = await payCart([line(item)], mine);
+  ok(await byKey(shipped, "address", ADDRESS));
+  ok(await admin.call("PATCH", `/admin/orders/${shipped.orderId}/delivery`, { status: "shipped", courier: "Delhivery", trackingNumber: "TRK300400" }));
+  const gone = await payCart([line(item)], mine);
+  const quote = ok(await byKey(gone, "cancel-quote"));
+  ok(await byKey(gone, "cancel", { expectedRefundPaise: quote.refundPaise }));
+  const download = await payCart([printableLine(await makeBook({ price: 30000, sizes: [10, 20] }))], mine);
+  const unpaid = await startCart([line(item)], mine);
+
+  const first = await list(); // joins the orders made without signing in
+  const byId = Object.fromEntries(first.orders.map((o) => [o.orderId, o]));
+  assert.deepEqual([waiting, shipped, gone, download, unpaid].map((o) => byId[o.orderId]?.stage), ["awaiting_address", "shipped", "cancelled", "ready", "unpaid"]);
+  assert.deepEqual([byId[waiting.orderId].printed, byId[waiting.orderId].printable, byId[waiting.orderId].files, byId[waiting.orderId].lines], [true, true, 1, 2]);
+  assert.deepEqual([byId[download.orderId].printed, byId[download.orderId].files, byId[download.orderId].paid], [false, 2, true]);
+  assert.equal(byId[unpaid.orderId].paid, false);
+  const text = JSON.stringify(first);
+  for (const secret of ["kids/catalog/ebook", "downloadCounts", "gatewayOrderId", "9876543210", "Rose Towers"]) assert.ok(!text.includes(secret), secret);
+  assert.ok(text.length / first.orders.length < 700, "short lines");
+
+  // A parcel cancelled out of a mixed cart leaves a download.
+  await cartCancel(waiting);
+  assert.equal((await list()).orders.find((o) => o.orderId === waiting.orderId).stage, "ready");
+
+  gateway.slowMs = 3000;
+  await KidsOrder.updateMany({ "customer.email": buyer.email }, { $unset: { "payment.lastCheckedAt": 1 } });
+  const from = Date.now();
+  await list();
+  assert.ok(Date.now() - from < 1000, `the list took ${Date.now() - from} ms with a 3 s gateway`);
+  const opened = Date.now();
+  const one = ok(await buyer.call("GET", `/library/orders/${unpaid.orderId}`)).order;
+  assert.ok(Date.now() - opened < 1500, "opening an order doesn't wait either");
+  assert.equal(one.orderId, unpaid.orderId);
+  gateway.slowMs = 0;
+
+  const other = await person();
+  assert.deepEqual(ok(await other.call("GET", "/library/orders")).orders, []);
+  fails(await other.call("GET", `/library/orders/${download.orderId}`), 404, "NOT_FOUND");
+  assert.equal((await request("GET", "/library/orders")).status, 401);
+  assert.equal((await request("GET", `/library/orders/${download.orderId}`)).status, 401);
 });
 
 /* ================================================================ parcels ================================================================ */
@@ -2871,6 +3198,440 @@ await t("store switches off: existing orders lose cancel and return at once", as
   assert.equal(ok(await request("GET", `/store/books/${book.slug}`)).book.physical.cancellable, false);
   assert.equal(ok(await request("POST", "/checkout/quote", { body: { type: "book", slug: book.slug, format: "physical", quantity: 1 } })).cancellable, false);
   await allRules();
+});
+
+/* ---------------- download all ---------------- */
+
+const { ZIP_LINK_SECONDS: zipLinkSecondsForTests } = await import("../../services/kids/orders/downloads.js");
+const fetchZip = async (link, method = "GET") => {
+  const res = await realFetch(BASE + link.path, { method });
+  return { status: res.status, headers: res.headers, data: Buffer.from(await res.arrayBuffer()) };
+};
+/* Reads our ZIP the way an unzipper does: from the list at the end. */
+const unzip = async (data) => {
+  const { inflateRawSync } = await import("node:zlib");
+  const end = data.length - 22;
+  assert.equal(data.readUInt32LE(end), 0x06054b50, "a complete ZIP");
+  let at = data.readUInt32LE(end + 16);
+  return Array.from({ length: data.readUInt16LE(end + 10) }, () => {
+    const packed = data.readUInt32LE(at + 20);
+    const nameLength = data.readUInt16LE(at + 28);
+    const name = data.subarray(at + 46, at + 46 + nameLength).toString("utf8");
+    const local = data.readUInt32LE(at + 42);
+    const start = local + 30 + data.readUInt16LE(local + 26);
+    at += 46 + nameLength;
+    return { name, bytes: inflateRawSync(data.subarray(start, start + packed)) };
+  });
+};
+
+await t("a combo of several books arrives as one email with every book's files, each under its own name", async () => {
+  unlimited();
+  await settings({ sendAfterPurchase: true, attachFiles: true, maxAttachmentMb: 7 });
+  process.env.SQS_EMAIL_QUEUE_NAME = "tt-email";
+  const list = [await makeBook({ price: 10000, sizes: [1000, 1200] }), await makeBook({ price: 12000 }), await makeBook({ price: 9000 })];
+  await KidsBook.updateOne({ _id: list[1]._id }, { title: "Twin: Tales / One" });
+  await KidsBook.updateOne({ _id: list[2]._id }, { title: "Twin Tales One" });
+  const bundle = await makeBundle(list, 25000);
+  const before = mails.length;
+  const started = ok(await checkout(buyerForm(bundle, { type: "bundle", email: "combo@example.com" })), 201);
+  const done = await pay(started);
+  await worker(jobs().find((j) => j.orderId === started.orderId));
+  assert.equal(mails.length, before + 1);
+  const mail = mails.at(-1);
+  const expected = [`${list[0].title} - Part 1.pdf`, `${list[0].title} - Part 2.pdf`, "Twin Tales One.pdf", "Twin Tales One 2.pdf"];
+  assert.deepEqual(mail.attachments.map((a) => a.filename), expected);
+  assert.deepEqual(done.order.files.map((f) => f.saveName), expected, "the website saves them under the same names");
+  assert.match(mail.html, /Download all 4 files/);
+  assert.match(mail.html, /#key=/, "no account: the button is the private link");
+  process.env.SQS_EMAIL_QUEUE_NAME = "";
+});
+
+await t("download all: one ZIP with every file; counted once, however often the link is fetched", async () => {
+  unlimited();
+  const list = [await makeBook({ price: 10000, sizes: [150000, 1] }), await makeBook({ price: 20000 })];
+  await KidsBook.updateOne({ _id: list[1]._id }, { title: "चाँद की कहानी" });
+  const bundle = await makeBundle(list, 25000);
+  const started = ok(await checkout(buyerForm(bundle, { type: "bundle", email: "zip@example.com" })), 201);
+  await pay(started);
+
+  const link = ok(await keyed("POST", `${started.orderId}/download-all`, started.orderKey));
+  assert.deepEqual([link.fileCount, link.size, link.skipped, link.expiresIn], [3, 151001, 0, zipLinkSecondsForTests]);
+  assert.deepEqual(Object.values(link.left), [2, 2, 2]);
+  const first = await fetchZip(link);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("content-type"), "application/zip");
+  assert.match(first.headers.get("content-disposition"), /^attachment; filename="Bundle \d+ - kids\.zip"/);
+  assert.equal(Number(first.headers.get("content-length")), first.data.length);
+  assert.match(first.headers.get("cache-control"), /private, no-store/);
+  const files = await unzip(first.data);
+  assert.deepEqual(files.map((f) => [f.name, f.bytes.length]), [[`${list[0].title} - Part 1.pdf`, 150000], [`${list[0].title} - Part 2.pdf`, 1], ["चाँद की कहानी.pdf", 1000]]);
+  assert.ok(files[0].bytes.every((b) => b === 65));
+
+  // A phone's download manager may ask again, or only ask for the headers.
+  assert.equal((await fetchZip(link, "HEAD")).status, 200);
+  assert.equal((await fetchZip(link)).data.length, first.data.length);
+  const counts = (await dbOrder(started.orderId)).downloadCounts;
+  assert.deepEqual([...counts.values()], [1, 1, 1]);
+
+  const forged = await fetchZip({ path: `${link.path.slice(0, -2)}${link.path.endsWith("A") ? "BB" : "AA"}` });
+  assert.equal(forged.status, 410);
+  assert.match(forged.headers.get("content-type"), /text\/html/);
+  assert.ok(!forged.data.toString().includes("kids/catalog"));
+  fails(await keyed("POST", `${started.orderId}/download-all`, "wrong"), 404, "NOT_FOUND");
+
+  // The link stops working the moment access is removed.
+  ok(await admin.call("PATCH", `/admin/orders/${started.orderId}/access`, { action: "revoke", reason: "Refunded" }));
+  assert.equal((await fetchZip(link)).status, 410);
+  fails(await keyed("POST", `${started.orderId}/download-all`, started.orderKey), 403, "ACCESS_REMOVED");
+});
+
+await t("download all: limits and expired books are left out; another buyer gets nothing", async () => {
+  unlimited();
+  const buyer = await person();
+  const list = [await makeBook({ price: 10000, maxDownloads: 1 }), await makeBook({ price: 20000 })];
+  const bundle = await makeBundle(list, 25000);
+  const token = (await request("POST", "/auth/login", { body: { email: buyer.email, password: PASS } })).body.token;
+  const started = ok(await checkout(buyerForm(bundle, { type: "bundle" }), token), 201);
+  await pay(started);
+  const all = () => buyer.call("POST", `/library/${started.orderId}/download-all`);
+  fails(await (await person()).call("POST", `/library/${started.orderId}/download-all`), 404, "NOT_FOUND");
+  assert.equal((await request("POST", `/library/${started.orderId}/download-all`)).status, 401);
+
+  assert.equal(ok(await all()).fileCount, 2);
+  const second = ok(await all());
+  assert.deepEqual([second.fileCount, second.skipped], [1, 1]);
+  assert.equal((await unzip((await fetchZip(second)).data)).length, 1);
+
+  await KidsOrder.updateOne({ orderId: started.orderId }, { "items.1.expiresAt": new Date(Date.now() - 1000) });
+  assert.equal((await fetchZip(second)).status, 410, "its book ran out after the link was made");
+  fails(await all(), 403, "DOWNLOAD_LIMIT");
+});
+
+await t("download all: many taps at once can't pass a limit; a file missing from storage costs nothing", async () => {
+  const buyer = await person();
+  const book = await makeBook({ sizes: [10, 20] });
+  const { orderId } = await paidOrder(buyer, book);
+  const all = () => buyer.call("POST", `/library/${orderId}/download-all`);
+  const key = book.formats.digital.files[1].key;
+  const saved = bucket.get(key);
+  bucket.delete(key);
+  fails(await all(), 503, "FILE_UNAVAILABLE");
+  assert.equal((await dbOrder(orderId)).downloadCounts.size, 0);
+  bucket.set(key, saved);
+  const results = await Promise.all(Array.from({ length: 8 }, all));
+  assert.ok(results.some((r) => r.status === 200));
+  assert.deepEqual([...(await dbOrder(orderId)).downloadCounts.values()], [3, 3]);
+  fails(await all(), 403, "DOWNLOAD_LIMIT");
+});
+
+await t("a cart with printed and printable: the first email carries the books, later parcel news doesn't", async () => {
+  await storeRules();
+  await settings({ sendAfterPurchase: true, attachFiles: true });
+  const game = await makeProduct();
+  const pdf = await makeBook({ price: 30000 });
+  process.env.SQS_EMAIL_QUEUE_NAME = "tt-email";
+  const o = await payCart([line(game), printableLine(pdf)]);
+  // The address is added before the first email has gone: the books must not be lost with the replaced request.
+  ok(await byKey(o, "address", ADDRESS));
+  const before = mails.length;
+  await worker(jobs().findLast((j) => j.orderId === o.orderId));
+  assert.equal(mails.length, before + 1);
+  assert.deepEqual(mails.at(-1).attachments.map((a) => a.filename), [`${pdf.title}.pdf`]);
+  assert.match(mails.at(-1).text, /Download my file: .*\/downloads\?order=/);
+  assert.equal(mails.at(-1).from, "kids <purchases@thedoodle.in>");
+
+  ok(await admin.call("PATCH", `/admin/orders/${o.orderId}/delivery`, { status: "shipped", courier: "India Post", trackingNumber: "IP123" }));
+  await worker(jobs().findLast((j) => j.orderId === o.orderId));
+  assert.ok(!mails.at(-1).attachments);
+  assert.match(mails.at(-1).text, /Download my printable books: .*\/downloads/);
+  process.env.SQS_EMAIL_QUEUE_NAME = "";
+});
+
+/* ---------------- the email centre ---------------- */
+
+const { default: KidsEmailLog } = await import("../../models/kids/KidsEmailLog.js");
+const { sendKidsMail, sendWaitingNotices } = await import("../../services/kids/mail.js");
+const accountMail = await import("../../services/kids/emails/account.js");
+const { explain } = await import("../../services/kids/emails/log.js");
+
+const logsOf = (orderId) => KidsEmailLog.find({ orderId }).sort({ createdAt: 1 });
+const emails = async (query = "") => ok(await admin.call("GET", `/admin/emails${query ? `?${query}` : ""}`));
+const mailEntry = async (id) => ok(await admin.call("GET", `/admin/emails/${id}`)).email;
+const mailAct = (id, what, body = {}) => admin.call("POST", `/admin/emails/${id}/${what}`, body);
+
+/* A paid download order whose email is driven by hand through the queue worker. */
+const mailedOrder = async (extra = {}) => {
+  redisServer.flush();
+  await settings({ sendAfterPurchase: true, attachFiles: true, maxAttachmentMb: 7 });
+  process.env.SQS_EMAIL_QUEUE_NAME = "tt-email";
+  const o = ok(await checkout(buyerForm(await makeBook(extra), { email: `mail${Math.random().toString(36).slice(2, 8)}@example.com` })), 201);
+  await pay(o);
+  const job = jobs().findLast((j) => j.orderId === o.orderId);
+  return { ...o, job, send: (count = 1) => worker(job, count) };
+};
+
+await t("email centre: only admins; an older order without a record is brought in", async () => {
+  redisServer.flush();
+  assert.equal((await request("GET", "/admin/emails")).status, 401);
+  const buyer = await person();
+  for (const [m, path] of [["GET", "/admin/emails"], ["GET", `/admin/emails/${"a".repeat(24)}`], ["POST", `/admin/emails/${"a".repeat(24)}/retry`], ["POST", "/admin/emails/bulk"]]) {
+    assert.equal((await buyer.call(m, path, m === "GET" ? undefined : {})).status, 403, path);
+  }
+  const old = await mailedOrder();
+  await old.send();
+  await KidsEmailLog.deleteMany({ orderId: old.orderId });
+  await KidsOrder.updateOne({ orderId: old.orderId }, { "email.status": "failed", "email.attempts": 6, "email.error": "User is not authorized to perform ses:SendEmail" });
+  const found = (await emails(`orderId=${old.orderId}`)).emails;
+  assert.equal(found.length, 1);
+  assert.deepEqual([found[0].status, found[0].tries, found[0].problem.type], ["failed", 6, "permission"]);
+  assert.equal((await mailEntry(found[0].id)).imported, true);
+});
+
+await t("every try is recorded with its reason in plain words, then the admin retries it", async () => {
+  const o = await mailedOrder({ sizes: [1000, 2000] });
+  let [log] = await logsOf(o.orderId);
+  assert.deepEqual([log.status, log.attemptCount, log.kind, log.category], ["waiting", 0, "purchase", "order"]);
+
+  mailError = "Email address is not verified. The following identities failed the check";
+  await o.send();
+  mailError = "Maximum sending rate exceeded.";
+  await o.send(2);
+  [log] = await logsOf(o.orderId);
+  assert.equal(log.status, "retrying");
+  assert.ok(log.nextAttemptAt > new Date());
+  assert.deepEqual(log.attempts.map((a) => [a.n, a.outcome, a.trigger, explain(a.error).type]), [[1, "failed", "auto", "unverified"], [2, "failed", "auto", "limit"]]);
+  assert.ok(log.attempts.every((a) => a.endedAt && a.durationMs >= 0));
+
+  // Out of tries: it asks for an admin.
+  for (let n = 3; n <= 6; n += 1) await o.send(n);
+  [log] = await logsOf(o.orderId);
+  assert.deepEqual([log.status, log.attemptCount, log.nextAttemptAt], ["failed", 6, null]);
+  const attention = ok(await admin.call("GET", "/admin/attention")).attention;
+  assert.ok(attention.mailFailed >= 1);
+  const listed = await emails(`view=attention&search=${o.orderId}`);
+  assert.equal(listed.total, 1);
+  assert.deepEqual([listed.emails[0].tries, listed.emails[0].maxTries, listed.emails[0].failedTries, listed.emails[0].problem.type], [6, 6, 6, "limit"]);
+  assert.ok(listed.overview.problems.some((x) => x.type === "limit" && x.count >= 1 && x.fix));
+  assert.ok(listed.overview.day.failed >= 6);
+
+  const shown = await mailEntry(listed.emails[0].id);
+  assert.deepEqual(shown.attempts.map((a) => a.n), [6, 5, 4, 3, 2, 1]);
+  assert.equal(shown.order.orderId, o.orderId);
+  assert.equal(shown.order.items[0].files.length, 2);
+  assert.deepEqual([shown.actions.retry, shown.actions.withFiles, shown.actions.handle], [true, true, true]);
+  assert.ok(shown.preview.includes("#key=hidden"));
+  assert.ok(!shown.preview.includes(o.orderKey), "the private link is never kept readable");
+  assert.ok(!JSON.stringify(await KidsEmailLog.findById(listed.emails[0].id)).includes(o.orderKey));
+  assert.ok(!JSON.stringify(shown).includes("kids/catalog/ebook"));
+
+  mailError = null; // the problem is fixed
+  const before = mails.length;
+  const done = ok(await mailAct(shown.id, "retry"));
+  assert.equal(done.message, "Sent.");
+  assert.equal(done.email.id, shown.id, "the same email, with its history");
+  assert.deepEqual([done.email.status, done.email.tries, done.email.attempts[0].trigger, done.email.attempts[0].by, done.email.attempts[0].outcome], ["sent", 7, "admin", "Asha Parent", "sent"]);
+  assert.deepEqual([done.email.attempts[0].provider, done.email.attempts[0].attached], ["resend", 2]);
+  assert.ok(done.email.attempts[0].messageId);
+  assert.equal(mails.length, before + 1);
+  assert.ok(mails.at(-1).html.includes(o.orderKey), "the real email still has the working link");
+  assert.equal((await dbOrder(o.orderId)).email.status, "sent");
+});
+
+await t("retry without attachments; send again makes a new email and settles nothing twice", async () => {
+  const o = await mailedOrder();
+  mailError = "Request timed out";
+  await o.send();
+  mailError = null;
+  const [first] = await logsOf(o.orderId);
+  const before = mails.length;
+  const sent = ok(await mailAct(String(first._id), "retry", { files: "links" })).email;
+  assert.equal(sent.status, "sent");
+  assert.ok(!mails.at(-1).attachments);
+  assert.equal(sent.attempts[0].attached, 0);
+  assert.deepEqual([sent.actions.retry, sent.actions.again], [false, true]);
+  await o.send(3); // the old queue job comes back
+  assert.equal(mails.length, before + 1);
+
+  process.env.SQS_EMAIL_QUEUE_NAME = "";
+  const again = ok(await mailAct(sent.id, "retry", { files: "attach" })).email;
+  await until(async () => (await KidsEmailLog.findById(again.id)).status === "sent", "sent again");
+  assert.notEqual(again.id, sent.id);
+  const fresh = await mailEntry(again.id);
+  assert.deepEqual([fresh.isResend, fresh.requestedBy, fresh.attempts[0].trigger], [true, "Asha Parent", "admin"]);
+  assert.equal(mails.at(-1).attachments.length, 1);
+  assert.equal(fresh.others.length, 1);
+});
+
+await t("stop ends the retries; correcting the buyer's email and retrying sends to the new address", async () => {
+  const o = await mailedOrder();
+  mailError = "Invalid destination address";
+  await o.send();
+  const [log] = await logsOf(o.orderId);
+  const stopped = ok(await mailAct(String(log._id), "stop")).email;
+  assert.deepEqual([stopped.status, stopped.problem.type], ["stopped", "stopped"]);
+  mailError = null;
+  const buyer = (await dbOrder(o.orderId)).customer.email;
+  const toBuyer = () => mails.filter((m) => [].concat(m.to).includes(buyer)).length;
+  await o.send(2);
+  await sleep(1100);
+  await sendWaitingEmails();
+  assert.equal(toBuyer(), 0, "nothing goes once stopped");
+  fails(await mailAct(stopped.id, "stop"), 409, "INVALID_STATE");
+
+  await KidsOrder.updateOne({ orderId: o.orderId }, { "customer.email": "fixed@example.com" });
+  const done = ok(await mailAct(stopped.id, "retry")).email;
+  assert.deepEqual([done.status, done.to], ["sent", "fixed@example.com"]);
+  assert.deepEqual([].concat(mails.at(-1).to), ["fixed@example.com"]);
+});
+
+await t("a newer email replaces an unsent one; asking for the old one can't lose the newer", async () => {
+  const o = await mailedOrder();
+  const [first] = await logsOf(o.orderId);
+  ok(await admin.call("POST", `/admin/orders/${o.orderId}/resend-email`)); // queued, not sent yet
+  const all = await logsOf(o.orderId);
+  assert.deepEqual(all.map((l) => l.status), ["replaced", "waiting"]);
+  assert.equal(all[1].requestedBy, "Asha Parent");
+  const r = fails(await mailAct(String(first._id), "retry"), 409, "INVALID_STATE");
+  assert.match(r.message, /newer email/);
+  await worker(jobs().findLast((j) => j.orderId === o.orderId));
+  assert.deepEqual((await logsOf(o.orderId)).map((l) => l.status), ["replaced", "sent"]);
+});
+
+await t("handled: leaves Needs attention, comes back if asked; two clicks send one email", async () => {
+  const o = await mailedOrder();
+  mailError = "security token included in the request is invalid";
+  for (let n = 1; n <= 6; n += 1) await o.send(n);
+  mailError = null;
+  const [log] = await logsOf(o.orderId);
+  const id = String(log._id);
+  const waiting = async () => (await emails(`view=attention&search=${o.orderId}`)).total;
+  assert.equal(await waiting(), 1);
+  assert.equal(ok(await mailAct(id, "handled", { handled: true })).email.handled.by, "Asha Parent");
+  assert.equal(await waiting(), 0);
+  ok(await mailAct(id, "handled", { handled: false }));
+  assert.equal(await waiting(), 1);
+
+  const before = mails.length;
+  const both = await Promise.all([mailAct(id, "retry"), mailAct(id, "retry")]);
+  assert.ok(both.some((r) => r.status === 200));
+  await sleep(300);
+  assert.equal(mails.length, before + 1);
+  assert.equal(await waiting(), 0);
+});
+
+await t("many at once: the ones that can go are sent one by one, the rest say why", async () => {
+  const orders = [await mailedOrder(), await mailedOrder()];
+  mailDown = true;
+  for (const o of orders) for (let n = 1; n <= 6; n += 1) await o.send(n);
+  mailDown = false;
+  redisServer.flush();
+  mailError = "provider down";
+  await sendKidsMail("code@example.com", accountMail.otpMessage({ purpose: "login", name: "A", code: "123456" })).catch(() => {});
+  mailError = null;
+  const code = await KidsEmailLog.findOne({ to: "code@example.com" });
+  const ids = [...(await Promise.all(orders.map(async (o) => String((await logsOf(o.orderId))[0]._id)))), String(code._id)];
+  const before = mails.length;
+  const r = ok(await admin.call("POST", "/admin/emails/bulk", { ids, action: "retry" }));
+  assert.equal(r.done, 2);
+  assert.match(r.failures[0].message, /one-time code/);
+  await until(async () => (await KidsEmailLog.countDocuments({ _id: { $in: ids }, status: "sent" })) === 2, "both sent");
+  assert.equal(mails.length, before + 2);
+  assert.equal(ok(await admin.call("POST", "/admin/emails/bulk", { ids: [ids[2]], action: "handled" })).done, 1);
+  fails(await admin.call("POST", "/admin/emails/bulk", { ids: [], action: "retry" }), 400, "VALIDATION_ERROR");
+});
+
+await t("account emails: codes keep no copy; welcome retries by itself and can be sent again", async () => {
+  redisServer.flush();
+  const before = mails.length;
+  await sendKidsMail("new@example.com", accountMail.otpMessage({ purpose: "signup", name: "Neha", code: "918273" }));
+  const code = await KidsEmailLog.findOne({ to: "new@example.com" });
+  assert.deepEqual([code.kind, code.status, code.secret, code.html, code.text], ["signup_code", "sent", true, undefined, undefined]);
+  assert.equal((await mailEntry(String(code._id))).maxTries, 1, "a code is never retried");
+  assert.ok(!JSON.stringify(code).includes("918273"));
+  const shown = await mailEntry(String(code._id));
+  assert.deepEqual([shown.preview, shown.actions.retry, shown.actions.again], [null, false, false]);
+  fails(await mailAct(shown.id, "retry"), 409, "INVALID_STATE");
+  assert.ok(mails.at(-1).text.includes("918273"), "the email itself carries the code");
+
+  mailDown = true;
+  await sendKidsMail("hello@example.com", accountMail.welcomeMessage({ name: "Hema" })).catch(() => {});
+  let welcome = await KidsEmailLog.findOne({ to: "hello@example.com" });
+  assert.deepEqual([welcome.status, welcome.attemptCount], ["retrying", 1]);
+  await sendWaitingNotices();
+  assert.equal((await KidsEmailLog.findById(welcome._id)).attemptCount, 1, "not before its time");
+  for (let i = 0; i < 2; i += 1) {
+    await KidsEmailLog.updateOne({ _id: welcome._id }, { nextAttemptAt: new Date(Date.now() - 1000) });
+    await sendWaitingNotices();
+  }
+  welcome = await KidsEmailLog.findById(welcome._id);
+  assert.deepEqual([welcome.status, welcome.attemptCount], ["failed", 3]);
+  mailDown = false;
+  const sent = ok(await mailAct(String(welcome._id), "retry")).email;
+  assert.deepEqual([sent.status, sent.tries, sent.attempts[0].trigger], ["sent", 4, "admin"]);
+  assert.equal(mails.length, before + 2);
+  assert.match(mails.at(-1).subject, /Welcome/);
+});
+
+await t("account retries: a development server leaves the live ones alone; a lost send is closed", async () => {
+  redisServer.flush();
+  mailDown = true;
+  await sendKidsMail("live-welcome@example.com", accountMail.welcomeMessage({ name: "L" })).catch(() => {});
+  mailDown = false;
+  const entry = await KidsEmailLog.findOne({ to: "live-welcome@example.com" });
+  await KidsEmailLog.updateOne({ _id: entry._id }, { nextAttemptAt: new Date(Date.now() - 1000) });
+  const before = mails.length;
+  process.env.NODE_ENV = "development";
+  try {
+    await sendWaitingNotices();
+    assert.equal(mails.length, before);
+  } finally {
+    process.env.NODE_ENV = "test";
+  }
+  await sendWaitingNotices();
+  assert.equal((await KidsEmailLog.findById(entry._id)).status, "sent");
+
+  await KidsEmailLog.collection.updateOne({ _id: entry._id }, { $set: { status: "sending", "attempts.1.outcome": "sending", updatedAt: new Date(Date.now() - 11 * 60_000) } });
+  await sendWaitingNotices();
+  const after = await KidsEmailLog.findById(entry._id);
+  assert.deepEqual([after.status, after.attempts[1].outcome, explain(after.lastError).type], ["failed", "interrupted", "interrupted"]);
+});
+
+await t("a send cut off by a restart is shown as interrupted, and never left stuck", async () => {
+  const o = await mailedOrder();
+  const [log] = await logsOf(o.orderId);
+  // As a server killed in the middle leaves it.
+  const cut = async (attempts) => {
+    await KidsOrder.updateOne({ orderId: o.orderId }, { "email.status": "sending", "email.attempts": attempts, "email.lockedUntil": new Date(Date.now() - 1000) });
+    await KidsEmailLog.updateOne({ _id: log._id }, { status: "sending", attemptCount: attempts, attempts: [{ n: attempts, at: new Date(), outcome: "sending", trigger: "auto" }] });
+  };
+  await cut(1);
+  await o.send(2);
+  let after = await KidsEmailLog.findById(log._id);
+  assert.deepEqual(after.attempts.map((a) => a.outcome), ["interrupted", "sent"]);
+  assert.equal(explain(after.attempts[0].error).type, "interrupted");
+
+  await KidsOrder.updateOne({ orderId: o.orderId }, { "email.mailsSent": 0 });
+  await cut(6);
+  await sendWaitingEmails();
+  after = await KidsEmailLog.findById(log._id);
+  assert.deepEqual([after.status, (await dbOrder(o.orderId)).email.status], ["failed", "failed"]);
+});
+
+await t("problems are explained; deleting an order removes its emails too", async () => {
+  for (const [error, type] of [
+    ["User `arn:aws:iam::1:user/x' is not authorized to perform `ses:SendEmail'", "permission"],
+    ["Amazon SES is missing: AMAZON_REGION", "not_setup"], ["The security token included in the request is invalid.", "keys"],
+    ["Amazon SES request timed out", "slow"], ["fetch failed", "network"], ["Message is too large", "size"], ["NoSuchKey", "file"],
+    ["Sending paused for this account", "paused"], ["Missing final '@domain'", "address"], ["something odd", "other"],
+  ]) assert.equal(explain(error).type, type, error);
+  const o = await mailedOrder();
+  await o.send();
+  const before = (await logsOf(o.orderId)).length;
+  assert.ok(before >= 1);
+  ok(await admin.call("DELETE", `/admin/orders/${o.orderId}`, { confirm: o.orderId }));
+  assert.equal((await logsOf(o.orderId)).length, 0);
+  fails(await admin.call("GET", "/admin/emails/not-an-id"), 400, "VALIDATION_ERROR");
+  process.env.SQS_EMAIL_QUEUE_NAME = "";
 });
 
 server.close();

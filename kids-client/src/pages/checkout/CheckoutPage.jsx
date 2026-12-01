@@ -21,7 +21,7 @@ import { emailError, onlyErrors } from "../../config/validation.js";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh.js";
 import { useSubmit } from "../../hooks/useSubmit.js";
 import { rupees } from "../../lib/money.js";
-import { printableRefundText, printedCancelPolicy } from "../../lib/policy.js";
+import { PRINTABLE_FINAL, printedCancelPolicy } from "../../lib/policy.js";
 import { saveOrderKey } from "../../lib/orderKeys.js";
 import { openPayment } from "../../payment/openPayment.js";
 
@@ -303,7 +303,7 @@ function Checkout() {
           </div>
 
           {(printed || quote.totalPaise > 0) && (
-            <p className="rounded-2xl bg-sky-soft p-3 text-sm font-bold">{!printed ? printableRefundText(quote.returnPolicy) : quote.cancellable ? printedCancelPolicy(quote.cancellationFeePaise) : "This order can't be cancelled after payment."}</p>
+            <p className="rounded-2xl bg-sky-soft p-3 text-sm font-bold">{!printed ? PRINTABLE_FINAL : quote.cancellable ? printedCancelPolicy(quote.cancellationFeePaise) : "This order can't be cancelled after payment."}</p>
           )}
 
           {ownedOrder && <Alert tone="success">You already own this. <Link to="/library" className="link">Open my library</Link></Alert>}

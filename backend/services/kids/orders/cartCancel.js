@@ -17,14 +17,13 @@ import { returnExcess } from "./stock.js";
 const STAGES = ["awaiting_address", "placed", "packed", "shipped"];
 
 const refuse = (message, code = "NOT_CANCELLABLE") => new KidsError(409, code, message);
-const storeFault = (order) => Boolean(order.duplicateOf || order.delivery?.stockShort);
 
-/* How many of this line the buyer may cancel right now (store faults always may). */
+/* How many of this line the buyer may cancel right now, as far as the line itself goes. */
 export const buyerCancellable = (order, item) => {
   // Units in a parcel that has arrived are returned, not cancelled.
-  const open = Math.max(0, activeQuantity(item) - (isDownload(item) ? 0 : deliveredUnits(order, lineKey(item))));
-  // A download can't be handed back by cancelling; only a second payment for the same order undoes it.
-  return (isDownload(item) ? Boolean(order.duplicateOf) : storeFault(order) || item.cancellable !== false) ? open : 0;
+  // A printable book is never the buyer's to cancel.
+  if (isDownload(item) || item.cancellable === false) return 0;
+  return Math.max(0, activeQuantity(item) - deliveredUnits(order, lineKey(item)));
 };
 const buyerMayCancel = (order, item) => buyerCancellable(order, item) > 0;
 
@@ -34,7 +33,6 @@ export const buyerBlock = (order) => {
   if (order.cancellation?.at || order.delivery?.status === "cancelled") return "This order is already cancelled.";
   if (order.delivery?.status === "delivered") return "This order has been delivered, so it can't be cancelled. Please contact support.";
   if (order.access?.revokedAt) return "This order was closed. Please contact support.";
-  if (storeFault(order)) return null;
   if (!rules.buyerCanCancel) return "Orders can't be cancelled online. Please contact support.";
   if (order.delivery?.status === "shipped" && !rules.allowAfterShipping) return "This parcel has been sent, so it can't be cancelled. Please contact support.";
   if (["packed", "shipped"].includes(order.delivery?.status) && rules.allowAfterPacking === false) return "This order has been packed, so it can't be cancelled. Please contact support.";
@@ -42,7 +40,7 @@ export const buyerBlock = (order) => {
     return "You've reached the number of cancellations allowed on this order. Please contact support.";
   }
   const active = order.items.filter((i) => activeQuantity(i) > 0);
-  const parcel = active.filter((i) => !isDownload(i) || order.duplicateOf);
+  const parcel = active.filter((i) => !isDownload(i));
   if (!active.some((i) => buyerMayCancel(order, i))) return "The items in this order can't be cancelled.";
   if (!rules.allowPartial && !parcel.every((i) => buyerMayCancel(order, i))) return "This order has an item that can't be cancelled. Please contact support.";
   return null;
@@ -79,7 +77,7 @@ export const quotePartial = (order, { lines, by, chargeFee, customFeePaise }) =>
   const selection = selectionFor(order, lines, by);
   if (!selection.length) throw refuse("There is nothing left to cancel.");
   const plan = planCancel(order, selection, { by, chargeFee, customFeePaise });
-  if (by === "buyer" && !order.cart.rules.allowPartial && !storeFault(order) && !plan.full && !plan.parcelEmpty) {
+  if (by === "buyer" && !order.cart.rules.allowPartial && !plan.full && !plan.parcelEmpty) {
     throw refuse("This order can only be cancelled as a whole.", "PARTIAL_NOT_ALLOWED");
   }
   return plan;

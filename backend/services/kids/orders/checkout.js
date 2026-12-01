@@ -10,15 +10,16 @@ import KidsBundle from "../../../models/kids/KidsBundle.js";
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { BACKEND_URL } from "../../../config/urls.js";
+import { envInt } from "../../../utils/limits.js";
 import { gatewayPhone } from "../../../utils/phone.js";
 import { createPayment, newOrderRef, paymentStatus, pickGateway, verifyPayment, PaymentError } from "../../payments/index.js";
 import { KidsError } from "../errors.js";
-import { requestOrderEmail } from "./orderMail.js";
+import { mailIsOurs, requestOrderEmail } from "./orderMail.js";
 import { takeStock } from "./stock.js";
 import { cartItems, couponRule, downloadOf, plainRules, priceCart, returnPolicyOf, returnRulesFor } from "./cart.js";
 import { cartKindOf, isDownload, itemDocs, itemId, itemModel, itemsTitle } from "./itemRef.js";
 import { applyCoupon, countUse, reserveUse } from "./coupons.js";
-import { bookPrice, buyableLimit, cancellationFeeFor, isBundleBuyable, isBuyable, isPhysicalListed, liveBook, liveBundle, printablePolicy, shares, shippingFor } from "./products.js";
+import { bookPrice, buyableLimit, cancellationFeeFor, isBundleBuyable, isBuyable, isPhysicalListed, liveBook, liveBundle, PRINTABLE_POLICY, shares, shippingFor } from "./products.js";
 
 export { isBuyable };
 
@@ -174,10 +175,10 @@ export const settleOrder = async (order, result, confirmedBy) => {
     const settings = await getStoreSettings();
     // A buyer without an account only gets back to the files through this email, so it is always sent.
     // A printed order always sends it too: it carries the link for adding the delivery address.
-    if (physical) await requestOrderEmail(paid, { attachFiles: false });
-    else if (settings.email.sendAfterPurchase || paid.guest) {
-      await requestOrderEmail(paid, { attachFiles: settings.email.sendAfterPurchase && settings.email.attachFiles });
-    }
+    // Printable books go with that first email, in a cart with printed items too.
+    const attachFiles = settings.email.sendAfterPurchase && settings.email.attachFiles;
+    if (physical) await requestOrderEmail(paid, { attachFiles: attachFiles && !late });
+    else if (settings.email.sendAfterPurchase || paid.guest) await requestOrderEmail(paid, { attachFiles });
   } catch (error) {
     console.error("[kids orders] could not start the purchase email:", paid.orderId, error.message);
   }
@@ -254,8 +255,7 @@ export const createOrder = async ({ user, type = "book", slug, format = "digital
     items = priced.books.map((book, i) => ({
       ...snapshot(book, type === "bundle" || priced.coupon ? parts[i] : bookPrice(book)),
       lineId: `L${i + 1}`,
-      // A bundle is bought and kept as one thing; a single printable book carries its own refund rule.
-      ...(type === "bundle" ? {} : { returnPolicy: printablePolicy(book, priced.settings) }),
+      returnPolicy: PRINTABLE_POLICY,
     }));
   }
   const base = {
@@ -266,6 +266,7 @@ export const createOrder = async ({ user, type = "book", slug, format = "digital
     kind: priced.format,
     items,
     returnRules: returnRulesFor(priced.settings, priced.coupon),
+    ...(physical ? { buyerCanCancel: priced.settings.cancellation.buyerCanCancel } : {}),
     shippingPaise: priced.shippingPaise,
     subtotalPaise: priced.subtotalPaise,
     amountPaise: priced.totalPaise,
@@ -380,9 +381,38 @@ const startPayment = async (base, { user, contact, preferred, coupon, title, not
 
 /* ---------------- confirm ---------------- */
 
+/* The buyer is watching a button: a slow gateway gets this long, then they are told to try again. */
+const gatewayWaitMs = () => envInt("KIDS_PAYMENT_CHECK_TIMEOUT_MS", 10_000);
+const within = (ms, promise) => {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new KidsError(504, "GATEWAY_SLOW", "The payment company is slow to answer. Your payment is safe: please check again in a moment.")), ms);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+};
+
+/* One question at a time for each order: the page's own checks, a tap and a webhook share the answer. */
+const asking = new Map();
+const askGateway = (order, proof) => {
+  const key = `${order.orderId}:${proof ? JSON.stringify(proof) : ""}`;
+  if (!asking.has(key)) {
+    const answer = within(gatewayWaitMs(), verifyPayment({
+      product: PRODUCT,
+      gateway: order.payment.gateway,
+      mode: order.payment.mode,
+      gatewayOrderId: order.payment.gatewayOrderId,
+      expectedAmountPaise: order.amountPaise,
+      proof,
+    })).finally(() => asking.delete(key));
+    asking.set(key, answer);
+  }
+  return asking.get(key);
+};
+
 /*
   Asks the gateway about one order. proof = the signed answer from Razorpay's window (optional).
-  Returns { order, state: "paid" | "pending" | "failed" }.
+  Returns { order, state: "paid" | "pending" | "failed", progress? }.
+  progress (pending only): "processing" = the bank has a payment in hand, "none" = nothing has arrived.
 */
 export const confirmOrder = async (order, { proof, confirmedBy }) => {
   if (order.status === "paid") return { order, state: "paid" };
@@ -390,14 +420,7 @@ export const confirmOrder = async (order, { proof, confirmedBy }) => {
 
   let result;
   try {
-    result = await verifyPayment({
-      product: PRODUCT,
-      gateway: order.payment.gateway,
-      mode: order.payment.mode,
-      gatewayOrderId: order.payment.gatewayOrderId,
-      expectedAmountPaise: order.amountPaise,
-      proof,
-    });
+    result = await askGateway(order, proof);
   } catch (error) {
     if (error instanceof PaymentError) throw new KidsError(error.status, error.code, error.message);
     throw error;
@@ -420,7 +443,7 @@ export const confirmOrder = async (order, { proof, confirmedBy }) => {
     }
     return { order: await KidsOrder.findById(order._id), state: "failed" };
   }
-  return { order, state: "pending" };
+  return { order, state: "pending", progress: result.progress || null };
 };
 
 /* ---------------- paying later ---------------- */
@@ -497,22 +520,54 @@ const resumeCart = async (order, { gateway }) => {
 };
 
 /*
+  A buyer's own unfinished payments, asked about all at once, newest first (the one they just made).
+  includeFailed: a tap on "check payment" also looks again at a try the gateway had called failed.
+*/
+const RECHECK_AFTER_MS = 5_000;
+export const checkBuyerPayments = async (userId, { includeFailed = false, limit = 5 } = {}) => {
+  const open = await KidsOrder.find({
+    user: userId,
+    status: includeFailed ? { $in: ["created", "failed"] } : "created",
+    ...mailIsOurs(),
+    "payment.gatewayOrderId": { $exists: true },
+    replacedBy: null,
+    "cancellation.at": null,
+    createdAt: { $gt: new Date(Date.now() - 24 * 3600_000) },
+  }).sort({ createdAt: -1 }).limit(limit);
+
+  const due = open.filter((o) => Date.now() - (o.payment.lastCheckedAt?.getTime() || 0) >= RECHECK_AFTER_MS);
+  const answers = await Promise.all(due.map((order) =>
+    confirmOrder(order, { confirmedBy: "background" }).catch((error) => {
+      console.error("[kids orders] payment check:", order.orderId, error.message);
+      return { state: "error" };
+    })));
+  const count = (test) => answers.filter(test).length;
+  return {
+    found: open.length,
+    paid: count((a) => a.state === "paid"),
+    processing: count((a) => a.progress === "processing"),
+    unreachable: count((a) => a.state === "error"),
+  };
+};
+
+/*
   Background check, for buyers who paid and closed the page (and for local development, where the
   gateway's webhook cannot reach the computer). Checks less often as an order gets older.
 */
-export const checkOpenOrders = async ({ userId, limit = 15 } = {}) => {
+export const checkOpenOrders = async ({ limit = 15 } = {}) => {
   const now = Date.now();
   const open = await KidsOrder.find({
     status: "created",
+    // A development server has no business with live payments in a shared database.
+    ...mailIsOurs(),
     "payment.gatewayOrderId": { $exists: true },
-    createdAt: { $gt: new Date(now - 24 * 3600_000), ...(userId ? {} : { $lt: new Date(now - 2 * 60_000) }) },
-    ...(userId && { user: userId }),
+    createdAt: { $gt: new Date(now - 24 * 3600_000), $lt: new Date(now - 2 * 60_000) },
   }).sort({ "payment.lastCheckedAt": 1 }).limit(limit);
 
   let paid = 0;
   for (const order of open) {
     const since = now - (order.payment.lastCheckedAt?.getTime() || 0);
-    const wait = userId ? 20_000 : Math.min(60, 2 ** Math.min(order.payment.checks, 6)) * 60_000;
+    const wait = Math.min(60, 2 ** Math.min(order.payment.checks, 6)) * 60_000;
     if (since < wait) continue;
     try {
       if ((await confirmOrder(order, { confirmedBy: "background" })).state === "paid") paid += 1;

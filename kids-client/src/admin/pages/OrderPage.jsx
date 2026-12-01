@@ -23,6 +23,7 @@ import Progress from "../orders/Progress.jsx";
 import { amount, Fulfilment, KindBadge, ModeBadge, PaymentBadge, RefundBadge, REFUND } from "../orders/status.jsx";
 import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
+import OrderEmails from "../emails/OrderEmails.jsx";
 import { Avatar, Badge, dateTime, Facts, Menu, MenuDivider, MenuItem, PageHeader, Panel, Spinner, Thumb } from "../ui/index.jsx";
 
 const NEXT_LABEL = { packed: "Mark packed", shipped: "Mark shipped", delivered: "Mark delivered" };
@@ -281,11 +282,7 @@ export default function OrderPage() {
             </Panel>
           )}
 
-          {paid && (
-            <Panel icon={EnvelopeSimple} title="Email" actions={<Button type="button" size="sm" variant="outline" busy={busy === "email"} onClick={resend}>{email.status === "sent" ? "Send again" : "Send email"}</Button>}>
-              <Facts rows={[["Status", email.status === "off" ? "Not sent (switched off)" : humanize(email.status)], ["Sent", email.sentAt && dateTime(email.sentAt)], ["Problem", email.error && <span className="text-danger">{email.error}</span>]]} />
-            </Panel>
-          )}
+          {paid && <OrderEmails orderId={orderId} current={email} busy={busy === "email"} onSend={resend} />}
 
           <Note order={order} onSaved={saved} onError={setFailure} />
           <p className="px-1 text-xs text-muted">Items and amounts can't be edited: they must match what the payment gateway received.</p>

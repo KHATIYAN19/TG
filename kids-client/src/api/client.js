@@ -2,7 +2,8 @@
   Talks to /api/kids. The access token stays in memory only (never localStorage); the refresh token is
   an httpOnly cookie the page cannot read. See backend/KIDS_AUTH.md.
 */
-const BASE = `${(import.meta.env.VITE_API_URL || "").replace(/\/+$/, "")}/api/kids`;
+/* Also used for links the browser opens itself, like a ZIP download. */
+export const API_BASE = `${(import.meta.env.VITE_API_URL || "").replace(/\/+$/, "")}/api/kids`;
 const TIMEOUT_MS = 30000;
 
 let accessToken = null;
@@ -23,7 +24,7 @@ export class ApiError extends Error {
 const send = async (path, { method = "POST", body, auth = false, headers = {} } = {}) => {
   let response;
   try {
-    response = await fetch(BASE + path, {
+    response = await fetch(API_BASE + path, {
       method,
       credentials: "include",
       signal: AbortSignal.timeout(TIMEOUT_MS),

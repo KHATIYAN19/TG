@@ -4,6 +4,8 @@
 */
 import express from "express";
 
+import { clearHomeHero } from "../../services/kids/catalog/homeHero.js";
+
 import {
   createBook, listBooks, getBook, updateBook, toggleFormat, updateStock, duplicateBook,
   checklist, downloadFile, bookLifecycle,
@@ -25,6 +27,8 @@ const router = express.Router();
 // Drafts, signed links and stock are private: never cache.
 router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
+  // After any change here, the home page's top cards are read again.
+  if (req.method !== "GET") res.on("finish", () => { if (res.statusCode < 400) clearHomeHero(); });
   next();
 });
 

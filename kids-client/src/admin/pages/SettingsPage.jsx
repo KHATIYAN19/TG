@@ -83,15 +83,15 @@ export default function SettingsPage() {
           <ParcelSettings form={form} set={set} errors={errors} />
 
           <Group icon={EnvelopeSimple} id="email" title="Email" text="Printed orders are always emailed. These settings cover download orders.">
-            <Row title="After a download purchase" text="Sent once payment is confirmed. To email an earlier order, open it and press Send email.">
+            <Row title="After a download purchase" text="Sent automatically from purchases@thedoodle.in once payment is confirmed. To email an earlier order, open it and press Send email.">
               <Switch label="Send an email after each purchase" checked={e.sendAfterPurchase} onChange={(v) => email({ sendAfterPurchase: v })} />
             </Row>
             <Row title="Attachments" text="An emailed copy can be forwarded, and download limits don't apply to it.">
               <Switch label="Attach a copy of the book" hint="Off = the email only links to the buyer's library." checked={e.attachFiles} onChange={(v) => email({ attachFiles: v })} />
               {e.attachFiles && (
-                <Select label="Most attachments per email" value={String(e.maxAttachmentMb)} onChange={(v) => email({ maxAttachmentMb: Number(v) })} error={errors["email.maxAttachmentMb"]}
+                <Select label="Most attachments in one email" value={String(e.maxAttachmentMb)} onChange={(v) => email({ maxAttachmentMb: Number(v) })} error={errors["email.maxAttachmentMb"]}
                   options={[...new Set([3, 5, 7, 10, 15, 20, e.maxAttachmentMb])].sort((a, b) => a - b).map((n) => [String(n), `${n} MB`])}
-                  hint="More files are split over several emails. A single bigger file is not attached." />
+                  hint="Each order gets one email. As many files as fit are attached; every file, of any size, is on the download page the email links to. Many inboxes refuse more than 15 to 20 MB." />
               )}
             </Row>
             <Row title="Support address" text="Buyers' replies go here.">

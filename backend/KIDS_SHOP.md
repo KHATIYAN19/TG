@@ -33,6 +33,12 @@ fee keeps it; otherwise the store rule. A percent is taken from the price after 
 - Buyer's choice only (or store with "charge the fee"): the coupon is taken back if kept items fall below its
   minimum; delivery is charged if an order that shipped free by amount falls below that amount. Both are switches.
 - Never a fee or penalty when stock ran out, when the order was paid twice, or when the store cancels without "charge the fee".
+- **"Buyers can cancel" off means off:** no buyer can cancel any order, old or new, at any stage, paid or not,
+  including one that was oversold or paid twice, and no cancel button is shown. The same holds for an item marked
+  "buyers can't cancel". Staff can always cancel: watch for **No stock** and **Paid twice** in Admin → Orders.
+- **An order placed while it was off never gets it,** even after it is switched on again (`buyerCanCancel` on a single
+  printed order, `cart.rules.buyerCanCancel` on a cart; paid or not). Single printed orders from before this was
+  recorded follow the switch as it is now. A cancel button needs both: allowed when ordered, and allowed now.
 - A cancellation never makes the buyer owe more; the new charges are reduced to fit.
 - Units cancelled before shipping go back to stock. After shipping, add them back by hand when they return.
 
@@ -100,12 +106,13 @@ The website calls a book's digital copy a **printable book**. It can be bought o
 - **Printable-only cart:** a normal download order (`kind: "digital"`): no delivery, files at once. Each line's
   `pricePaise` is what was paid for it (coupon already taken off).
 - **Mixed cart:** a parcel order whose printable lines have `format: "digital"`. Their files open at payment. They
-  take no stock, don't count towards delivery or free delivery, and a buyer can't cancel them (only on a double
+  take no stock, don't count towards delivery or free delivery, and a buyer can never cancel them (not even on a double
   payment). If the buyer cancels everything else, the parcel is closed (`delivery.status: "cancelled"`, no
   `cancellation`) and the downloads stay. A store cancellation of the whole order removes them too.
-- **Refunds:** set per book (`formats.digital.returnDays`, `returnFeeType`, `returnFeeValue`; 0 days = not allowed,
-  the default), counted from payment, and copied onto the order. Settings → Refunds & replacements must be on.
-  Staff approve and "Record refund"; that switches the download off. No replacement for a download.
+- **Final sale:** a buyer can't cancel, return or get a refund for a printable book, whenever it was bought and
+  whatever an older book setting said (`formats.digital.return*` is no longer used). A refund request already open
+  before this rule can still be approved or rejected by staff. Money back for a double payment or files we failed
+  to provide is given by staff.
 - Signed-in buyers can't buy a printable book they already own (`ALREADY_OWNED`).
 
 **Not reopened:** a cart order with cancellations can't be "un-cancelled" by editing it. Order again.

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, LockSimple, Minus, Package, Plus, ShoppingBag, Trash } from "@phosphor-icons/react";
 
-import { CartOffers, CartTotals, DeliveryProgress } from "../../components/shop/CartSummary.jsx";
+import { CartOffers, CartTotals, CouponProgress, DeliveryProgress } from "../../components/shop/CartSummary.jsx";
 import { cartPolicies, PolicyGrid } from "../../components/shop/Policies.jsx";
 import Alert from "../../components/ui/Alert.jsx";
 import Button from "../../components/ui/Button.jsx";
@@ -56,8 +56,9 @@ function Line({ line, wanted }) {
       {!line.problem && (
         <p className="mt-3 flex flex-wrap gap-2">
           <Chip tone="bg-sky-soft">{printable ? "Download right after paying" : SHIP_LINE}</Chip>
-          {line.cancellable ? <Chip tone="bg-sun-soft">{feeRuleText(line.feeRule)}</Chip> : <Chip tone="bg-coral-soft">Not cancellable</Chip>}
-          <Chip tone={offersReturn ? "bg-mint-soft" : "bg-surface-2"}>{printable ? (offersReturn ? `${line.returnPolicy.returnDays}-day refund after paying` : "No return, no replacement") : returnPolicyLine(line.returnPolicy)}</Chip>
+          {/* A printable book has one label below that says all of it. */}
+          {!printable && (line.cancellable ? <Chip tone="bg-sun-soft">{feeRuleText(line.feeRule)}</Chip> : <Chip tone="bg-coral-soft">Not cancellable</Chip>)}
+          <Chip tone={printable ? "bg-coral-soft" : offersReturn ? "bg-mint-soft" : "bg-surface-2"}>{printable ? "No cancel, return or refund" : returnPolicyLine(line.returnPolicy)}</Chip>
         </p>
       )}
 
@@ -75,7 +76,7 @@ function Line({ line, wanted }) {
 }
 
 export default function CartPage() {
-  const { quote, loading, error, reload, items, couponCode } = useCartQuote();
+  const { quote, loading, error, reload, items, couponCode, checking } = useCartQuote();
   const [code, setCode] = useState("");
   const count = useCartCount();
   useEffect(() => { document.title = `Your cart | ${PRODUCT.name}`; }, []);
@@ -115,21 +116,28 @@ export default function CartPage() {
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="min-w-0 space-y-4">
             <DeliveryProgress quote={quote} />
+            <CouponProgress quote={quote} busy={loading} checking={checking} />
             <ul className="space-y-4">{lines.map((l) => <Line key={`${l.kind}:${l.slug}`} line={l} wanted={wanted(l)} />)}</ul>
             <Button to="/shop" variant="ghost" size="sm">+ Add more items</Button>
-            <div className="pt-4"><CartOffers quote={quote} busy={loading} /></div>
+            <div className="pt-4"><CartOffers quote={quote} busy={loading} checking={checking} /></div>
           </div>
 
           <aside className="card space-y-4 p-5 lg:sticky lg:top-24">
             <h2 className="text-xl font-semibold">Order summary</h2>
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (code.trim()) { cart.setCoupon(code.trim().toUpperCase()); setCode(""); } }}>
-              <input className="field min-w-0 flex-1 uppercase placeholder:normal-case" aria-label="Coupon code" placeholder="Coupon code" maxLength={30} autoCapitalize="characters" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value.replace(/\s/g, ""))} />
-              <Button variant="outline" className="!px-5" disabled={!code.trim() || loading}>Apply</Button>
+              <input className="field min-w-0 flex-1 uppercase placeholder:normal-case" aria-label="Coupon code" placeholder="Coupon code" maxLength={30} autoCapitalize="characters" autoComplete="off" value={checking || code} readOnly={Boolean(checking)} onChange={(e) => setCode(e.target.value.replace(/\s/g, ""))} />
+              <Button variant="outline" className="!px-5" busy={Boolean(checking)} disabled={!code.trim() || loading}>{checking ? "Checking" : "Apply"}</Button>
             </form>
-            {couponCode && quote.couponError && !loading && (
-              <p role="alert" className="text-sm font-bold text-danger">{couponCode}: {quote.couponError} <button type="button" className="underline" onClick={() => cart.setCoupon("")}>Remove</button></p>
+            {checking && (
+              <div role="status" className="space-y-1.5">
+                <p className="text-sm font-bold text-primary">Checking {checking}…</p>
+                <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-grape-soft"><div className="h-full w-1/3 animate-slide rounded-full bg-primary" /></div>
+              </div>
             )}
-            {quote.couponCode && !quote.offers.some((o) => o.code === quote.couponCode) && (
+            {couponCode && quote.couponError && !loading && !checking && (
+              <p role="alert" className="text-sm font-bold text-danger">{couponCode}: {quote.couponError} <button type="button" className="underline" onClick={() => cart.dismissCoupon()}>Remove</button></p>
+            )}
+            {!checking && quote.couponCode && !quote.offers.some((o) => o.code === quote.couponCode) && (
               <p role="status" className="text-sm font-bold text-success">{quote.couponCode} applied. <button type="button" className="underline" onClick={() => cart.setCoupon("")}>Remove</button></p>
             )}
             <CartTotals quote={quote} />

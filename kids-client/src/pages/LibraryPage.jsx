@@ -1,123 +1,138 @@
+/* My orders: a clean list. What needs the buyer comes first; each order opens on its own page. */
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { ArrowClockwise, DeviceMobile, House, ListBullets, Package, Truck, WarningCircle, XCircle } from "@phosphor-icons/react";
+import { ArrowClockwise, Package, WarningCircle } from "@phosphor-icons/react";
+import toast from "react-hot-toast";
 
 import { ordersApi } from "../api/orders.js";
-import { stageOf } from "../components/delivery/orderStatus.js";
-import PrintedOrder from "../components/delivery/PrintedOrder.jsx";
-import Purchase from "../components/library/Purchase.jsx";
+import { useAuth } from "../auth/AuthContext.jsx";
+import OrderRow, { isOver, needsBuyer, OrderRowSkeleton } from "../components/orders/OrderRow.jsx";
 import Alert from "../components/ui/Alert.jsx";
 import Button from "../components/ui/Button.jsx";
 import { Crumbs, EmptyState } from "../components/ui/PageHero.jsx";
-import Spinner from "../components/ui/Spinner.jsx";
 import { PRODUCT } from "../config/product.js";
 
-const groupOf = (p) => {
-  if (p.kind !== "physical") return "digital";
-  const stage = stageOf(p);
-  if (stage === "unpaid" || (stage === "awaiting_address" && p.access !== "removed")) return "action";
-  if (stage === "delivered") return "delivered";
-  return stage === "cancelled" ? "cancelled" : "moving";
-};
-
-const TABS = [
-  { id: "all", label: "All", Icon: ListBullets },
-  { id: "action", label: "Needs you", Icon: WarningCircle },
-  { id: "moving", label: "On the way", Icon: Truck },
-  { id: "delivered", label: "Delivered", Icon: House },
-  { id: "digital", label: "Downloads", Icon: DeviceMobile },
-  { id: "cancelled", label: "Cancelled", Icon: XCircle },
+const PAGE = 10;
+const FILTERS = [
+  ["all", "All", () => true],
+  ["printed", "Printed", (o) => o.printed && !isOver(o)],
+  ["downloads", "Downloads", (o) => o.files > 0],
+  ["over", "Cancelled", isOver],
 ];
 
-/* One line of filters that stays under the header while the orders scroll. */
-function Filters({ value, count, onChange }) {
+/* The last list seen, so coming back from an order shows it at once while it is read again. */
+let remembered = null;
+
+function Group({ title, orders }) {
+  if (!orders.length) return null;
   return (
-    <div className="sticky top-[4.5rem] z-20 -mx-2 border-b border-line bg-bg/95 px-2 py-2 backdrop-blur sm:mx-0 sm:rounded-b-2xl sm:px-0">
-      <div role="group" aria-label="Show orders" className="no-scrollbar flex gap-1.5 overflow-x-auto sm:flex-wrap sm:gap-2">
-        {TABS.filter((t) => t.id === "all" || t.id === value || count(t.id) > 0).map(({ id, label, Icon }) => {
-          const on = value === id;
-          return (
-            <button key={id} type="button" aria-pressed={on}
-              onClick={(e) => { onChange(id); e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" }); }}
-              className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-extrabold transition ${on ? "border-primary bg-primary text-on-primary shadow-card" : "border-line bg-surface hover:border-primary"}`}>
-              <Icon size={18} weight={on ? "fill" : "duotone"} aria-hidden="true" />
-              {label}
-              <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1 text-xs ${on ? "bg-surface text-primary" : id === "action" ? "bg-sale text-on-cta" : "bg-surface-2"}`}>{count(id)}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <section aria-label={title || "Orders"} className="space-y-2.5">
+      {title && <h2 className="px-1 text-sm font-extrabold uppercase tracking-wide text-muted">{title}</h2>}
+      <ul className="space-y-2.5">{orders.map((o) => <OrderRow key={o.orderId} order={o} />)}</ul>
+    </section>
   );
 }
 
 export default function LibraryPage() {
-  const [state, setState] = useState({ loading: true });
-  const [tab, setTab] = useState("all");
-  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [state, setState] = useState(() => (remembered?.user === user?.email ? { ...remembered.data, loading: true } : { loading: true }));
+  const [filter, setFilter] = useState("all");
+  const [shown, setShown] = useState(PAGE);
+  const [checking, setChecking] = useState(false);
+  const [checked, setChecked] = useState("");
 
   const load = useCallback(() => {
     setState((s) => ({ ...s, loading: true, error: null }));
-    ordersApi.library().then(
-      (r) => setState({ purchases: r.purchases, unpaid: r.unpaid || [], unconfirmed: r.unconfirmed }),
-      (error) => setState({ error })
+    ordersApi.list().then(
+      (r) => {
+        const data = { orders: r.orders, unconfirmed: r.unconfirmed };
+        remembered = { user: user?.email, data };
+        setState(data);
+      },
+      (error) => setState((s) => ({ ...s, loading: false, error }))
     );
-  }, []);
+  }, [user?.email]);
 
   useEffect(() => { document.title = `My orders | ${PRODUCT.name}`; load(); }, [load]);
 
-  const all = [...(state.unpaid || []), ...(state.purchases || [])];
-  // What needs the buyer comes first, then the newest.
-  const sorted = [...all].sort((a, b) => (groupOf(b) === "action") - (groupOf(a) === "action") || new Date(b.paidAt || b.createdAt) - new Date(a.paidAt || a.createdAt));
-  const count = (id) => (id === "all" ? all.length : all.filter((p) => groupOf(p) === id).length);
-  const shown = tab === "all" ? sorted : sorted.filter((p) => groupOf(p) === tab);
-  const paid = (orderId) => navigate(`/payment/result?order=${encodeURIComponent(orderId)}`);
+  const checkNow = async () => {
+    setChecking(true);
+    setChecked("");
+    try {
+      const r = await ordersApi.checkPayments();
+      if (r.paid) { toast.success("Payment received."); load(); }
+      else setChecked(r.unreachable ? "The payment company didn't answer. Please try again in a moment."
+        : r.processing ? "Your bank is still working on it. Please check again shortly."
+          : "No payment has arrived yet. If money left your account, don't pay again.");
+    } catch (error) {
+      setChecked(error.message);
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const all = state.orders || [];
+  const counts = Object.fromEntries(FILTERS.map(([id, , match]) => [id, all.filter(match).length]));
+  const active = counts[filter] ? filter : "all";
+  const matching = all.filter(FILTERS.find(([id]) => id === active)[2]);
+  // Only the full list is split in two, so nothing that needs the buyer is ever below the fold of "Show more".
+  const todo = active === "all" ? matching.filter(needsBuyer) : [];
+  const rest = active === "all" ? matching.filter((o) => !needsBuyer(o)) : matching;
+  // A filter that shows everything, or nothing, isn't worth a button.
+  const chips = FILTERS.filter(([id]) => id === "all" || (counts[id] > 0 && counts[id] < all.length));
 
   return (
-    // Phones keep only a thin edge at the sides, so the orders get the width.
-    <div className="mx-auto w-full max-w-3xl px-2 pb-6 pt-3 sm:px-6 sm:pt-5">
+    <div className="mx-auto w-full max-w-2xl space-y-3 px-3 pb-6 pt-3 sm:px-6 sm:pt-5">
       <div className="hidden sm:block"><Crumbs items={[["My orders"]]} /></div>
-      <header className="flex items-center justify-between gap-3 px-1 pb-1">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold leading-tight sm:text-3xl">My orders</h1>
-          <p className="text-sm text-muted">Track, download and rate.</p>
-        </div>
+      <header className="flex items-center justify-between gap-3 px-1">
+        <h1 className="text-2xl font-bold leading-tight sm:text-3xl">My orders</h1>
         <button type="button" aria-label="Refresh orders" disabled={state.loading} onClick={load} className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-surface text-primary hover:border-primary disabled:opacity-60">
           <ArrowClockwise size={20} weight="bold" className={state.loading ? "animate-spin" : ""} aria-hidden="true" />
         </button>
       </header>
 
-      {all.length > 0 && <Filters value={tab} count={count} onChange={setTab} />}
+      {chips.length > 1 && (
+        <div role="group" aria-label="Show orders" className="flex gap-0.5 rounded-full border border-line bg-surface p-1 min-[360px]:gap-1">
+          {chips.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={active === id} onClick={() => { setFilter(id); setShown(PAGE); }}
+              className={`h-10 flex-auto whitespace-nowrap rounded-full px-1 text-[0.76rem] font-extrabold transition min-[360px]:px-2 min-[360px]:text-sm ${active === id ? "bg-primary text-on-primary" : "text-muted hover:bg-grape-soft"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
-      <div className="space-y-2.5 pt-2.5 sm:space-y-4 sm:pt-4">
-        {state.error && (
-          <div className="space-y-2">
-            <Alert retryAfter={state.error.retryAfter}>{state.error.message}</Alert>
-            <Button type="button" variant="outline" size="sm" onClick={load}>Try again</Button>
+      {state.error && (
+        <div className="space-y-2">
+          <Alert retryAfter={state.error.retryAfter}>{state.error.message}</Alert>
+          <Button type="button" variant="outline" size="sm" onClick={load}>Try again</Button>
+        </div>
+      )}
+
+      {state.unconfirmed > 0 && (
+        <div className="rounded-2xl bg-sun-soft p-3 text-sm">
+          <div className="flex items-center gap-2.5">
+            <WarningCircle size={20} weight="fill" className="shrink-0 text-primary" aria-hidden="true" />
+            <p className="min-w-0 flex-1 font-bold">A recent payment isn't confirmed yet.</p>
+            <Button type="button" variant="outline" size="sm" className="shrink-0 !bg-surface !px-3" busy={checking} onClick={checkNow} aria-label="Check payment status">Check</Button>
           </div>
-        )}
-        {state.unconfirmed > 0 && (
-          <div className="flex items-start gap-2.5 rounded-2xl bg-sun-soft p-3 text-sm">
-            <WarningCircle size={20} weight="fill" className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
-            <p className="min-w-0 flex-1">A recent payment isn't confirmed yet. If you paid, tap refresh in a few minutes. If you didn't finish paying, ignore this.</p>
-          </div>
-        )}
+          {checked && !checking && <p role="status" className="mt-2">{checked}</p>}
+        </div>
+      )}
 
-        {state.loading && !state.purchases && <Spinner full label="Loading your orders" />}
+      {!state.orders && state.loading && (
+        <div role="status"><span className="sr-only">Loading your orders</span><ul className="space-y-2.5">{[0, 1, 2, 3].map((i) => <OrderRowSkeleton key={i} />)}</ul></div>
+      )}
 
-        {shown.map((p) => (p.kind === "physical"
-          // Keyed by status too, so a refreshed order is shown afresh.
-          ? <PrintedOrder key={`${p.orderId}-${p.status}`} order={p} onPaid={paid} />
-          : <Purchase key={p.orderId} purchase={p} />))}
+      <Group title={todo.length ? "Needs your action" : ""} orders={todo} />
+      <Group title={todo.length && rest.length ? "Other orders" : ""} orders={rest.slice(0, shown)} />
 
-        {!state.loading && state.purchases && shown.length === 0 && (
-          all.length === 0 ? (
-            <EmptyState Icon={Package} title="No orders yet" text="Your toys and books will appear here.">
-              <Button to="/shop" variant="buy">Shop toys & games</Button><Button to="/books" variant="outline">Browse books</Button>
-            </EmptyState>
-          ) : <EmptyState Icon={Package} title="Nothing here"><Button type="button" onClick={() => setTab("all")}>Show all orders</Button></EmptyState>
-        )}
-      </div>
+      {rest.length > shown && <Button type="button" variant="outline" size="sm" block className="!min-h-11" onClick={() => setShown((n) => n + PAGE)}>Show more orders ({rest.length - shown})</Button>}
+
+      {state.orders && all.length === 0 && (
+        <EmptyState Icon={Package} title="No orders yet" text="Your toys and books will appear here.">
+          <Button to="/shop" variant="buy">Shop toys & games</Button><Button to="/books" variant="outline">Browse books</Button>
+        </EmptyState>
+      )}
     </div>
   );
 }

@@ -117,7 +117,7 @@ export default function ReturnDialog({ order, orderKey, onDone, onClose }) {
           <textarea id={`${id}-c`} rows={2} maxLength={600} value={comment} onChange={(e) => setComment(e.target.value)} className="field h-auto py-3" />
         </div>
         {order.returnPolicyText && <p className="whitespace-pre-line text-sm text-muted">{order.returnPolicyText}</p>}
-        <p className="text-sm text-muted">We check every request. {offered.every((i) => i.printable) ? "If we refund a printable book, its download is switched off." : "Please keep the items and their packaging until we reply."}{fault ? " We may ask you for a photo." : ""}</p>
+        <p className="text-sm text-muted">We check every request. Please keep the items and their packaging until we reply.{fault ? " We may ask you for a photo." : ""}</p>
         {failure && <Alert retryAfter={failure.retryAfter}>{failure.message}</Alert>}
         <Button block busy={busy} disabled={!quote || quote.key !== key}>Send request</Button>
         <Button type="button" variant="outline" block disabled={busy} onClick={onClose}>Not now</Button>

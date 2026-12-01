@@ -4,20 +4,31 @@
 
   `limits` is the most of each item the server last said can be had (0 = sold out), and `notes` says
   why a quantity was lowered. Quantities never go above the limit.
+
+  The best coupon the cart has earned is applied by itself. A code the buyer chose is left alone
+  (`couponByHand`), removing a coupon stops this (`autoOff`), and codes the server turned down for this
+  buyer aren't tried again (`refused`).
 */
 import { useSyncExternalStore } from "react";
 import toast from "react-hot-toast";
+
+import { rupees } from "./money.js";
 
 const STORE = "kids.cart";
 const PENDING = "kids.cartOrder"; // an order started from this cart, so it is emptied once that order is paid
 const MAX_LINES = 30;
 
-const EMPTY = { items: [], couponCode: "", limits: {}, notes: {} };
+const EMPTY = { items: [], couponCode: "", couponByHand: false, autoOff: false, refused: [], limits: {}, notes: {} };
 
 const read = () => {
   try {
     const found = JSON.parse(localStorage.getItem(STORE));
-    return Array.isArray(found?.items) ? { items: found.items, couponCode: found.couponCode || "", limits: found.limits || {}, notes: found.notes || {} } : null;
+    if (!Array.isArray(found?.items)) return null;
+    const couponCode = found.couponCode || "";
+    return {
+      items: found.items, couponCode, couponByHand: found.couponByHand ?? Boolean(couponCode), autoOff: Boolean(found.autoOff),
+      refused: found.refused || [], limits: found.limits || {}, notes: found.notes || {},
+    };
   } catch { return null; }
 };
 
@@ -129,9 +140,30 @@ export const cart = {
     if (message) warn(message);
   },
   setCoupon(couponCode) {
-    commit({ ...state, couponCode });
+    commit({ ...state, couponCode, couponByHand: Boolean(couponCode), autoOff: !couponCode, refused: state.refused.filter((c) => c !== couponCode) });
     // Whether a new code works is only known once the cart is priced again; the cart page shows that.
     if (!couponCode) say("Coupon removed.");
+  },
+  /* Drops a typed code that didn't work. The buyer turned nothing down, so the best coupon may apply again. */
+  dismissCoupon() { commit({ ...state, couponCode: "", couponByHand: false, autoOff: false }); },
+  /* Takes the server's answer to a quote asked with `asked` and applies the coupon that saves the most. */
+  autoCoupon(quote, asked) {
+    const current = state.couponCode;
+    if (state.autoOff || (state.couponByHand && current) || asked !== current || !state.items.length) return;
+    let { refused } = state;
+    // Earned by the cart's total, yet turned down: it can't be used by this buyer.
+    if (quote.couponError && quote.offers.some((o) => o.code === current && o.eligible)) refused = [...new Set([...refused, current])];
+    const usable = quote.offers.filter((o) => o.eligible && o.savesPaise > 0 && !refused.includes(o.code));
+    const best = usable.reduce((a, b) => (!a || b.savesPaise > a.savesPaise || (b.savesPaise === a.savesPaise && b.code === current) ? b : a), null);
+    const couponCode = best?.code || "";
+    if (couponCode === current && refused === state.refused) return;
+    commit({ ...state, couponCode, couponByHand: false, refused });
+    if (best && couponCode !== current) say(`${couponCode} applied. You save ${rupees(best.savesPaise)}.`);
+  },
+  /* An order was refused over a coupon the cart applied by itself: drop it so the next best can be tried. */
+  refuseCoupon(code) {
+    if (state.couponByHand || state.couponCode !== code) return;
+    commit({ ...state, couponCode: "", refused: [...new Set([...state.refused, code])] });
   },
   clear() { commit(EMPTY); },
   started(orderId) { try { localStorage.setItem(PENDING, orderId); } catch { /* storage blocked */ } },

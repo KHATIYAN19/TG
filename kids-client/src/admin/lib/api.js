@@ -56,6 +56,13 @@ export const adminApi = {
 
   dashboard: (params) => call(`/dashboard${query(params)}`),
   attention: () => call("/attention"),
+
+  emails: (params) => call(`/emails${query(params)}`),
+  email: (id) => call(`/emails/${id}`),
+  retryEmail: (id, body) => change(`/emails/${id}/retry`, "POST", body, said("Sent.")),
+  stopEmail: (id) => change(`/emails/${id}/stop`, "POST", undefined, said("Retries stopped.")),
+  handleEmail: (id, handled) => change(`/emails/${id}/handled`, "POST", { handled }, said("Saved.")),
+  bulkEmails: (body) => change("/emails/bulk", "POST", body, (r) => (r.done ? `${r.done} ${body.action === "retry" ? "being sent." : "marked as handled."}` : "")),
   users: (params) => call(`/users${query(params)}`),
   user: (id) => call(`/users/${id}`),
   updateUser: (id, body) => change(`/users/${id}`, "PATCH", body, said("User updated.")),

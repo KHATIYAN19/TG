@@ -6,6 +6,7 @@ Disallow: /cart
 Disallow: /checkout
 Disallow: /payment/
 Disallow: /library
+Disallow: /downloads
 Disallow: /profile
 Disallow: /search
 

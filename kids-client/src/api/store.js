@@ -21,6 +21,7 @@ export const storeApi = {
   recommendations: (like, limit = 4, format = "physical") => get(`/recommendations?${new URLSearchParams({ like, limit, format })}`),
   reviews: (slug, kind = "book") => get(`/${kind === "product" ? "products" : "books"}/${encodeURIComponent(slug)}/reviews`),
   shop: () => get("/shop"),
+  hero: () => get("/hero"), // the home page's four top cards, small and quick
   products: (params) => {
     const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v));
     return get(`/products${query.size ? `?${query}` : ""}`);

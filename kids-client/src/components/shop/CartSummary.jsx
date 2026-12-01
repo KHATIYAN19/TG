@@ -1,4 +1,4 @@
-import { CheckCircle, Tag, Truck } from "@phosphor-icons/react";
+import { Check, CheckCircle, Tag, Truck } from "@phosphor-icons/react";
 
 import { cart } from "../../lib/cart.js";
 import { rupees } from "../../lib/money.js";
@@ -14,8 +14,8 @@ export function DeliveryProgress({ quote }) {
   if (!chargePaise) return null;
   if (unlocked) {
     return (
-      <p className="flex items-center gap-3 rounded-3xl bg-mint-soft p-4 font-extrabold">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-cta text-on-cta"><CheckCircle size={26} weight="fill" aria-hidden="true" /></span>
+      <p className="flex items-center gap-2 rounded-2xl bg-mint-soft px-3 py-2 text-sm font-extrabold">
+        <CheckCircle size={20} weight="fill" className="shrink-0 text-cta" aria-hidden="true" />
         Yay! Your delivery is free.
       </p>
     );
@@ -23,18 +23,75 @@ export function DeliveryProgress({ quote }) {
   if (!abovePaise || !shortPaise) return null;
   const percent = Math.min(100, Math.round(((abovePaise - shortPaise) / abovePaise) * 100));
   return (
-    <div className="rounded-3xl bg-sky-soft p-4">
-      <p className="font-extrabold">Add <span className="text-primary">{rupees(shortPaise)}</span> more to get free delivery</p>
-      <div role="progressbar" aria-label="Towards free delivery" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="relative mt-4 h-3 rounded-full bg-surface">
+    <div className="rounded-2xl bg-sky-soft px-3 py-2">
+      <p className="text-sm font-extrabold">Add <span className="text-primary">{rupees(shortPaise)}</span> more to get free delivery</p>
+      <div role="progressbar" aria-label="Towards free delivery" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="relative my-2 h-1.5 rounded-full bg-surface">
         <div className="h-full rounded-full bg-cta transition-[width] duration-500" style={{ width: `${percent}%` }} />
-        <span aria-hidden="true" className="absolute top-1/2 grid h-9 w-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-surface text-cta shadow-card transition-[left] duration-500" style={{ left: `${Math.min(94, Math.max(6, percent))}%` }}><Truck size={20} weight="fill" /></span>
+        <span aria-hidden="true" className="absolute top-1/2 grid h-5 w-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-surface text-cta shadow-card transition-[left] duration-500" style={{ left: `${Math.min(94, Math.max(6, percent))}%` }}><Truck size={13} weight="fill" /></span>
       </div>
     </div>
   );
 }
 
+/*
+  The coupons as steps on one line: what is applied now, and how much more unlocks a bigger saving.
+  A coupon worth no more than a cheaper one is left off the line.
+*/
+export function CouponProgress({ quote, busy, checking }) {
+  const { subtotalPaise, discountPaise } = quote;
+  const steps = [];
+  for (const o of [...quote.offers].sort((a, b) => a.minOrderPaise - b.minOrderPaise || b.unlockSavesPaise - a.unlockSavesPaise)) {
+    if (o.unlockSavesPaise > (steps.at(-1)?.unlockSavesPaise || 0)) steps.push(o);
+  }
+  if (!steps.length || !subtotalPaise) return null;
+
+  const reached = (o) => subtotalPaise >= o.minOrderPaise;
+  const applied = discountPaise > 0 ? quote.couponCode : null;
+  const next = steps.find((o) => !reached(o) && o.unlockSavesPaise > discountPaise);
+  // Earned but not applied: the buyer removed it.
+  const ready = !applied && quote.offers.filter((o) => o.eligible && reached(o) && o.savesPaise > 0).sort((a, b) => b.savesPaise - a.savesPaise)[0];
+
+  // Three steps at most fit a phone: the last one earned and the two after it.
+  const earned = steps.filter(reached).length;
+  const from = Math.max(0, Math.min(earned - 1, steps.length - 3));
+  const shown = steps.slice(from, from + 3);
+  // Steps are spaced evenly, and the bar fills in proportion between one and the next.
+  const done = shown.filter(reached).length;
+  const low = done ? shown[done - 1].minOrderPaise : 0;
+  const part = done < shown.length ? (subtotalPaise - low) / (shown[done].minOrderPaise - low) : 0;
+  const percent = Math.min(100, Math.round(((done + part) / shown.length) * 100));
+
+  return (
+    <div className="rounded-2xl bg-grape-soft px-3 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-bold leading-snug">
+          {applied && <span className="font-extrabold text-success">{applied} applied, you save {rupees(discountPaise)}. </span>}
+          {ready && <span className="font-extrabold">Save {rupees(ready.savesPaise)} with {ready.code}. </span>}
+          {next && <>Add <span className="text-primary">{rupees(next.minOrderPaise - subtotalPaise)}</span> more to save {rupees(next.unlockSavesPaise)} with <span className="text-primary">{next.code}</span></>}
+        </p>
+        {ready && <Button type="button" size="sm" variant="sun" className="shrink-0" busy={checking === ready.code} disabled={busy} onClick={() => cart.setCoupon(ready.code)}>Apply</Button>}
+      </div>
+      <div role="progressbar" aria-label="Towards your next coupon" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="relative mx-2.5 mt-2.5 h-1.5 rounded-full bg-surface">
+        <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${percent}%` }} />
+        {shown.map((o, i) => (
+          <span key={o.code} aria-hidden="true" className={`absolute top-1/2 grid h-4 w-4 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-primary ${reached(o) ? "bg-primary text-on-primary" : "bg-surface"}`} style={{ left: `${((i + 1) / shown.length) * 100}%` }}>
+            {reached(o) && <Check size={10} weight="bold" />}
+          </span>
+        ))}
+      </div>
+      <ol className="mr-2.5 mt-1.5 flex pl-2.5">
+        {shown.map((o) => (
+          <li key={o.code} className="flex-1 text-right text-[0.65rem] font-bold leading-tight text-muted">
+            <span className="font-extrabold text-ink">{rupees(o.unlockSavesPaise)} off</span>{o.minOrderPaise ? ` at ${rupees(o.minOrderPaise)}` : ""}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 /* Offers the shop advertises: apply the ones earned, or see how much more is needed. */
-export function CartOffers({ quote, busy }) {
+export function CartOffers({ quote, busy, checking }) {
   if (!quote.offers.length) return null;
   return (
     <section aria-label="Offers for your cart" className="space-y-3">
@@ -48,7 +105,7 @@ export function CartOffers({ quote, busy }) {
                 <span className="rounded-lg bg-surface px-2.5 py-1 font-mono text-sm font-bold tracking-wider text-primary">{o.code}</span>
                 {applied
                   ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => cart.setCoupon("")}>Remove</Button>
-                  : <Button type="button" size="sm" variant={o.eligible ? "sun" : "outline"} disabled={busy || !o.eligible} onClick={() => cart.setCoupon(o.code)} aria-label={`Apply ${o.code}`}>Apply</Button>}
+                  : <Button type="button" size="sm" variant={o.eligible ? "sun" : "outline"} busy={checking === o.code} disabled={busy || !o.eligible} onClick={() => cart.setCoupon(o.code)} aria-label={`Apply ${o.code}`}>Apply</Button>}
               </div>
               <p className="text-sm font-bold">{o.text}</p>
               <p className={`text-sm font-extrabold ${applied || o.eligible ? "text-success" : "text-muted"}`}>

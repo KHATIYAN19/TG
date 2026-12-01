@@ -18,7 +18,10 @@ export const ordersApi = {
   cancelQuote: (orderId, body = {}) => call(`/orders/${encodeURIComponent(orderId)}/cancel-quote`, "POST", body),
   cancel: (orderId, body) => change(`/orders/${encodeURIComponent(orderId)}/cancel`, body, said("Cancellation done.")),
   owned: (slug) => call(`/library/owned?slug=${encodeURIComponent(slug)}`),
-  library: () => call("/library"),
+  list: () => call("/library/orders"),
+  one: (orderId) => call(`/library/orders/${encodeURIComponent(orderId)}`),
+  checkPayments: () => call("/library/check-payments", "POST"),
   books: () => call("/library/books"),
   download: (orderId, fileId) => call(`/library/${encodeURIComponent(orderId)}/files/${fileId}/download`, "POST"),
+  downloadAll: (orderId) => call(`/library/${encodeURIComponent(orderId)}/download-all`, "POST"),
 };

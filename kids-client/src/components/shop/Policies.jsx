@@ -6,7 +6,7 @@ import { ArrowsClockwise, ArrowUUpLeft, Clock, DownloadSimple, Package, Printer,
 
 import { DELIVERS_IN, SHIPS_IN } from "../../config/delivery.js";
 import { rupees } from "../../lib/money.js";
-import { feeRuleText, printableRefundText } from "../../lib/policy.js";
+import { feeRuleText, PRINTABLE_FINAL } from "../../lib/policy.js";
 
 const TONES = {
   green: "bg-mint-soft", yellow: "bg-sun-soft", red: "bg-coral-soft", blue: "bg-sky-soft", plum: "bg-grape-soft", grey: "bg-surface-2",
@@ -61,17 +61,14 @@ export const itemPolicies = ({ cancellable, feeRule, returnPolicy: p, deliveryTe
   ...returnCards(p),
 ];
 
-/* The cards for a printable book: how you get it, how long you keep it, and its return rule. */
-export const printablePolicies = ({ accessDays, maxDownloads, returnPolicy: p }) => [
+/* The cards for a printable book: how you get it, how long you keep it, and that the sale is final. */
+export const printablePolicies = ({ accessDays, maxDownloads }) => [
   { Icon: DownloadSimple, tone: "blue", title: "Download at once", text: "Ready the moment you pay. Nothing is posted to you." },
   {
     Icon: Printer, tone: "plum", title: "Print at home",
     text: `${maxDownloads ? `Up to ${maxDownloads} downloads of each file` : "Download as often as you like"}, ${accessDays ? `for ${days(accessDays)}` : "with no end date"}. For your family's own use.`,
   },
-  { Icon: XCircle, tone: "yellow", title: "No cancelling", text: "A download can't be cancelled once it is paid for." },
-  p?.returnDays > 0
-    ? { Icon: ArrowUUpLeft, tone: "green", title: `${days(p.returnDays)} refund`, text: printableRefundText(p) }
-    : { Icon: ArrowUUpLeft, tone: "grey", title: "No return, no replacement", text: "A download can't be returned or replaced." },
+  { Icon: XCircle, tone: "yellow", title: "No cancel, return or refund", text: PRINTABLE_FINAL },
 ];
 
 /* The store's cart rules (from the cart quote). */

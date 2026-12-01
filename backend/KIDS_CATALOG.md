@@ -302,3 +302,11 @@ PDFs and a video. `npm run kids:sample -- --remove` deletes it and its files.
 Orders exist (see `KIDS_ORDERS.md`), including a cart with physical products (see `KIDS_SHOP.md`). COD, return days and online reading are saved but not enforced.
 Files uploaded but never saved to a book stay in S3.
 Admin screens for books and bundles are in `../kids-client`.
+
+## Home page top cards
+
+`GET /api/kids/store/hero` → `cards[]` (`type: toy|book, slug, title, pricePaise, printable, cover`): up to four
+published things with a cover, in the recommended order, toys and books taking turns. Code:
+`services/kids/catalog/homeHero.js`. Two queries sent together, and the answer is kept in memory: served as is for a
+minute, then served while it is re-read behind (up to 10 minutes). Any successful catalogue change in admin clears
+it on that server; other servers catch up within about a minute. Browsers may reuse it for 30 seconds.

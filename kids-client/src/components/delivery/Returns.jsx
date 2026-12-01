@@ -74,7 +74,6 @@ function Request({ request, order, orderKey, onChange }) {
 }
 
 /* A request the buyer is still waiting on, or has to act on. */
-export const hasOpenReturn = (order) => Boolean(order.returns?.some((r) => !["completed", "rejected", "withdrawn"].includes(r.status)));
 
 export default function Returns({ order, orderKey, onChange }) {
   const [open, setOpen] = useState(false);

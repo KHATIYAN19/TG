@@ -32,21 +32,12 @@ const useData = (load, key = "") => {
   return data;
 };
 
-/* One hero card, from a toy or a book. A book shows its printed price, or the printable one if that's all there is. */
-const toyCard = (p) => ({ key: `toy-${p.slug}`, to: `/shop/${p.slug}`, title: p.title, cover: p.cover, price: rupees(p.pricePaise) });
-const bookCard = (b) => {
-  const shown = b.physical || b.digital;
-  return {
-    key: `book-${b.slug}`, to: `/books/${b.slug}${b.physical ? "" : "?format=printable"}`, title: b.title, cover: b.cover, book: true,
-    price: shown ? (shown.isFree ? "Free" : rupees(shown.pricePaise)) : "",
-  };
-};
-
-/* Up to four things on sale, toys and books taking turns. Either one alone fills the space. */
-const heroPicks = (products, books) => {
-  const [toys, reads] = [products.filter((p) => p.cover).map(toyCard), books.filter((b) => b.cover).map(bookCard)];
-  return Array.from({ length: 4 }, (_, i) => [toys[i], reads[i]]).flat().filter(Boolean).slice(0, 4);
-};
+/* One of the four cards as the server sends it. A book with only a printable copy opens on that. */
+const heroCard = (c) => ({
+  key: `${c.type}-${c.slug}`, title: c.title, cover: c.cover, book: c.type === "book",
+  to: c.type === "toy" ? `/shop/${c.slug}` : `/books/${c.slug}${c.printable ? "?format=printable" : ""}`,
+  price: c.pricePaise === null ? "" : c.pricePaise === 0 ? "Free" : rupees(c.pricePaise),
+});
 
 /* Real things from the store as the hero picture. null = still loading. */
 function Collage({ picks }) {
@@ -128,9 +119,12 @@ function Categories({ types }) {
 
 const SHELVES = [["recommended", "Our picks"], ["newest", "New arrivals"], ["rating", "Top rated"]];
 
-function ProductShelf() {
+/* `first` is the recommended list the page has already asked for, so it isn't asked for twice. */
+function ProductShelf({ first }) {
   const [sort, setSort] = useState("recommended");
-  const data = useData(() => storeApi.products({ sort, limit: "8" }), sort);
+  const picked = sort === "recommended";
+  const other = useData(() => (picked ? Promise.resolve(null) : storeApi.products({ sort, limit: "8" })), sort);
+  const data = picked ? first : other;
   if (data?.failed || (data && !data.products.length)) return null;
   return (
     <section className="container-page pt-16">
@@ -217,6 +211,8 @@ const PROMISES = [
 export default function HomePage() {
   const { status } = useAuth();
   const { hash, key } = useLocation();
+  // Asked for first: it is what the visitor sees first.
+  const hero = useData(() => storeApi.hero());
   const info = useData(() => storeApi.shop());
   const featured = useData(() => storeApi.products({ limit: "8" }));
   const bundles = useData(() => storeApi.bundles());
@@ -230,13 +226,13 @@ export default function HomePage() {
   const shop = info && !info.failed ? info : null;
   useSeo(homeSeo({ shop }));
   const list = bundles?.bundles || [];
-  const picks = featured && reads ? heroPicks(featured.products || [], reads.books || []) : null;
+  const picks = hero ? (hero.cards || []).map(heroCard) : null;
 
   return (
     <div className="-mb-16 pb-16">
       <Hero picks={picks} info={shop} />
       <Categories types={featured?.filters?.types || []} />
-      <ProductShelf />
+      <ProductShelf first={featured} />
       {shop && (
         <section className="container-page pt-16">
           <SectionHeading eyebrow="Save more" title="Today's offers" text="Add the code in your cart." action="Go to cart" to="/cart" />

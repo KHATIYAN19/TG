@@ -57,9 +57,9 @@ const schema = new mongoose.Schema(
       },
     },
     email: {
-      sendAfterPurchase: { type: Boolean, default: false }, // off until an admin switches it on
+      sendAfterPurchase: { type: Boolean, default: true }, // email every download purchase by itself
       attachFiles: { type: Boolean, default: true }, // send a copy of the book in the email
-      maxAttachmentMb: { type: Number, default: 7, min: 1, max: 20 }, // per email
+      maxAttachmentMb: { type: Number, default: 15, min: 1, max: 20 }, // all attachments together; the rest are download buttons
       supportEmail: { type: String, default: "", trim: true },
     },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "KidsUser" },

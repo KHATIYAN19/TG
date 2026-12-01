@@ -9,9 +9,10 @@ import { useLiveRefresh } from "./useLiveRefresh.js";
 
 /* `live: false` pauses the checks made while the page stays open (during payment). */
 export function useCartQuote(email, { live = true } = {}) {
-  const { items, couponCode } = useCart();
+  const { items, couponCode, couponByHand } = useCart();
   const { status } = useAuth();
-  const [state, setState] = useState({ loading: true, quote: null, error: null });
+  // `asked` is the coupon code the latest answer (or failure) was about.
+  const [state, setState] = useState({ loading: true, quote: null, error: null, asked: "" });
   const request = useRef(0);
   const key = JSON.stringify([items, couponCode]);
 
@@ -25,17 +26,21 @@ export function useCartQuote(email, { live = true } = {}) {
       .then(
         (quote) => {
           if (mine !== request.current) return;
-          setState({ loading: false, quote, error: null });
+          setState({ loading: false, quote, error: null, asked: couponCode });
           cart.sync(quote.lines);
+          cart.autoCoupon(quote, couponCode);
         },
-        (error) => { if (mine === request.current) setState((s) => ({ ...s, loading: false, error: silent ? s.error : error })); }
+        (error) => { if (mine === request.current) setState((s) => ({ ...s, loading: false, error: silent ? s.error : error, asked: couponCode })); }
       );
   }, [key, status]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The first price is asked at once; after that a very short wait, so tapping + several times asks once.
+  // The first price and a new coupon code are asked at once; quantity changes wait a moment, so tapping + several times asks once.
   const priced = Boolean(state.quote);
+  const lastCode = useRef(couponCode);
   useEffect(() => {
-    const timer = setTimeout(load, priced ? 120 : 0);
+    const newCode = lastCode.current !== couponCode;
+    lastCode.current = couponCode;
+    const timer = setTimeout(load, priced && !newCode ? 120 : 0);
     return () => clearTimeout(timer);
   }, [load]);
 
@@ -44,5 +49,8 @@ export function useCartQuote(email, { live = true } = {}) {
   // Prices and totals follow a tap straight away; the server's figures replace them when they arrive.
   const quote = estimateQuote(state.quote, items, couponCode);
 
-  return { ...state, quote, reload: load, items, couponCode };
+  // A code the buyer asked for that has no answer yet.
+  const checking = couponByHand && couponCode && state.asked !== couponCode ? couponCode : "";
+
+  return { ...state, quote, reload: load, items, couponCode, checking };
 }

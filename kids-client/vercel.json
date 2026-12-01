@@ -6,7 +6,7 @@
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     { "source": "/llms.txt", "destination": "/api/llms" },
     { "source": "/seo-image/:kind/:slug", "destination": "/api/seo-image?kind=:kind&slug=:slug" },
-    { "source": "/:app(admin|cart|checkout|payment|library|profile|search|login|signup|forgot-password)", "destination": "/_shell.html" },
+    { "source": "/:app(admin|cart|checkout|payment|library|downloads|profile|search|login|signup|forgot-password)", "destination": "/_shell.html" },
     { "source": "/:app(admin|cart|checkout|payment|library|profile)/:rest*", "destination": "/_shell.html" },
     { "source": "/", "destination": "/api/render?p=/" },
     { "source": "/:path((?!assets/|api/|_shell).*)", "destination": "/api/render?p=/:path" }
@@ -22,7 +22,7 @@
       ]
     },
     {
-      "source": "/:app(admin|cart|checkout|payment|library|profile|search|login|signup|forgot-password)",
+      "source": "/:app(admin|cart|checkout|payment|library|downloads|profile|search|login|signup|forgot-password)",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, follow" }]
     },
     {

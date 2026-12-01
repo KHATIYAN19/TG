@@ -2,8 +2,11 @@
   Buying, purchases and downloads. Signed-in buyers are limited to their own orders;
   a buyer without an account is limited to the one order whose private key they hold.
 */
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+
 import { parseWebhook } from "../../../services/payments/index.js";
-import { KIDS_GATEWAYS } from "../../../config/kids.js";
+import { KIDS_GATEWAYS, kidsFrontendUrl } from "../../../config/kids.js";
 import KidsBook from "../../../models/kids/KidsBook.js";
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import KidsUser from "../../../models/kids/KidsUser.js";
@@ -11,12 +14,16 @@ import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { publicAsset } from "../../../services/kids/catalog/media.js";
 import { buyerMobileProblem } from "../../../config/kidsDialCodes.js";
 import { KidsError, handle } from "../../../services/kids/errors.js";
-import { checkOpenOrders, confirmOrder, createCartOrder, createOrder, ownedOrder, priceCheckout, resumePayment } from "../../../services/kids/orders/checkout.js";
+import { checkBuyerPayments, confirmOrder, createCartOrder, createOrder, ownedOrder, priceCheckout, resumePayment } from "../../../services/kids/orders/checkout.js";
 import { priceCart } from "../../../services/kids/orders/cart.js";
 import { itemId, itemsTitle } from "../../../services/kids/orders/itemRef.js";
+import { buyerOrderList } from "../../../services/kids/orders/orderList.js";
 import { buyerView, fileLink } from "../../../services/kids/orders/orderView.js";
+import { prepareZip, zipContents } from "../../../services/kids/orders/downloads.js";
+import { encodeFileName, getObjectStream } from "../../../services/storage/s3.js";
+import { zipChunks, zipSize } from "../../../utils/zipStream.js";
 import { isOrderKey, orderKey } from "../../../services/kids/orders/orderKey.js";
-import { printablePolicy } from "../../../services/kids/orders/products.js";
+import { PRINTABLE_POLICY } from "../../../services/kids/orders/products.js";
 import { cancelByBuyer, cancelQuote } from "../../../services/kids/orders/cancellation.js";
 import { checkReturnFee, payReturnFee, quoteReturn, requestReturn, settleFeeWebhook, withdrawReturn } from "../../../services/kids/orders/returns.js";
 import { pickGateway } from "../../../services/payments/index.js";
@@ -60,13 +67,29 @@ export const startOrder = handle(async (req, res) => {
   res.status(201).json(started(order, checkout));
 });
 
+/* A guest order joins the account the first time it is needed; the usual order is found at once. */
+const findOrClaim = async (req) => {
+  try {
+    return await findMine(req, req.params.orderId);
+  } catch (error) {
+    if (error.code !== "NOT_FOUND") throw error;
+    await claimGuestOrders(req.kidsUser);
+    return findMine(req, req.params.orderId);
+  }
+};
+
 /* "Did my payment go through?" Also receives Razorpay's signed answer. Safe to call again and again. */
 export const verifyOrder = handle(async (req, res) => {
   const { payload } = verifyOrderSchema.parse(req.body || {});
+  const mine = await findOrClaim(req);
+  const { order, state, progress } = await confirmOrder(mine, { proof: payload, confirmedBy: "browser" });
+  res.json({ success: true, state, progress: progress || null, order: await buyerView(order, { account: req.kidsUser }) });
+});
+
+/* "Check payment" in My orders: every unfinished payment of the last day, asked about now. */
+export const checkPayments = handle(async (req, res) => {
   await claimGuestOrders(req.kidsUser);
-  const mine = await findMine(req, req.params.orderId);
-  const { order, state } = await confirmOrder(mine, { proof: payload, confirmedBy: "browser" });
-  res.json({ success: true, state, order: await buyerView(order, { account: req.kidsUser }) });
+  res.json({ success: true, ...(await checkBuyerPayments(req.kidsUser._id, { includeFailed: true })) });
 });
 
 export const owned = handle(async (req, res) => {
@@ -77,10 +100,38 @@ export const owned = handle(async (req, res) => {
   res.json({ success: true, owned: Boolean(order), orderId: order?.orderId || null });
 });
 
+/* Asked in passing: the page is never kept waiting for a payment company. */
+const checkInBackground = (userId) => checkBuyerPayments(userId).catch((error) => console.error("[kids orders] payment check:", error.message));
+
+/*
+  The My orders list: short and quick (services/kids/orders/orderList.js). Joining earlier guest orders runs
+  alongside; the list is read again only on the rare visit where that added some.
+*/
+export const orderList = handle(async (req, res) => {
+  const [claimed, list] = await Promise.all([claimGuestOrders(req.kidsUser), buyerOrderList(req.kidsUser._id)]);
+  res.json({ success: true, ...(claimed?.modifiedCount ? await buyerOrderList(req.kidsUser._id) : list) });
+  checkInBackground(req.kidsUser._id);
+});
+
+/* One order, opened from the list. */
+export const myOrder = handle(async (req, res) => {
+  const order = await findOrClaim(req);
+  res.json({ success: true, order: await buyerView(order, { account: req.kidsUser }) });
+  if (order.status !== "paid") checkInBackground(req.kidsUser._id);
+});
+
+const LIBRARY_WAIT_MS = 2_000;
+
 export const library = handle(async (req, res) => {
   await claimGuestOrders(req.kidsUser);
-  // Anything paid for but not yet confirmed is checked now, so it appears without waiting.
-  await checkOpenOrders({ userId: req.kidsUser._id, limit: 3 });
+  /*
+    Anything paid for but not yet confirmed is asked about now. The page waits only briefly: a slow
+    payment company must not hold up the list. The check carries on, and the page has a button for it.
+  */
+  await Promise.race([
+    checkBuyerPayments(req.kidsUser._id).catch((error) => console.error("[kids orders] library check:", error.message)),
+    new Promise((resolve) => { setTimeout(resolve, LIBRARY_WAIT_MS).unref?.(); }),
+  ]);
   const orders = await KidsOrder.find({ user: req.kidsUser._id, status: "paid" }).sort({ "payment.paidAt": -1 }).limit(100);
   const waiting = await KidsOrder.countDocuments({
     user: req.kidsUser._id, status: "created", kind: { $ne: "physical" }, createdAt: { $gt: new Date(Date.now() - 3600_000) },
@@ -145,8 +196,8 @@ export const quote = handle(async (req, res) => {
     totalPaise: priced.totalPaise,
     cancellationFeePaise: priced.cancellationFeePaise,
     cancellable: priced.format === "physical" && priced.settings.cancellation.buyerCanCancel && priced.books[0].formats.physical.cancellable !== false,
-    // A single printable book: whether money can be asked back, shown before paying.
-    returnPolicy: priced.format === "digital" && priced.type === "book" ? printablePolicy(priced.books[0], priced.settings) : null,
+    // Printable books are final, which is said before paying.
+    returnPolicy: priced.format === "digital" ? PRINTABLE_POLICY : null,
     couponCode: priced.coupon?.code || null,
   });
 });
@@ -242,14 +293,54 @@ const findByKey = async (req) => {
 
 export const guestVerify = handle(async (req, res) => {
   const { payload } = verifyOrderSchema.parse(req.body || {});
-  const { order, state } = await confirmOrder(await findByKey(req), { proof: payload, confirmedBy: "browser" });
-  res.json({ success: true, state, order: await buyerView(order) });
+  const { order, state, progress } = await confirmOrder(await findByKey(req), { proof: payload, confirmedBy: "browser" });
+  res.json({ success: true, state, progress: progress || null, order: await buyerView(order) });
 });
 
 export const guestDownload = handle(async (req, res) => {
   const { orderId, fileId } = downloadParams.parse(req.params);
   res.json({ success: true, ...(await fileLink(await findByKey({ ...req, params: { orderId }, get: (h) => req.get(h) }), fileId)) });
 });
+
+/* "Download all": one ZIP. See services/kids/orders/downloads.js. */
+export const downloadAll = handle(async (req, res) => {
+  await claimGuestOrders(req.kidsUser);
+  res.json({ success: true, ...(await prepareZip(await findMine(req, req.params.orderId))) });
+});
+
+export const guestDownloadAll = handle(async (req, res) => res.json({ success: true, ...(await prepareZip(await findByKey(req))) }));
+
+/* A person opened this link, so a problem is shown as a small page rather than as data. */
+const zipProblem = (res, status, message) =>
+  res.status(status).type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Download</title><body style="font-family:system-ui,sans-serif;background:#fffbf3;color:#281830;padding:24px;max-width:420px;margin:0 auto"><h1 style="font-size:20px">We couldn't start your download</h1><p style="line-height:1.5">${message}</p><p><a href="${kidsFrontendUrl()}/library" style="display:block;text-align:center;background:#752670;color:#fff;padding:14px;border-radius:999px;font-weight:700;text-decoration:none">Go to My orders</a></p>`);
+
+export const sendZip = async (req, res) => {
+  let found;
+  try {
+    found = await zipContents(req.params.token);
+  } catch (error) {
+    if (!(error instanceof KidsError)) console.error("[kids downloads] zip:", error.message);
+    return zipProblem(res, error instanceof KidsError ? error.status : 500, error instanceof KidsError ? error.message : "Something went wrong. Please try again in a minute.");
+  }
+  const entries = found.files.map((f) => ({ name: f.name, size: f.size, open: () => getObjectStream(f.key) }));
+  res.set({
+    "Content-Type": "application/zip",
+    "Content-Disposition": `attachment; filename="${found.fileName.replace(/[^\w.\- ]+/g, "_")}"; filename*=UTF-8''${encodeFileName(found.fileName)}`,
+    "Content-Length": String(zipSize(entries)),
+    "Cache-Control": "private, no-store, no-transform", // no-transform: never re-compressed on the way
+    "X-Accel-Buffering": "no",
+    "X-Robots-Tag": "noindex",
+  });
+  if (req.method === "HEAD") return res.end();
+  try {
+    await pipeline(Readable.from(zipChunks(entries)), res);
+  } catch (error) {
+    // The headers have gone: cutting the connection makes the browser show a failed download, not a broken file.
+    if (error.code !== "ERR_STREAM_PREMATURE_CLOSE") console.error("[kids downloads] zip stopped:", error.message);
+    res.destroy();
+  }
+  return undefined;
+};
 
 export const guestReview = handle(async (req, res) => {
   const body = reviewSchema.parse(req.body);

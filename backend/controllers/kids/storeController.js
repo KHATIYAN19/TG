@@ -10,11 +10,12 @@ import { BOOK_TYPES, FORMATS } from "../../config/kidsCatalog.js";
 import KidsBook from "../../models/kids/KidsBook.js";
 import KidsVideo from "../../models/kids/KidsVideo.js";
 import { KidsError, handle } from "../../services/kids/errors.js";
+import { homeHero } from "../../services/kids/catalog/homeHero.js";
 import { publicAsset } from "../../services/kids/catalog/media.js";
 import { bundleKind, publicBadge } from "../../services/kids/catalog/rules.js";
 import { escapeRegex } from "../../services/kids/catalog/common.js";
 import { videoView } from "../../services/kids/video/playback.js";
-import { bookPrice, buyableLimit, bundleBooks, hasStock, isBundleBuyable, isBuyable, isPhysicalBuyable, liveBundle, liveBundleFilter, printablePolicy } from "../../services/kids/orders/products.js";
+import { bookPrice, buyableLimit, bundleBooks, hasStock, isBundleBuyable, isBuyable, isPhysicalBuyable, liveBundle, liveBundleFilter, PRINTABLE_POLICY } from "../../services/kids/orders/products.js";
 import { ratingView } from "../../services/kids/reviews.js";
 import { bookFeeRule, bundleSale, returnPolicyOf } from "../../services/kids/orders/cart.js";
 import KidsBundle from "../../models/kids/KidsBundle.js";
@@ -175,7 +176,7 @@ const detail = async (book) => {
           maxDownloads: digital.maxDownloads,
           allowOnlineReading: digital.allowOnlineReading,
           fileCount: digital.files.length,
-          returnPolicy: printablePolicy(book, settings),
+          returnPolicy: PRINTABLE_POLICY,
         }
       : null,
     seo: { metaTitle: book.seo.metaTitle, metaDescription: book.seo.metaDescription },
@@ -238,6 +239,14 @@ const booksInOrder = async (ids) => {
   const byId = new Map(docs.map((d) => [String(d._id), d]));
   return ids.map((id) => byId.get(String(id))).filter(Boolean);
 };
+
+/* The four cards at the top of the home page (services/kids/catalog/homeHero.js). */
+export const storeHero = handle(async (req, res) => {
+  const cards = await homeHero();
+  // A visitor coming back within half a minute doesn't ask at all.
+  res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=300");
+  res.json({ success: true, cards });
+});
 
 export const storeBooks = handle(async (req, res) => {
   const query = listSchema.parse(req.query);

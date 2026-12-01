@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowSquareOut, ArrowsClockwise, Books, ChartLineUp, Coins, Wallet, PuzzlePiece, CaretDown, ChatCircleText, CreditCard, Gear, List, MagnifyingGlass, Package, Receipt, SignOut, SquaresFour, Tag, Truck, Users, X,
+  ArrowSquareOut, ArrowsClockwise, EnvelopeSimple, Books, ChartLineUp, Coins, Wallet, PuzzlePiece, CaretDown, ChatCircleText, CreditCard, Gear, List, MagnifyingGlass, Package, Receipt, SignOut, SquaresFour, Tag, Truck, Users, X,
 } from "@phosphor-icons/react";
 
 import { useAuth } from "../auth/AuthContext.jsx";
@@ -36,7 +36,10 @@ const GROUPS = [
     { to: "/admin/coupons", label: "Coupons", Icon: Tag },
   ]],
   ["Customers", [{ to: "/admin/users", label: "Users", Icon: Users }, { to: "/admin/reviews", label: "Reviews", Icon: ChatCircleText }]],
-  ["System", [{ to: "/admin/settings", label: "Settings", Icon: Gear }]],
+  ["System", [
+    { to: "/admin/emails", label: "Emails", Icon: EnvelopeSimple, count: ["mailFailed"], hint: "emails that failed and need you" },
+    { to: "/admin/settings", label: "Settings", Icon: Gear },
+  ]],
 ];
 const LINKS = GROUPS.flatMap(([group, links]) => links.map((link) => ({ ...link, group })));
 

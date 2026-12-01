@@ -16,19 +16,26 @@ export const discountFor = (coupon, subtotalPaise) => {
   return left > 0 && left < GATEWAY_MIN_PAISE ? Math.max(0, subtotalPaise - GATEWAY_MIN_PAISE) : off;
 };
 
+/* What the database knows about a code and this buyer. It needs no total, so it can be asked while the items are still being read. */
+export const findCoupon = async ({ code, email }) => {
+  const wanted = String(code).trim().toUpperCase();
+  const [coupon, used] = await Promise.all([
+    KidsCoupon.findOne({ code: wanted }),
+    email ? KidsOrder.countDocuments({ "coupon.code": wanted, "coupon.released": { $ne: true }, "customer.email": email, status: "paid" }) : 0,
+  ]);
+  return { coupon, used };
+};
+
 /* email may be unknown while the buyer is still typing; the per-buyer limit is checked again when ordering. */
-export const applyCoupon = async ({ code, subtotalPaise, email }) => {
-  const coupon = await KidsCoupon.findOne({ code: String(code).trim().toUpperCase() });
+export const applyCoupon = async ({ code, subtotalPaise, email, found }) => {
+  const { coupon, used } = await (found || findCoupon({ code, email }));
   const now = new Date();
   if (!coupon || !coupon.active || (coupon.startsAt && coupon.startsAt > now)) throw refuse();
   if (coupon.endsAt && coupon.endsAt <= now) throw refuse("This coupon has expired.");
   if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) throw refuse("This coupon has been fully used.");
   if (subtotalPaise <= 0) throw refuse("This is already free.");
   if (subtotalPaise < coupon.minOrderPaise) throw refuse(`This coupon needs an order of at least ${rupeeText(coupon.minOrderPaise)}.`);
-  if (email && coupon.perBuyerLimit) {
-    const used = await KidsOrder.countDocuments({ "coupon.code": coupon.code, "coupon.released": { $ne: true }, "customer.email": email, status: "paid" });
-    if (used >= coupon.perBuyerLimit) throw refuse("You have already used this coupon.");
-  }
+  if (email && coupon.perBuyerLimit && used >= coupon.perBuyerLimit) throw refuse("You have already used this coupon.");
   const discountPaise = discountFor(coupon, subtotalPaise);
   if (!discountPaise) throw refuse("This coupon gives no discount on this order.");
   return { coupon, discountPaise };

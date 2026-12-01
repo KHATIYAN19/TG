@@ -66,9 +66,19 @@ const BLOCKS = {
     ];
   },
 
-  files: ({ title, names }) => [
-    `${title ? heading(title) : ""}${table(names.map((n) => `<tr><td style="padding:7px 10px;border-bottom:3px solid #ffffff;background:#f2e8fa;border-radius:8px;font-size:13px;line-height:18px;word-break:break-all;">&#128206; ${esc(n)}</td></tr>`).join(""), "margin:0 0 10px;")}`,
-    [title, ...names.map((n) => `- ${n}`)].filter(Boolean).join("\n"),
+  /*
+    Every file bought, under its book: [{ title, files: [{ name, detail, attached }] }].
+    Name above, size and where to find it below, so long names fit a narrow phone.
+  */
+  files: ({ title, groups }) => [
+    `${title ? heading(title) : ""}${groups.map((g) => `${g.title ? `<p style="margin:6px 0 4px;font-size:14px;line-height:19px;font-weight:700;word-break:break-word;">${esc(g.title)}</p>` : ""}${table(g.files.map((f) => `<tr><td width="34" valign="top" style="padding:9px 0 9px 10px;border-bottom:3px solid #ffffff;background:#f2e8fa;border-radius:8px 0 0 8px;font-size:18px;line-height:20px;">${f.attached ? "&#128206;" : "&#11015;&#65039;"}</td><td valign="top" style="padding:9px 10px 9px 4px;border-bottom:3px solid #ffffff;background:#f2e8fa;border-radius:0 8px 8px 0;font-size:13px;line-height:18px;word-break:break-word;"><strong>${esc(f.name)}</strong><br><span style="font-size:12px;color:${f.attached ? C.green : C.muted};">${esc(f.detail)}</span></td></tr>`).join(""), "margin:0 0 8px;")}`).join("")}`,
+    [title, ...groups.flatMap((g) => [g.title, ...g.files.map((f) => `- ${f.name} (${f.detail})`)])].filter(Boolean).join("\n"),
+  ],
+
+  /* Short numbered steps. */
+  list: ({ title, lines }) => [
+    `${title ? heading(title) : ""}${table(lines.map((line, i) => `<tr><td width="24" valign="top" style="padding:3px 0;font-size:14px;line-height:20px;font-weight:700;color:${C.plum};">${i + 1}.</td><td valign="top" style="padding:3px 0;font-size:14px;line-height:20px;">${esc(line)}</td></tr>`).join(""), "margin:0 0 10px;")}`,
+    [title, ...lines.map((line, i) => `${i + 1}. ${line}`)].filter(Boolean).join("\n"),
   ],
 };
 

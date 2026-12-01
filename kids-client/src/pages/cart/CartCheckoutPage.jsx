@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PRINTABLE_FINAL } from "../../lib/policy.js";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, CheckCircle, LockSimple } from "@phosphor-icons/react";
 
@@ -78,6 +79,7 @@ export default function CartCheckoutPage() {
         }, signedIn);
       } catch (e) {
         // Show the new figures; the buyer presses pay again if they are happy.
+        if (e.code === "INVALID_COUPON") cart.refuseCoupon(quote.couponCode);
         if (["ALREADY_OWNED", "PRICE_CHANGED", "OUT_OF_STOCK", "NOT_FOR_SALE", "QUANTITY_LIMIT", "INVALID_COUPON", "CART_NOT_READY"].includes(e.code)) await reload();
         throw e;
       }
@@ -128,7 +130,7 @@ export default function CartCheckoutPage() {
           <details className="rounded-2xl border border-line p-3">
             <summary className="min-h-8 cursor-pointer font-display font-semibold">Cancellation and return rules</summary>
             <div className="mt-3 space-y-3">
-              {quote.lines.some((l) => l.kind === "printable") && <p className="rounded-2xl bg-grape-soft p-3 text-sm font-bold">Printable books can't be cancelled. Each shows in your cart whether you can ask for a refund.</p>}
+              {quote.lines.some((l) => l.kind === "printable") && <p className="rounded-2xl bg-grape-soft p-3 text-sm font-bold">{PRINTABLE_FINAL}</p>}
               {!quote.printableOnly && <PolicyGrid items={cartPolicies(quote.cancellation, quote.returnsEnabled)} columns="grid-cols-1" />}
             </div>
           </details>

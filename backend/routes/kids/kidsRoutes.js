@@ -20,6 +20,7 @@ import { createCoupon, deleteCoupon, listCoupons, updateCoupon } from "../../con
 import { adminBookRatings, adminBookSummary, adminReviews, updateReview } from "../../controllers/kids/reviewController.js";
 import { adminAttention, adminDashboard } from "../../controllers/kids/adminDashboardController.js";
 import * as finance from "../../controllers/kids/financeController.js";
+import * as emails from "../../controllers/kids/emailController.js";
 import { getUser, listUsers, setUserStatus, signOutUser, updateUser } from "../../controllers/kids/adminUserController.js";
 
 /* Per-IP caps (per-email caps live in services/kids). All fail closed. */
@@ -73,6 +74,14 @@ adminRouter.get("/users/:id", getUser);
 adminRouter.patch("/users/:id", updateUser);
 adminRouter.post("/users/:id/sign-out", signOutUser);
 adminRouter.patch("/users/:id/status", setUserStatus);
+/* Every email the store sent or tried to send. */
+adminRouter.get("/emails", emails.listEmails);
+adminRouter.post("/emails/bulk", emails.bulkEmails);
+adminRouter.get("/emails/:id", emails.getEmail);
+adminRouter.post("/emails/:id/retry", emails.retryEmail);
+adminRouter.post("/emails/:id/stop", emails.stopRetries);
+adminRouter.post("/emails/:id/handled", emails.setHandled);
+
 adminRouter.get("/orders", listOrders);
 adminRouter.post("/orders/bulk-delete", removeOrders);
 adminRouter.get("/orders/:orderId", getOrder);

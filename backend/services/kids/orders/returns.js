@@ -39,14 +39,8 @@ const unitsAsked = (order, lineId) =>
 /* For one line: how many units are free to ask about, and until when. null = nothing can be asked. */
 export const lineOptions = (order, item, now = new Date()) => {
   const rules = order.returnRules;
-  // A printable book arrives the moment it is paid for, so its days start then, whatever the parcel is doing.
-  if (isDownload(item)) {
-    if (!rules?.enabled || order.status !== "paid" || !order.payment?.paidAt || order.access?.revokedAt) return null;
-    const left = (item.quantity || 1) - (item.cancelledQuantity || 0) - unitsAsked(order, lineIdOf(item));
-    const days = item.returnPolicy?.returnDays || 0;
-    const end = days > 0 ? new Date(new Date(order.payment.paidAt).getTime() + days * DAY) : null;
-    return left > 0 && end && now <= end ? { units: left, refundUntil: end, replacementUntil: null, faultUntil: null } : null;
-  }
+  // A printable book is never returned or refunded, whatever an older order recorded.
+  if (isDownload(item)) return null;
   const deliveredAt = order.delivery?.deliveredAt;
   if (!rules?.enabled || order.status !== "paid" || order.delivery?.status !== "delivered" || !deliveredAt || order.access?.revokedAt) return null;
   const units = item.quantity - (item.cancelledQuantity || 0) - unitsAsked(order, lineIdOf(item));
@@ -131,10 +125,9 @@ export const requestReturn = async (order, body) => {
     id: `R${(order.returns?.length || 0) + 1}`, type: body.type, status: "requested", lines: quote.lines,
     reason: body.reason, fault: quote.fault, comment: body.comment || "", at: new Date(),
   };
-  const downloadsOnly = quote.lines.every((l) => isDownload(order.items.find((i) => lineIdOf(i) === l.lineId)));
   const updated = await KidsOrder.findOneAndUpdate(
     // (Orders made before this field existed have no returnVersion stored.)
-    { _id: order._id, status: "paid", ...(downloadsOnly ? {} : { "delivery.status": "delivered" }), returnVersion: order.returnVersion || { $in: [0, null] } },
+    { _id: order._id, status: "paid", "delivery.status": "delivered", returnVersion: order.returnVersion || { $in: [0, null] } },
     { $push: { returns: entry }, $inc: { returnVersion: 1 } },
     { new: true }
   );

@@ -10,10 +10,13 @@ import { activeQuantity, itemsTitle } from "./itemRef.js";
 import { orderKey } from "./orderKey.js";
 
 /* A buyer without an account gets a private link to this order; the part after "#" never reaches a server log. */
+const privatePart = (order) => (order.guest ? `#key=${orderKey(order.orderId)}` : "");
 const orderLink = (order) =>
   order.guest
-    ? `${kidsFrontendUrl()}/payment/result?order=${encodeURIComponent(order.orderId)}#key=${orderKey(order.orderId)}`
+    ? `${kidsFrontendUrl()}/payment/result?order=${encodeURIComponent(order.orderId)}${privatePart(order)}`
     : `${kidsFrontendUrl()}/library`;
+/* The page made for fetching files. An account buyer is asked to log in there, then lands on it. */
+const downloadsLink = (order) => `${kidsFrontendUrl()}/downloads?order=${encodeURIComponent(order.orderId)}${privatePart(order)}`;
 
 const addressLines = (a) =>
   [a.fullName, a.line1, a.line2, a.landmark && `Near ${a.landmark}`, `${a.city}, ${a.state} ${a.pincode}`, `Mobile ${a.phone}${a.altPhone ? `, ${a.altPhone}` : ""}`].filter(Boolean);
@@ -118,6 +121,58 @@ const parcelBlocks = (p, many) => [
 
 /* ---------------- printed and cart orders ---------------- */
 
+/* ---------------- the files ---------------- */
+
+const fileSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/* files: [{ item, name, size, attached }], in the order they were bought. */
+const fileGroups = (files) => {
+  const lines = new Map();
+  for (const file of files) {
+    if (!lines.has(file.item)) lines.set(file.item, []);
+    lines.get(file.item).push({ name: file.name, attached: file.attached, detail: `${fileSize(file.size)} · ${file.attached ? "Attached to this email" : "Get it from the download button"}` });
+  }
+  return [...lines].map(([item, list]) => ({ title: lines.size > 1 ? item.title : "", files: list }));
+};
+
+/* One sentence on where the files are, true for any mix of attached and not. */
+const whereFiles = (files) => {
+  const attached = files.filter((f) => f.attached).length;
+  const one = files.length === 1;
+  if (!attached) return one ? "Your file is ready to download: tap the button below." : `Your ${files.length} files are ready to download: tap the button below to get them all.`;
+  if (attached === files.length) return one ? "Your file is attached to this email." : `All ${files.length} files are attached to this email.`;
+  return `${attached} of your ${files.length} files ${attached === 1 ? "is" : "are"} attached. The rest are too big to email: the button below gets you all ${files.length}.`;
+};
+
+/* What a parent needs to know about limits, only when there are any. */
+const accessLines = (files) => {
+  const items = [...new Set(files.map((f) => f.item))];
+  const ends = items.map((i) => i.expiresAt).filter(Boolean).sort((a, b) => a - b)[0];
+  const limits = [...new Set(items.map((i) => i.maxDownloads).filter(Boolean))];
+  return [
+    ends && `Download your files by ${longDate(ends)}.`,
+    limits.length > 0 && `${limits.length === 1 ? `Each file can be downloaded ${plural(limits[0], "time")} from our website` : "Some files can only be downloaded a few times from our website"}, so keep a copy once you have it.`,
+  ].filter(Boolean);
+};
+
+const SAVE_STEPS = [
+  "Tap the download button. If this email opened inside another app, open the link in Chrome or Safari.",
+  "iPhone or iPad: tap Download, then look in the Files app, under Downloads.",
+  "Android: open the Files or Downloads app.",
+  "To print, open the file and choose Print. A4 paper, \"Fit to page\", works best.",
+];
+
+const downloadBlocks = (order, files) => {
+  const access = accessLines(files);
+  return [
+    { type: "button", label: files.length > 1 ? `Download all ${files.length} files` : "Download my file", url: downloadsLink(order) },
+    { type: "files", title: `Your ${plural(files.length, "file")}`, groups: fileGroups(files) },
+    access.length > 0 && { type: "box", tone: "amber", lines: access },
+    { type: "list", title: "Saving and printing", lines: SAVE_STEPS },
+  ];
+};
+
 const orderedItems = (order) =>
   order.items.filter((i) => !order.cart || activeQuantity(i) > 0).map((i) => ({
     title: i.title,
@@ -135,7 +190,7 @@ const paymentRows = (order) => [
 
 const STEP_AT = { awaiting_address: 0, placed: 1, packed: 1, shipped: 2, delivered: 3 };
 
-const printedEmail = ({ order, supportEmail, settings }) => {
+const printedEmail = ({ order, supportEmail, settings, files = [] }) => {
   const physical = order.kind === "physical";
   const d = order.delivery || { status: physical ? "awaiting_address" : "none" };
   const about = order.email?.about || "";
@@ -192,6 +247,8 @@ const printedEmail = ({ order, supportEmail, settings }) => {
     if (order.refund.gatewayRefundId) money.push(["Refund reference", order.refund.gatewayRefundId]);
   }
   const kept = partial ? orderedItems(order) : cancelled ? [] : orderedItems(order);
+  // The files are set out in full when they travel with this email, and in the one right after paying.
+  const withFiles = files.length > 0 && !asked && !cancelled && (files.some((f) => f.attached) || (!about && waiting));
 
   return buildEmail({
     subject: `${subject} (${order.orderId}) | ${KIDS.name}`,
@@ -203,7 +260,8 @@ const printedEmail = ({ order, supportEmail, settings }) => {
       { type: "text", text: intro },
       asked?.messageToBuyer && { type: "box", tone: "blue", title: "Message from us", lines: [asked.messageToBuyer] },
       { type: "button", label: button, url: orderLink(order) },
-      physical && downloads && !asked && !cancelled && { type: "box", tone: "blue", title: "Your printable books are ready", lines: ["Open your order with the button above to download and print them. No need to wait for the parcel."] },
+      physical && downloads && !asked && !cancelled && { type: "box", tone: "blue", title: "Your printable books are ready", lines: [withFiles ? `${whereFiles(files)} No need to wait for the parcel.` : "Download and print them now. No need to wait for the parcel."] },
+      ...(withFiles ? downloadBlocks(order, files) : physical && downloads && !asked && !cancelled ? [{ type: "link", label: "Download my printable books", url: downloadsLink(order) }] : []),
       waiting && order.guest && { type: "text", muted: true, text: `You can also log in (or create an account) with ${order.customer.email}, open My orders and add the address there.` },
       !parcels.length && d.status === "shipped" && d.courier && track && { type: "box", tone: "blue", title: "Courier", lines: [`${d.courier}`, `Tracking number: ${d.trackingNumber}`] },
       !parcels.length && d.status === "shipped" && d.trackingUrl && track && { type: "link", label: "Courier tracking page", url: d.trackingUrl },
@@ -221,41 +279,35 @@ const printedEmail = ({ order, supportEmail, settings }) => {
 
 /* ---------------- digital purchases ---------------- */
 
-const nameOf = (file) => file.fileName || file.title || "book";
-
-/* attached: file names in THIS email. later: names only available from the website. */
-export const purchaseEmail = ({ order, attached, later, part, parts, supportEmail, settings }) => {
+/* files: every file the buyer can have now, each marked `attached` if it travels with this email. */
+export const purchaseEmail = ({ order, files = [], supportEmail, settings }) => {
   // News about a refund or a request reads the same for every kind of order.
   const about = order.email?.about || "";
-  if (order.kind === "physical" || about === "refund" || about.startsWith("return:")) return printedEmail({ order, supportEmail, settings });
+  if (order.kind === "physical" || about === "refund" || about.startsWith("return:")) return printedEmail({ order, supportEmail, settings, files });
   const title = itemsTitle(order);
   const bundle = Boolean(order.bundle?.title);
   const many = order.items.length > 1;
   const noun = many ? "books" : "book";
-  const intro = attached.length
-    ? `Your copy of "${title}" is attached to this email.`
-    : `Your copy of "${title}" is ready to download.`;
-
-  // In a bundle, the attached files are listed under the book they belong to.
-  const groups = many
-    ? order.items.map((item) => ({ title: item.title, names: (item.files || []).map(nameOf).filter((n) => attached.includes(n)) })).filter((g) => g.names.length)
-    : [{ title: "Attached to this email", names: attached }];
+  const ready = files.length > 0;
+  const intro = ready
+    ? `Thank you for your order of "${title}". ${whereFiles(files)}`
+    : `Thank you for your order of "${title}". Open your order to see its downloads.`;
 
   return buildEmail({
-    subject: `Your ${noun}: ${title}${parts > 1 ? ` (${part}/${parts})` : ""} | ${KIDS.name}`,
-    preheader: intro,
+    subject: `Your printable ${noun}: ${title} | ${KIDS.name}`,
+    preheader: ready ? whereFiles(files) : intro,
     tag: [bundle ? `Bundle of ${order.items.length} books` : "Purchase complete", "green"],
-    title: bundle ? "Thank you! Your bundle is ready" : `Thank you! Your ${noun} ${many ? "are" : "is"} ready`,
+    title: bundle ? "Your bundle is ready to print" : `Your ${noun} ${many ? "are" : "is"} ready to print`,
     hello: `Hi ${firstName(order.customer.name)},`,
     supportEmail,
-    why: order.guest ? "The button above is your private link: don't forward this email." : null,
+    why: order.guest
+      ? "The buttons in this email are your private link to these files: please don't forward it."
+      : `The download button asks you to log in with ${order.customer.email}.`,
     blocks: [
       { type: "text", text: intro },
-      parts > 1 && { type: "box", tone: "amber", lines: [`This is email ${part} of ${parts}: the files are split because of their size.`] },
-      ...(attached.length ? groups.map((g) => ({ type: "files", title: g.title, names: g.names })) : []),
-      later.length && { type: "box", tone: "blue", lines: [`Too large to email, so download these from your library: ${later.join(", ")}.`] },
-      { type: "button", label: order.guest ? "Download my books" : "Open my library", url: orderLink(order) },
-      { type: "items", title: bundle ? "In your bundle" : "Your purchase", items: order.items.map((i) => ({ title: i.title, detail: "Printable book" })) },
+      ...(ready ? downloadBlocks(order, files) : [{ type: "button", label: "View my order", url: orderLink(order) }]),
+      // With files, the list above already names every book.
+      !ready && { type: "items", title: bundle ? "In your bundle" : "Your purchase", items: order.items.map((i) => ({ title: i.title, detail: "Printable book" })) },
       {
         type: "rows", title: "Receipt", rows: [
           ["Order ID", order.orderId],
@@ -264,7 +316,8 @@ export const purchaseEmail = ({ order, attached, later, part, parts, supportEmai
           ["Date", longDate(order.payment.paidAt)],
         ],
       },
-      { type: "text", muted: true, text: "These files are for your family's personal use. Please don't share or resell them. Printable books can't be cancelled after payment. A refund is possible only where the book's page offered one; a double payment is refunded." },
+      { type: "link", label: order.guest ? "View my order" : "Open My orders", url: orderLink(order) },
+      { type: "text", muted: true, text: "These files are for your family's personal use. Please don't share or resell them. Printable books can't be cancelled, returned or refunded. If you were charged twice, or didn't get your files, write to us." },
     ],
   });
 };

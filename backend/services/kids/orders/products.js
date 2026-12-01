@@ -14,16 +14,11 @@ export const isBuyable = (book, settings) => {
 
 export const bookPrice = (book) => (book.formats.digital.isFree ? 0 : book.formats.digital.pricePaise);
 
-/* Money back on a printable book, as its seller set it. Free downloads have nothing to give back. */
-export const printablePolicy = (book, settings) => {
-  const d = book.formats.digital;
-  const offered = settings.returns.enabled && !d.isFree && d.returnDays > 0;
-  return {
-    returnDays: offered ? d.returnDays : 0, replacementDays: 0,
-    returnFeeType: offered ? d.returnFeeType || "none" : "none", returnFeeValue: offered ? d.returnFeeValue || 0 : 0,
-    replacementFeePaise: 0,
-  };
-};
+/*
+  A printable book is final: it can't be cancelled, returned or refunded by the buyer. It is used the moment it
+  is downloaded. (Staff can still give money back for a double payment or a file we failed to provide.)
+*/
+export const PRINTABLE_POLICY = Object.freeze({ returnDays: 0, replacementDays: 0, returnFeeType: "none", returnFeeValue: 0, replacementFeePaise: 0 });
 
 /* Printed copies. Stock is only checked here; it is taken when the order is paid. */
 export const hasStock = (p, quantity = 1) => !p.trackStock || p.allowBackorder || p.stock >= quantity;

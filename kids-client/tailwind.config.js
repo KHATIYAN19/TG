@@ -20,6 +20,9 @@ export default {
         body: ["Nunito", "system-ui", "-apple-system", "sans-serif"],
       },
       borderRadius: { blob: "1.25rem" },
+      // A loading bar that runs across its track, for waits with no known length.
+      keyframes: { slide: { from: { transform: "translateX(-100%)" }, to: { transform: "translateX(300%)" } } },
+      animation: { slide: "slide 1s ease-in-out infinite" },
       boxShadow: {
         card: "0 1px 2px rgb(var(--ink) / 0.04), 0 6px 20px -12px rgb(var(--ink) / 0.14)",
         soft: "0 18px 40px -18px rgb(var(--ink) / 0.28)",

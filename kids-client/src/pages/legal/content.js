@@ -52,7 +52,7 @@ const terms = {
       "If you cancel or return part of an order and what you keep falls below the coupon's minimum value, the whole coupon discount is taken back and deducted from your refund.",
       "We may withdraw a coupon, or cancel its benefit, if it is misused.",
     ] },
-    { id: "digital", title: "Printable and digital books", text: ["Where we sell printable or digital books, they are licensed for your own family's personal use. You may print copies for use at home. You must not share, upload, resell or use them commercially. Download limits and access periods shown on the product page apply. They cannot be cancelled after payment, and are refunded only as set out in our Cancellation & Refund Policy."] },
+    { id: "digital", title: "Printable and digital books", text: ["Where we sell printable or digital books, they are licensed for your own family's personal use. You may print copies for use at home. You must not share, upload, resell or use them commercially. Download limits and access periods shown on the product page apply. They cannot be cancelled, returned or refunded; the only exceptions are in our Cancellation & Refund Policy."] },
     { id: "reviews", title: "Reviews", points: [
       "Only buyers can review an item. Reviews must be honest and about the product.",
       "Do not post personal details, abuse, advertising or anything unlawful. We may hide or edit a comment; an edited review is marked as edited by the store.",
@@ -73,13 +73,12 @@ const refunds = {
   title: "Cancellation & Refund Policy",
   summary: "When an order can be cancelled, what is deducted and how your money comes back.",
   highlights: [
-    "Printable and digital books: no cancellation after payment. A refund is possible only where the book's page offers one, or for a double payment.",
+    "Printable and digital books: no cancellation, return or refund after payment.",
     "Items we ship: whether you can cancel, and the fee, are shown on the product page. You see the exact refund before you confirm.",
     "If we cannot complete your order, you get a 100% refund to your original payment method.",
   ],
   sections: [
-    { id: "digital", title: "Printable and digital books", text: ["A printable or digital book is available as soon as payment succeeds, so it cannot be cancelled or exchanged after payment. It is refunded only in these cases:"], points: [
-      "A refund offered on the book's page: some books allow a refund request for a set number of days after payment, sometimes with a fee. Ask from My orders or your private order link. We review each request, and if we refund the book its download is switched off.",
+    { id: "digital", title: "Printable and digital books", text: ["A printable or digital book is available as soon as payment succeeds. It cannot be cancelled, returned, exchanged or refunded. We give money back only where you did not get what you paid for:"], points: [
       "Double payment: you were charged twice for the same book. We refund the extra payment.",
       "A technical problem: money was taken but the book was not provided, or a fault on our side stops you from getting it and we cannot fix it. We investigate first, and refund where the investigation confirms the problem.",
     ], after: [`Email ${MAIL} with your order ID, the email used to order, the payment or UTR reference and a screenshot. We reply within ${PROMISES.acknowledgeHours} hours to acknowledge it.`] },
@@ -152,7 +151,7 @@ const returns = {
       TO_ORIGINAL,
       REFUND_TIME,
     ] },
-    { id: "digital", title: "Printable and digital books", text: [`A download cannot be returned or replaced. If a fault on our side stops you from getting your book, email ${MAIL}; see our Cancellation & Refund Policy.`] },
+    { id: "digital", title: "Printable and digital books", text: [`A download cannot be returned, replaced or refunded. If a fault on our side stops you from getting your book, email ${MAIL}; see our Cancellation & Refund Policy.`] },
   ],
 };
 

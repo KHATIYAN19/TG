@@ -1,12 +1,11 @@
 /* What a buyer sees of an order, and handing out its files. Storage keys and gateway internals stay on the server. */
-import KidsOrder from "../../../models/kids/KidsOrder.js";
 import { createDownloadUrl } from "../../storage/s3.js";
 import { publicAsset } from "../catalog/media.js";
 import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { KidsError } from "../errors.js";
 import { buyerParcels } from "../fulfilment/buyerParcels.js";
 import { hasLiveParcels } from "../fulfilment/rules.js";
-import { activeAccess } from "./checkout.js";
+import { countDownload, downloadsLeft, saveNames } from "./downloads.js";
 import { orderReviews } from "../reviews.js";
 import { feeFor, isCancellable, owedPaise, refundedPaise } from "./cancellation.js";
 import { buyerBlock, buyerCancellable } from "./cartCancel.js";
@@ -82,8 +81,9 @@ const returnViews = (order) => ({
 const cartView = (order, storeAllows) => {
   if (!order.cart) return {};
   const rules = order.cart.rules;
-  // With cancelling off there is no button, and nothing to explain.
-  const blocked = storeAllows && order.status === "paid" ? buyerBlock(order) : null;
+  // With cancelling off, now or when this was ordered, there is no button and nothing to explain.
+  const offered = storeAllows && rules.buyerCanCancel;
+  const blocked = offered && order.status === "paid" ? buyerBlock(order) : null;
   return {
     isCart: true,
     cart: { subtotalPaise: order.cart.subtotalPaise, discountPaise: order.cart.discountPaise, shippingPaise: order.cart.shippingPaise },
@@ -102,16 +102,20 @@ const cartView = (order, storeAllows) => {
 
 /* account = the signed-in buyer; leave it out when the order was opened with its key. */
 export const buyerView = async (order, { account } = {}) => {
-  const reviewFor = await orderReviews(order, { account });
-  const byId = await itemDocs(order.items, "media.cover slug status deletedAt");
+  // Asked together: this is what a waiting "check payment" button waits for.
+  const [reviewFor, byId, store] = await Promise.all([
+    orderReviews(order, { account }),
+    itemDocs(order.items, "media.cover slug status deletedAt"),
+    // The two store switches as they are now: with one off, no order offers it, whatever it was placed under.
+    getStoreSettings(),
+  ]);
   const state = accessState(order);
-  // The two store switches as they are now: with one off, no order offers it, whatever it was placed under.
-  const store = await getStoreSettings();
   const storeAllows = store.cancellation.buyerCanCancel;
   const returnsOn = store.returns.enabled;
   // `id` stays on the server: buyers know parcels only by their number.
   const parcels = order.shipments?.length ? buyerParcels(order, store).map(({ id, ...parcel }) => parcel) : [];
 
+  const names = saveNames(order);
   const items = await Promise.all(order.items.map(async (item) => {
     const doc = byId.get(String(itemId(item)));
     const open = state === "active" && !past(item.expiresAt) && stillBought(item);
@@ -132,10 +136,10 @@ export const buyerView = async (order, { account } = {}) => {
       cancelledQuantity: item.cancelledQuantity || 0,
       activeQuantity: left,
       cancellableQuantity: order.cart && left ? buyerCancellable(order, item) : 0,
-      canCancel: Boolean((storeAllows || order.duplicateOf || order.delivery?.stockShort) && order.cart && left && buyerCancellable(order, item)),
+      canCancel: Boolean(storeAllows && order.cart?.rules.buyerCanCancel && left && buyerCancellable(order, item)),
       nonCancellable: item.cancellable === false,
       returnedQuantity: item.returnedQuantity || 0,
-      returnPolicy: returnsOn && (item.returnPolicy?.returnDays || item.returnPolicy?.replacementDays)
+      returnPolicy: returnsOn && !isDownload(item) && (item.returnPolicy?.returnDays || item.returnPolicy?.replacementDays)
         ? { returnDays: item.returnPolicy.returnDays || 0, replacementDays: item.returnPolicy.replacementDays || 0, returnFeeType: item.returnPolicy.returnFeeType, returnFeeValue: item.returnPolicy.returnFeeValue || 0, replacementFeePaise: item.returnPolicy.replacementFeePaise || 0 }
         : null,
       returnOptions: returnsOn ? lineOptions(order, item) : null,
@@ -145,13 +149,10 @@ export const buyerView = async (order, { account } = {}) => {
       access: state === "active" && !open ? "expired" : state,
       expiresAt: item.expiresAt || null,
       files: open
-        ? item.files.map((f) => {
-            const used = order.downloadCounts.get(f.fileId) || 0;
-            return {
-              id: f.fileId, name: f.title || f.fileName, fileName: f.fileName, contentType: f.contentType, size: f.size,
-              downloadsLeft: item.maxDownloads ? Math.max(0, item.maxDownloads - used) : null, // null = unlimited
-            };
-          })
+        ? item.files.map((f) => ({
+            id: f.fileId, name: f.title || f.fileName, fileName: f.fileName, saveName: names.get(f.fileId), contentType: f.contentType, size: f.size,
+            downloadsLeft: downloadsLeft(order, item, f.fileId), // null = unlimited
+          }))
         : [],
     };
   }));
@@ -195,6 +196,12 @@ export const buyerView = async (order, { account } = {}) => {
   };
 };
 
+/*
+  How long a file link works. Long enough for "didn't start? tap here", and for a big file on a slow phone
+  to carry on after a dropped connection.
+*/
+const FILE_LINK_SECONDS = 15 * 60;
+
 /* A short-lived link to one bought file; counts one download. The caller has already proved the order is theirs. */
 export const fileLink = async (order, fileId) => {
   const item = order.items.find((i) => i.files.some((f) => f.fileId === fileId));
@@ -207,19 +214,12 @@ export const fileLink = async (order, fileId) => {
   if (state === "expired" || past(item.expiresAt)) throw new KidsError(403, "ACCESS_EXPIRED", "Your access to this book has ended.");
 
   // Sign first: if storage fails, no download is used up.
-  const link = await createDownloadUrl(file.key, { filename: file.fileName || "book", ttl: 300, sensitive: true });
+  const name = saveNames(order).get(fileId);
+  const link = await createDownloadUrl(file.key, { filename: name, ttl: FILE_LINK_SECONDS, sensitive: true, unicode: true });
 
-  // Count atomically, so many quick taps can't go past the limit.
-  const limit = item.maxDownloads;
-  const counter = `downloadCounts.${fileId}`;
-  const counted = await KidsOrder.updateOne(
-    { _id: order._id, ...activeAccess(), ...(limit ? { $and: [{ $or: [{ [counter]: { $exists: false } }, { [counter]: { $lt: limit } }] }] } : {}) },
-    { $inc: { [counter]: 1 } }
-  );
-  if (!counted.modifiedCount) {
+  if (!(await countDownload(order, item, fileId))) {
     throw new KidsError(403, "DOWNLOAD_LIMIT", "You've used all downloads for this file. Please contact support if you need more.");
   }
 
-  const used = (order.downloadCounts.get(fileId) || 0) + 1;
-  return { url: link.url, expiresIn: link.expiresIn, downloadsLeft: limit ? Math.max(0, limit - used) : null };
+  return { url: link.url, expiresIn: link.expiresIn, fileName: name, downloadsLeft: downloadsLeft(order, item, fileId, 1) };
 };

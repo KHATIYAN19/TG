@@ -25,6 +25,7 @@ Object.assign(process.env, {
   KIDS_REFRESH_GRACE_SECONDS: "1",
   // Mail: Resend only, stubbed below.
   MAIL_PROVIDER: "resend",
+  KIDS_MAIL_PROVIDER: "resend", // the store uses SES by default; the orders tests cover that
   RESEND_API_KEY: "re_test",
   MAILTRAP_TOKEN: "",
   AMAZON_ACCESS_KEY_ID: "",

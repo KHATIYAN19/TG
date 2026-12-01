@@ -254,6 +254,8 @@ const schema = new Schema(
     cancellation: { type: cancellationSchema, default: undefined },
     refund: { type: refundSchema, default: undefined },
     cart: { type: cartSchema, default: undefined }, // set = a cart order
+    // Printed single-book orders: the "Buyers can cancel" switch as it was when ordered. A cart keeps it in cart.rules.
+    buyerCanCancel: { type: Boolean, default: undefined },
     cancellations: { type: [partCancellationSchema], default: undefined },
     // `refund` is the one being worked on. Finished ones move here; money owed meanwhile waits in refundQueuedPaise.
     refundHistory: { type: [refundSchema], default: undefined },
@@ -303,6 +305,8 @@ const schema = new Schema(
       lockedUntil: Date,
       sentAt: Date,
       error: String,
+      lastFailure: String, // why the latest failed try failed; kept after a later one works
+      note: String, // e.g. sent without attachments, and why
       about: String, // "items_cancelled" for the mail after a partial cancellation
     },
   },

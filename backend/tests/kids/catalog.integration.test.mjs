@@ -778,6 +778,58 @@ await t("store: search, filters, age bands, price order, safe input; filter choi
   assert.ok(!ok(await shop("/filters")).categories.includes("Rare shelf"));
 });
 
+await t("home hero: four light cards, toys and books taking turns; cached, and cleared by an admin change", async () => {
+  const { default: Product } = await import("../../models/kids/KidsProduct.js");
+  const { default: Book } = await import("../../models/kids/KidsBook.js");
+  const { clearHomeHero } = await import("../../services/kids/catalog/homeHero.js");
+  const hero = async () => ok(await shop("/hero")).cards;
+
+  const first = await makeBook("hero-one", { merchandising: { isFeatured: true, position: 1 } });
+  const second = await makeBook("hero-two", { merchandising: { isFeatured: true, position: 2 }, formats: { digital: { enabled: true, pricePaise: 14900, files: [{ key: await upload("ebook", "application/pdf") }] } } });
+  const cover = (await Book.findById(first.id)).media.cover.toObject();
+  const toy = (n, extra = {}) => Product.create({ title: `Toy ${n}`, slug: `hero-toy-${n}`, status: "published", productType: "puzzle", pricePaise: 49900 + n, createdBy: new mongoose.Types.ObjectId(), media: { cover }, merchandising: { isFeatured: true, position: n }, ...extra });
+  await toy(1); await toy(2); await toy(3);
+  await toy(4, { status: "draft", merchandising: { isFeatured: true, position: 0 } });
+  await toy(5, { deletedAt: new Date(), merchandising: { isFeatured: true, position: 0 } });
+  await toy(6, { media: {}, merchandising: { isFeatured: true, position: 0 } }); // no picture, nothing to show
+  clearHomeHero();
+
+  const cards = await hero();
+  assert.deepEqual(cards.map((c) => [c.type, c.slug]), [["toy", "hero-toy-1"], ["book", first.slug], ["toy", "hero-toy-2"], ["book", second.slug]]);
+  assert.deepEqual(cards.map((c) => [c.pricePaise, c.printable]), [[49901, false], [29900, false], [49902, false], [14900, true]]);
+  assert.ok(cards.every((c) => c.cover.url && c.title));
+  assert.deepEqual(Object.keys(cards[0]).sort(), ["cover", "pricePaise", "printable", "slug", "title", "type"]);
+  assert.ok(!JSON.stringify(cards).includes("catalog/ebook"), "never a paid file");
+  assert.ok(JSON.stringify(cards).length < 12_000, `${JSON.stringify(cards).length} bytes`);
+  const raw = await fetch(`${BASE}/store/hero`);
+  assert.match(raw.headers.get("cache-control"), /public, max-age=30/);
+
+  // Served from memory: a change made behind the admin's back is not asked about again for a minute.
+  await Product.updateOne({ slug: "hero-toy-1" }, { title: "Renamed toy" });
+  assert.equal((await hero())[0].title, "Toy 1");
+  // After a minute the old answer still comes at once, and the next visitor has the new one.
+  const now = Date.now;
+  Date.now = () => now() + 61_000;
+  try {
+    assert.equal((await hero())[0].title, "Toy 1");
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal((await hero())[0].title, "Renamed toy");
+  } finally {
+    Date.now = now;
+  }
+  // Any successful admin catalogue change shows at once.
+  ok(await admin("POST", `/books/${first.id}/unpublish`));
+  assert.ok(!(await hero()).some((c) => c.slug === first.slug));
+  // A refused one changes nothing.
+  await Product.updateOne({ slug: "hero-toy-1" }, { title: "Quiet change" });
+  assert.equal((await admin("POST", `/books/${"a".repeat(24)}/publish`)).status, 404);
+  assert.equal((await hero())[0].title, "Renamed toy");
+
+  clearHomeHero();
+  const together = await Promise.all(Array.from({ length: 6 }, hero));
+  assert.ok(together.every((c) => c.length === 4));
+});
+
 await rm(scratch, { recursive: true, force: true });
 
 server.close();

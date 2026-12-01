@@ -34,15 +34,25 @@ const mail = async (order, about) => {
   }
 };
 
-/* storeAllows = the "Buyers can cancel" switch as it is now. Off stops every order, old ones too, unless the fault is ours. */
+/* Was cancelling switched off when this order was placed? (Orders from before this was kept say no.) */
+const orderedWithoutCancel = (order) => order.buyerCanCancel === false || order.cart?.rules?.buyerCanCancel === false;
+
+/*
+  Can the buyer cancel this order? It must have been allowed when they ordered AND be allowed now
+  (storeAllows = the "Buyers can cancel" switch as it is today):
+    switched off  -> no order can be cancelled, old ones too, at any stage, including one we oversold or
+                     that was paid twice;
+    ordered off   -> that order never can, even once the switch is on again.
+  Staff can always cancel. A book marked "buyers can't cancel" stays so as well.
+*/
 export const isCancellable = (order, { storeAllows = true } = {}) => {
   if (order.kind !== "physical" || order.cancellation?.at || order.access?.revokedAt) return false;
-  if (!storeAllows && !order.duplicateOf && !order.delivery?.stockShort) return false;
+  if (!storeAllows || orderedWithoutCancel(order)) return false;
   if (order.cart && order.status === "paid") return !buyerBlock(order);
   // One of its parcels has arrived: from here it is a return, not a cancellation.
   if (liveParcels(order).some((p) => p.status === "delivered")) return false;
-  // A single printed book its seller marked "can't be cancelled" (unless we couldn't supply it).
-  if (order.status === "paid" && !order.delivery?.stockShort && !order.duplicateOf && order.items.some((i) => i.cancellable === false)) return false;
+  // A single printed book its seller marked "can't be cancelled".
+  if (order.status === "paid" && order.items.some((i) => i.cancellable === false)) return false;
   return order.status === "paid" ? BUYER_CAN_CANCEL.includes(order.delivery?.status) : true;
 };
 
@@ -59,7 +69,7 @@ export const feeFor = (order) => {
 };
 
 const refuse = (order, storeAllows) => {
-  if (order.kind !== "physical") throw new KidsError(409, "NOT_CANCELLABLE", "Printable books can't be cancelled. If the book offers a refund, ask for it from your order.");
+  if (order.kind !== "physical") throw new KidsError(409, "NOT_CANCELLABLE", "Printable books can't be cancelled, returned or refunded.");
   if (order.cancellation?.at || order.delivery?.status === "cancelled") throw new KidsError(409, "ORDER_CANCELLED", "This order is already cancelled.");
   if (order.delivery?.status === "delivered") throw new KidsError(409, "NOT_CANCELLABLE", "This order has been delivered, so it can't be cancelled. Please contact support.");
   if (!isCancellable(order, { storeAllows })) throw new KidsError(409, "NOT_CANCELLABLE", "This order can't be cancelled. Please contact support.");

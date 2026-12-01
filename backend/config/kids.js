@@ -78,6 +78,22 @@ export const KIDS_GATEWAYS = Object.freeze(["razorpay", "cashfree"]);
 export const kidsMailFrom = () => ({ name: KIDS.name, address: String(process.env.KIDS_MAIL_FROM || "").trim() || `no-reply@${KIDS_DOMAIN}` });
 
 /*
+  The one service that sends every kids store email: Amazon SES. The platform's own mail setting
+  (/admin/mail) and its failover don't apply, so a store email never goes out some other way.
+  To change it later set KIDS_MAIL_PROVIDER = ses | resend | mailtrap, or "platform" to follow /admin/mail.
+*/
+export const kidsMailProvider = () => {
+  const chosen = String(process.env.KIDS_MAIL_PROVIDER || "").trim().toLowerCase() || "ses";
+  return chosen === "platform" ? null : chosen;
+};
+
+/*
+  Order and download emails come from the purchases address, so a parent can find them again.
+  The same verified domain as above. KIDS_PURCHASE_MAIL_FROM changes it. Account emails and codes stay on no-reply.
+*/
+export const kidsPurchaseMailFrom = () => ({ name: KIDS.name, address: String(process.env.KIDS_PURCHASE_MAIL_FROM || "").trim() || `purchases@${KIDS_DOMAIN}` });
+
+/*
   The logo at the top of every email. Always the live public file: an inbox can't open a localhost or
   preview address, and would show a broken-picture box. KIDS_EMAIL_LOGO_URL changes it.
 */

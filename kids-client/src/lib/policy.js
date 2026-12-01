@@ -1,13 +1,8 @@
 /* What buyers are told about cancelling, in one place. */
 import { rupees } from "./money.js";
 
-/* A printable book's refund rule in one sentence. policy = { returnDays, returnFeeType, returnFeeValue } or nothing. */
-export const printableRefundText = (p) => {
-  if (!(p?.returnDays > 0)) return "No return, no replacement. Printable books can't be cancelled after payment.";
-  const fee = p.returnFeeType === "flat" && p.returnFeeValue > 0 ? ` A fee of ${rupees(p.returnFeeValue)} is kept.`
-    : p.returnFeeType === "percent" && p.returnFeeValue > 0 ? ` A fee of ${p.returnFeeValue}% is kept.` : " No fee.";
-  return `You can ask for a refund within ${p.returnDays} day${p.returnDays === 1 ? "" : "s"} of paying. We check each request.${fee}`;
-};
+/* Printable books are final. One sentence, used everywhere it is said. */
+export const PRINTABLE_FINAL = "Printable books can't be cancelled, returned or refunded.";
 
 /* feePaise is for one copy (perCopy) or for the whole order. */
 export const printedCancelPolicy = (feePaise, perCopy) =>

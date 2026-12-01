@@ -4,7 +4,7 @@ import { KIDS } from "../../config/kids.js";
 import { kidsAuth, kidsOptionalAuth } from "../../Middleware/kidsAuth.js";
 import { budget } from "../../Middleware/budget.js";
 import {
-  checkoutStart, download, guestDownload, guestReview, guestVerify, library, owned, purchasedBooks, quote, startOrder, verifyOrder, payOrder, guestPay, setAddress, guestAddress,
+  checkoutStart, checkPayments, download, downloadAll, guestDownload, guestDownloadAll, myOrder, orderList, sendZip, guestReview, guestVerify, library, owned, purchasedBooks, quote, startOrder, verifyOrder, payOrder, guestPay, setAddress, guestAddress,
   quoteCancel, guestQuoteCancel, cancelOrder, guestCancel, cartQuote, cartCheckout,
   returnQuote, returnCreate, returnWithdraw, returnPay, returnVerify,
 } from "../../controllers/kids/orders/buyerController.js";
@@ -44,10 +44,20 @@ for (const [path, handlers, limit] of returnPaths) {
   router.post(`/checkout/orders/:orderId/${tail}`, noStore, perIp(`key-${name}`, limit, 3600), handlers.byKey);
 }
 
+router.get("/library/orders", noStore, kidsAuth, orderList);
+router.get("/library/orders/:orderId", noStore, kidsAuth, myOrder);
 router.get("/library", noStore, kidsAuth, library);
+router.post("/library/check-payments", noStore, kidsAuth, perBuyer("check-payments", 30, 600), checkPayments);
 router.get("/library/owned", noStore, kidsAuth, owned);
 router.get("/library/books", noStore, kidsAuth, purchasedBooks);
-router.post("/library/:orderId/files/:fileId/download", noStore, kidsAuth, perBuyer("download", 40, 3600), download);
+/* A set can hold many books, so these limits allow fetching a large order twice over. */
+router.post("/library/:orderId/files/:fileId/download", noStore, kidsAuth, perBuyer("download", 120, 3600), download);
+router.post("/library/:orderId/download-all", noStore, kidsAuth, perBuyer("download-all", 20, 3600), downloadAll);
+/*
+  The ZIP itself: the signed link is the proof. A download manager may ask more than once, and many phones on
+  one mobile network share an address, so this per-IP limit is roomy. Making links is limited above.
+*/
+router.get("/downloads/zip/:token", perIp("zip", 300, 3600), sendZip);
 
 /* Checkout form: no login needed. */
 router.post("/checkout/quote", noStore, perIp("quote", 60, 600), kidsOptionalAuth, quote);
@@ -63,7 +73,8 @@ router.post("/checkout/orders/:orderId/pay", noStore, perIp("key-pay", 20, 600),
 router.post("/checkout/orders/:orderId/address", noStore, perIp("key-address", 30, 3600), guestAddress);
 router.post("/checkout/orders/:orderId/cancel-quote", noStore, perIp("key-cancel-quote", 60, 3600), guestQuoteCancel);
 router.post("/checkout/orders/:orderId/cancel", noStore, perIp("key-cancel", 30, 3600), guestCancel);
-router.post("/checkout/orders/:orderId/files/:fileId/download", noStore, perIp("key-download", 60, 3600), guestDownload);
+router.post("/checkout/orders/:orderId/files/:fileId/download", noStore, perIp("key-download", 150, 3600), guestDownload);
+router.post("/checkout/orders/:orderId/download-all", noStore, perIp("key-download-all", 60, 3600), guestDownloadAll);
 router.post("/checkout/orders/:orderId/reviews", noStore, perIp("key-review", 30, 3600), guestReview);
 
 /* Reviews by signed-in parents. */

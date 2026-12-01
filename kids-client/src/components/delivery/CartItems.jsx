@@ -11,8 +11,10 @@ import { day } from "./orderStatus.js";
 const pathOf = (item) => (item.slug ? `/${{ product: "shop", bundle: "bundles" }[item.kind] || "books"}/${item.slug}` : null);
 const Chip = ({ tone, children }) => <span className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${tone}`}>{children}</span>;
 
-export function CartLines({ order, orderKey }) {
+/* saveReview(slug, fields) replaces the usual way of saving, where the caller has its own. */
+export function CartLines({ order, orderKey, saveReview, reviews = true }) {
   const review = async (item, fields) => {
+    if (saveReview) return saveReview(item.bookSlug, { kind: item.kind, ...fields });
     const body = { slug: item.bookSlug, kind: item.kind, ...fields };
     return orderKey ? (await checkoutApi.review(order.orderId, orderKey, body)).review : (await reviewsApi.save(body)).review;
   };
@@ -22,7 +24,7 @@ export function CartLines({ order, orderKey }) {
       {order.items.map((item) => {
         const gone = item.activeQuantity === 0;
         return (
-          <li key={item.lineId} className="space-y-3 py-4 first:pt-0 last:pb-0">
+          <li key={item.lineId || item.bookSlug} className="space-y-3 py-4 first:pt-0 last:pb-0">
             <div className="flex gap-3">
               <span className={`grid h-16 w-16 shrink-0 sm:h-20 sm:w-20 grid-cols-1 grid-rows-1 place-items-center overflow-hidden rounded-2xl bg-sky-soft ${gone ? "opacity-40 grayscale" : ""}`}>
                 {item.cover?.url
@@ -40,12 +42,12 @@ export function CartLines({ order, orderKey }) {
                   {item.printable && <Chip tone="bg-grape-soft">Printable book</Chip>}
                   {item.cancelledQuantity > 0 && <Chip tone="bg-danger-soft text-danger">{gone ? "Cancelled" : `${item.cancelledQuantity} cancelled`}</Chip>}
                   {item.returnedQuantity > 0 && <Chip tone="bg-grape-soft">{item.returnedQuantity} returned</Chip>}
-                  {!gone && !delivered && item.nonCancellable && <Chip tone="bg-coral-soft">Not cancellable</Chip>}
-                  {!gone && <Chip tone={item.returnPolicy ? "bg-mint-soft" : "bg-surface-2"}>{item.printable ? (item.returnPolicy ? `${item.returnPolicy.returnDays}-day refund after paying` : "No return, no replacement") : returnPolicyLine(item.returnPolicy)}</Chip>}
+                  {!gone && !delivered && !item.printable && item.nonCancellable && <Chip tone="bg-coral-soft">Not cancellable</Chip>}
+                  {!gone && <Chip tone={item.returnPolicy ? "bg-mint-soft" : "bg-surface-2"}>{item.printable ? "No cancel, return or refund" : returnPolicyLine(item.returnPolicy)}</Chip>}
                 </p>
               </div>
             </div>
-            {(item.canReview || item.review) && <ItemReview kind={item.kind} name={item.title} review={item.review} onSave={(fields) => review(item, fields)} />}
+            {reviews && (item.canReview || item.review) && <ItemReview kind={item.kind} name={item.title} review={item.review} onSave={(fields) => review(item, fields)} />}
           </li>
         );
       })}

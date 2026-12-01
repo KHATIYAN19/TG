@@ -237,7 +237,7 @@ function Editor({ bundle, onSaved }) {
                 <p className="text-[13px] text-muted">Cancellation fees and refund or replacement days follow the books: a set offers only what every book offers, within the shortest time. It is cancelled or returned whole.</p>
               </>
             ) : (
-              <p className="text-[13px] text-muted">Buyers download every book's files right after paying. Download limits and access days follow each book. A printable set isn't refunded, except a double payment.</p>
+              <p className="text-[13px] text-muted">Buyers download every book's files right after paying. Download limits and access days follow each book. Printable books can't be cancelled, returned or refunded.</p>
             )}
           </Card>
 

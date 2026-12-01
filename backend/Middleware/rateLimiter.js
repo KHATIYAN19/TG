@@ -1,5 +1,6 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import redis from "../utils/redis.js";
+import { memoryLimit } from "./memoryLimit.js";
 import { isSignedCaAdminRequest } from "../services/ca/adminTraffic.js";
 
 /* =====================================================
@@ -247,9 +248,18 @@ const storeRateLimiter = createMiddleware(
   }
 );
 
-// Every request gets one of the two.
-export const globalRateLimiter = (req, res, next) =>
-  (req.path.startsWith("/api/kids/") ? storeRateLimiter : siteRateLimiter)(req, res, next);
+/*
+  The kids home page's top cards: public, read-only and answered from memory, and the first thing a visitor
+  waits for. Counted in memory, so it doesn't wait for Redis. Roomy, as many phones can share one address.
+*/
+const homeHeroLimiter = memoryLimit({ limit: 600 });
+const isHomeHero = (req) => (req.method === "GET" || req.method === "HEAD") && req.path === "/api/kids/store/hero";
+
+// Every request gets one of these.
+export const globalRateLimiter = (req, res, next) => {
+  if (isHomeHero(req)) return homeHeroLimiter(req, res, next);
+  return (req.path.startsWith("/api/kids/") ? storeRateLimiter : siteRateLimiter)(req, res, next);
+};
 
 /* =====================================================
    LOGIN RATE LIMITER

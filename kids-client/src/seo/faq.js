@@ -8,7 +8,7 @@ import { PROMISES } from "../config/legal.js";
 import { PRODUCT, SUPPORT_EMAIL } from "../config/product.js";
 import { ageText } from "../lib/ages.js";
 import { rupees } from "../lib/money.js";
-import { printableRefundText, returnPolicyLine } from "../lib/policy.js";
+import { PRINTABLE_FINAL, returnPolicyLine } from "../lib/policy.js";
 
 const SITE = PRODUCT.name;
 
@@ -30,7 +30,7 @@ export const siteFaq = (shop) => [
   ["Printable books", [
     { q: "How do printable books work?", a: "A printable book is a download, so nothing is posted to you. It is ready as soon as your payment succeeds, and you print it at home or at a print shop. Download limits and access periods are shown on each book's page.", link: ["Browse printable books", "/books?format=digital"] },
     { q: "Can I print the pages more than once?", a: "Yes, you may print copies for your own family's personal use at home. You must not share, upload, resell or use the files commercially.", link: ["Terms & Conditions", "/terms"] },
-    { q: "Can I cancel or get a refund for a printable book?", a: "A printable book can't be cancelled or exchanged after payment. It is refunded only if the book's page offers a refund and you ask in time, if you paid twice, or if a confirmed fault on our side stopped you from getting it.", link: ["Cancellation & Refund Policy", "/refund-policy"] },
+    { q: "Can I cancel or get a refund for a printable book?", a: "No. Printable books can't be cancelled, returned or refunded. If you were charged twice, or a fault on our side stopped you from getting your files, write to us.", link: ["Cancellation & Refund Policy", "/refund-policy"] },
   ]],
   ["Delivery and payment", [
     { q: `Where does ${SITE} deliver?`, a: "We deliver within India only. A valid 10-digit Indian mobile number and a 6-digit PIN code are needed.", link: ["Shipping & Delivery Policy", "/shipping"] },
@@ -79,7 +79,7 @@ export const bookFaq = (book) => {
       q: "How do I get the printable download?",
       a: `${d.isFree ? "Order it for free" : "Pay online"} and download it right away; no account is needed. ${d.maxDownloads ? `You can download each file up to ${d.maxDownloads} times` : "There is no download limit"}${d.accessDays ? `, for ${days(d.accessDays)}.` : "."} It is for your family's own use.`,
     },
-    d && !d.isFree && { q: "Can the printable download be returned or replaced?", a: printableRefundText(d.returnPolicy) },
+    d && !d.isFree && { q: "Can the printable download be returned or refunded?", a: `No. ${PRINTABLE_FINAL}` },
     p && { q: "Can the printed book be returned or replaced?", a: `${returnPolicyLine(p.returnPolicy)}.` },
   ].filter(Boolean);
 };

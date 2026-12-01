@@ -245,12 +245,16 @@ export const headObject = async (key) => {
   }
 };
 
+/* A name for the filename*= part of Content-Disposition (RFC 5987). */
+export const encodeFileName = (name) =>
+  encodeURIComponent(String(name).slice(0, 150).toWellFormed()).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+
 /**
  * `stable: true` signs at the start of the current hour instead of "now", so the same file gets the SAME url for the whole hour
  * (a fresh signature on every request means the browser can never reuse a photo/video it already downloaded). An extra hour is added to
  * the expiry, so the link still lives at least `ttl` seconds.
  */
-export const createDownloadUrl = async (key, { filename, inline = false, ttl, stable = false, sensitive = false } = {}) => {
+export const createDownloadUrl = async (key, { filename, inline = false, ttl, stable = false, sensitive = false, unicode = false } = {}) => {
   const { s3, cfg } = client();
   const life = ttl || cfg.downloadTtl;
   const HOUR = 3600_000;
@@ -260,17 +264,25 @@ export const createDownloadUrl = async (key, { filename, inline = false, ttl, st
   const cdn = cdnUrl(key, now, life);
   if (cdn && !filename) return { url: cdn, expiresIn };
   const safeName = filename ? String(filename).replace(/[^\w.\- ]+/g, "_").slice(0, 120) : "";
+  // `unicode`: browsers also get the exact name (any language, apostrophes); old ones keep the plain one.
+  const exact = unicode && filename && String(filename) !== safeName ? `; filename*=UTF-8''${encodeFileName(filename)}` : "";
   const url = await getSignedUrl(
     s3,
     new GetObjectCommand({
       Bucket: cfg.bucket,
       Key: key,
       ResponseCacheControl: sensitive ? "private, no-store" : CACHE_CONTROL, // personal documents (resumes) are never kept by shared caches
-      ...(safeName ? { ResponseContentDisposition: `${inline ? "inline" : "attachment"}; filename="${safeName}"` } : {}),
+      ...(safeName ? { ResponseContentDisposition: `${inline ? "inline" : "attachment"}; filename="${safeName}"${exact}` } : {}),
     }),
     { expiresIn, ...(signingDate ? { signingDate } : {}) }
   );
   return { url, expiresIn };
+};
+
+/** A file as a stream, to pass straight on without holding it in memory. */
+export const getObjectStream = async (key) => {
+  const { s3, cfg } = client();
+  return (await s3.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }))).Body;
 };
 
 export const deleteObject = async (key) => {

@@ -11,7 +11,8 @@ const CODES = {
 export const otpMessage = ({ purpose, name, code }) => {
   const { subject, tag, intro } = CODES[purpose];
   const minutes = kidsAuthConfig.otpMinutes;
-  return buildEmail({
+  // secret: the email record keeps no copy of a message carrying a code.
+  return { kind: `${purpose}_code`, secret: true, ...buildEmail({
     subject: `${subject} | ${KIDS.name}`,
     // The code itself is left out of the preview line, which can show on a locked phone.
     preheader: `Your code expires in ${minutes} minutes.`,
@@ -22,12 +23,13 @@ export const otpMessage = ({ purpose, name, code }) => {
       { type: "text", text: `The code expires in ${minutes} minutes. Never share it with anyone. We will never ask you for it.` },
       { type: "text", muted: true, text: purpose === "reset" ? "Didn't ask to reset your password? Ignore this email. Your password stays the same." : "Didn't ask for this? You can ignore this email." },
     ],
-  });
+  }) };
 };
 
 /* Sent instead of a code when someone signs up with an email that already has an account. */
-export const alreadyRegisteredMessage = () =>
-  buildEmail({
+export const alreadyRegisteredMessage = () => ({
+  kind: "already_registered",
+  ...buildEmail({
     subject: `You already have an account | ${KIDS.name}`,
     tag: ["Account", "blue"], title: "You already have an account", hello: "Hi,",
     blocks: [
@@ -36,10 +38,12 @@ export const alreadyRegisteredMessage = () =>
       { type: "link", label: "Forgot your password?", url: `${kidsFrontendUrl()}/forgot-password` },
       { type: "text", muted: true, text: "If this was not you, no action is needed." },
     ],
-  });
+  }),
+});
 
-export const welcomeMessage = ({ name }) =>
-  buildEmail({
+export const welcomeMessage = ({ name }) => ({
+  kind: "welcome",
+  ...buildEmail({
     subject: `Welcome to ${KIDS.name}`,
     preheader: "Your account is ready.",
     tag: ["Welcome", "green"], title: `Welcome to ${KIDS.name}!`, hello: `Hi ${firstName(name)},`,
@@ -48,10 +52,12 @@ export const welcomeMessage = ({ name }) =>
       { type: "button", label: "Start shopping", url: `${kidsFrontendUrl()}/shop` },
       { type: "text", muted: true, text: "Orders you made earlier with this email, without logging in, appear under My orders." },
     ],
-  });
+  }),
+});
 
-export const passwordChangedMessage = ({ name }) =>
-  buildEmail({
+export const passwordChangedMessage = ({ name }) => ({
+  kind: "password_changed",
+  ...buildEmail({
     subject: `Your password was changed | ${KIDS.name}`,
     preheader: "If this wasn't you, reset it now.",
     tag: ["Security", "amber"], title: "Your password was changed", hello: `Hi ${firstName(name)},`,
@@ -60,4 +66,5 @@ export const passwordChangedMessage = ({ name }) =>
       { type: "box", tone: "amber", title: "Wasn't you?", lines: ["Reset your password straight away and tell us."] },
       { type: "button", label: "Reset password", url: `${kidsFrontendUrl()}/forgot-password` },
     ],
-  });
+  }),
+});

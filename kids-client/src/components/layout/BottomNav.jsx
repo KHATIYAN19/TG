@@ -11,7 +11,7 @@ export default function BottomNav() {
     { to: "/", label: "Home", Icon: House, active: pathname === "/" },
     { to: "/shop", label: "Toys", Icon: PuzzlePiece, active: pathname.startsWith("/shop") },
     { to: "/books", label: "Books", Icon: Books, active: pathname.startsWith("/books") || pathname.startsWith("/bundles") },
-    { to: "/library", label: "Orders", Icon: Package, active: pathname === "/library" },
+    { to: "/library", label: "Orders", Icon: Package, active: pathname.startsWith("/library") },
     { to: status === "authed" ? "/profile" : "/login", label: "Account", Icon: UserCircle, active: pathname === "/profile" },
   ];
   return (

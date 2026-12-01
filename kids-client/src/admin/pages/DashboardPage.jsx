@@ -33,7 +33,7 @@ const ATTENTION = [
   ["refundsDue", "Refunds due", "/admin/orders?view=refund", ArrowUUpLeft, "red"],
   ["outOfStock", "Books sold out", "/admin/books?lowStock=true", Warning, "red"],
   ["productsOut", "Products sold out", "/admin/products", Warning, "red"],
-  ["emailFailed", "Emails that failed", "/admin/orders?view=email", EnvelopeSimple, "amber"],
+  ["mailFailed", "Emails that failed", "/admin/emails?view=attention", EnvelopeSimple, "amber"],
 ];
 
 /* Only cards with work in them are coloured. */
