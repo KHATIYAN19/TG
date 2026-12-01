@@ -11,7 +11,7 @@ import KidsBook from "../../models/kids/KidsBook.js";
 import KidsVideo from "../../models/kids/KidsVideo.js";
 import { KidsError, handle } from "../../services/kids/errors.js";
 import { publicAsset } from "../../services/kids/catalog/media.js";
-import { bundleKind } from "../../services/kids/catalog/rules.js";
+import { bundleKind, publicBadge } from "../../services/kids/catalog/rules.js";
 import { escapeRegex } from "../../services/kids/catalog/common.js";
 import { videoView } from "../../services/kids/video/playback.js";
 import { bookPrice, buyableLimit, bundleBooks, hasStock, isBundleBuyable, isBuyable, isPhysicalBuyable, liveBundle, liveBundleFilter, printablePolicy } from "../../services/kids/orders/products.js";
@@ -72,7 +72,7 @@ const card = async (book, settings) => {
     languages: book.languages,
     ageMin: book.audience.ageMin ?? null,
     ageMax: book.audience.ageMax ?? null,
-    badge: book.merchandising.badge || "",
+    badge: publicBadge(book.merchandising.badge),
     isNewArrival: book.merchandising.isNewArrival,
     cover: await image(book.media.cover, `Cover of ${book.title}`),
     // A few inside pictures for the card. Public gallery pictures only, never the paid files.
@@ -322,7 +322,7 @@ const bundleCard = async (bundle, books, settings) => {
     subtitle: bundle.subtitle,
     summary: bundle.description.length > 220 ? `${bundle.description.slice(0, 217).trimEnd()}…` : bundle.description,
     covers: covers.slice(0, 4).filter(Boolean),
-    badge: bundle.merchandising.badge || "",
+    badge: publicBadge(bundle.merchandising.badge),
     cover: await image(bundle.media.cover, `Cover of ${bundle.title}`),
     bookCount: books.length,
     bookTitles: books.map((b) => b.title),

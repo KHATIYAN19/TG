@@ -167,3 +167,6 @@ export const productPublishProblems = (product) => {
   need(product.compliance.manufacturer, "compliance.manufacturer", "Add the maker, packer or importer details");
   return out;
 };
+
+/* The store shows no "New" tags, so a badge that only says so is left off. Any other badge is shown as typed. */
+export const publicBadge = (badge) => (/^\W*new(\s+(arrival|launch)s?)?\W*$/i.test(badge || "") ? "" : badge || "");

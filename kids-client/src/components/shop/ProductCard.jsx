@@ -10,7 +10,7 @@ export default function ProductCard({ product, eager }) {
     <Tile
       to={to} title={product.title} image={product.cover} eager={eager} rating={product.rating}
       kicker={[humanize(product.productType), ageText(product)].filter(Boolean).join(" · ")}
-      badge={product.badge} flag={product.isNewArrival ? "New" : ""}
+      badge={product.badge}
       price={product.pricePaise} mrp={product.mrpPaise} discount={product.discountPercent}
       note={product.availability === "few_left" ? "Only a few left" : ""}
     >

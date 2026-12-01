@@ -87,7 +87,6 @@ function Content({ product, related, info }) {
           <header>
             <p className="flex flex-wrap gap-2 text-xs font-extrabold uppercase tracking-wide">
               {product.badge && <span className="rounded-full bg-primary px-3 py-1.5 text-on-primary">{product.badge}</span>}
-              {product.isNewArrival && <span className="rounded-full bg-sun px-3 py-1.5 text-on-accent">New</span>}
               {product.brand && <span className="rounded-full bg-grape-soft px-3 py-1.5">{product.brand}</span>}
             </p>
             <h1 className="mt-3 break-words text-3xl font-bold leading-tight sm:text-4xl">{product.title}</h1>

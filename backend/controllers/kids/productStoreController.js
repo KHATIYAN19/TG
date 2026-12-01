@@ -10,6 +10,7 @@ import KidsProduct from "../../models/kids/KidsProduct.js";
 import KidsVideo from "../../models/kids/KidsVideo.js";
 import { getStoreSettings } from "../../models/kids/KidsSettings.js";
 import { escapeRegex } from "../../services/kids/catalog/common.js";
+import { publicBadge } from "../../services/kids/catalog/rules.js";
 import { publicAsset } from "../../services/kids/catalog/media.js";
 import { KidsError, handle } from "../../services/kids/errors.js";
 import { offersFor, productFeeRule, returnPolicyOf } from "../../services/kids/orders/cart.js";
@@ -52,7 +53,7 @@ const availability = (p) => {
 const card = async (p, settings) => ({
   slug: p.slug, title: p.title, productType: p.productType, brand: p.brand, shortDescription: p.shortDescription,
   categories: p.categories, ageMin: p.audience.ageMin ?? null, ageMax: p.audience.ageMax ?? null,
-  badge: p.merchandising.badge || "", isNewArrival: p.merchandising.isNewArrival,
+  badge: publicBadge(p.merchandising.badge), isNewArrival: p.merchandising.isNewArrival,
   rating: ratingView(p.rating),
   cover: await image(p.media.cover, p.title),
   pricePaise: p.pricePaise, mrpPaise: p.mrpPaise,
