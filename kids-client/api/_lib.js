@@ -41,5 +41,5 @@ export const send = (res, status, type, body, cache) => {
   res.end(body);
 };
 
-/* Shared by Vercel's cache for 5 minutes, then refreshed in the background. */
-export const CACHE = "public, max-age=0, s-maxage=300, stale-while-revalidate=600";
+/* Shared by Vercel's cache for 5 minutes. For a day after that it is still sent at once and refreshed in the background. */
+export const CACHE = "public, max-age=0, s-maxage=300, stale-while-revalidate=86400";

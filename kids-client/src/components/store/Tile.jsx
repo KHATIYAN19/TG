@@ -13,14 +13,23 @@ import { RatingLine } from "./Stars.jsx";
 const BG = ["bg-sky-soft", "bg-sun-soft", "bg-mint-soft", "bg-coral-soft", "bg-grape-soft"];
 const tint = (text) => BG[[...text].reduce((t, c) => t + c.charCodeAt(0), 0) % BG.length];
 
+/*
+  How wide the picture really is on screen. It sits whole inside a 4:3 box, so a tall cover fills only part
+  of the card; asking for the card's width would download about four times the pixels needed.
+*/
+const sizesFor = (image) => {
+  const share = image.width && image.height ? Math.min(1, (0.75 * image.width) / image.height) : 1;
+  return `(max-width: 639px) ${Math.round(92 * share)}vw, (max-width: 1199px) ${Math.round(46 * share)}vw, ${Math.round(340 * share)}px`;
+};
+
 export default function Tile({ to, title, image, kicker, badge, flag, rating, price, mrp, discount, priceNote, note, eager, printable, children }) {
   return (
     <li className="group flex min-w-0 flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-card transition duration-200 hover:-translate-y-1 hover:shadow-soft">
       <Link to={to} tabIndex={-1} aria-hidden="true" className={`relative block aspect-[4/3] overflow-hidden ${printable ? "bg-gradient-to-br from-grape-soft via-sun-soft to-mint-soft" : tint(title)}`}>
         {printable
-          ? <span className="grid h-full place-items-center p-5"><PrintableArt image={image} eager={eager} className="h-full" /></span>
+          ? <span className="grid h-full place-items-center p-5"><PrintableArt image={image} eager={eager} sizes="180px" className="h-full" /></span>
           : image
-          ? <SmartImage image={image} eager={eager} sizes="(max-width: 639px) 92vw, (max-width: 1199px) 46vw, 380px" className="h-full w-full object-contain p-3 transition duration-300 group-hover:scale-[1.04] sm:p-4" />
+          ? <SmartImage image={image} eager={eager} sizes={sizesFor(image)} className="h-full w-full object-contain p-3 transition duration-300 group-hover:scale-[1.04] sm:p-4" />
           : <span className="grid h-full place-items-center text-primary"><Package size={56} weight="duotone" /></span>}
         <span className="absolute left-2.5 top-2.5 flex flex-col items-start gap-1.5">
           {badge && <span className="rounded-full bg-primary px-2.5 py-1 text-[0.7rem] font-extrabold uppercase leading-none tracking-wide text-on-primary">{badge}</span>}

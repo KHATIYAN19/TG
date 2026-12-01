@@ -190,13 +190,13 @@ const CACHE_CONTROL = "public, max-age=31536000, immutable";
     MEDIA_CDN_KEY_PAIR_ID       CloudFront public key id
     MEDIA_CDN_PRIVATE_KEY       the matching private key (PEM; "\\n" is accepted for newlines)
 */
-const cdnUrl = (key, now, life) => {
+const cdnUrl = (key, now, life, hold) => {
   const domain = firstEnv("MEDIA_CDN_DOMAIN");
   const keyPairId = firstEnv("MEDIA_CDN_KEY_PAIR_ID");
   const privateKey = firstEnv("MEDIA_CDN_PRIVATE_KEY").replace(/\\n/g, "\n");
   if (!domain || !keyPairId || !privateKey) return "";
-  // expire on an hour boundary so the url is identical for everyone for an hour (browser + edge cache hits)
-  const expires = Math.ceil((now + life * 1000) / 3600_000) * 3600;
+  // expire on a boundary so the url is identical for everyone for that long (browser + edge cache hits)
+  const expires = Math.ceil((now + life * 1000) / (hold * 1000)) * hold;
   const base = `https://${domain.replace(/^https?:\/\//, "")}/${key.split("/").map(encodeURIComponent).join("/")}`;
   return getCfSignedUrl({ url: base, keyPairId, privateKey, dateLessThan: new Date(expires * 1000).toISOString() });
 };
@@ -251,17 +251,17 @@ export const encodeFileName = (name) =>
 
 /**
  * `stable: true` signs at the start of the current hour instead of "now", so the same file gets the SAME url for the whole hour
- * (a fresh signature on every request means the browser can never reuse a photo/video it already downloaded). An extra hour is added to
- * the expiry, so the link still lives at least `ttl` seconds.
+ * (a fresh signature on every request means the browser can never reuse a photo/video it already downloaded). `holdSeconds` makes
+ * that stretch longer (public catalogue pictures use a day). It is added to the expiry, so the link still lives at least `ttl` seconds.
  */
-export const createDownloadUrl = async (key, { filename, inline = false, ttl, stable = false, sensitive = false, unicode = false } = {}) => {
+export const createDownloadUrl = async (key, { filename, inline = false, ttl, stable = false, holdSeconds = 3600, sensitive = false, unicode = false } = {}) => {
   const { s3, cfg } = client();
   const life = ttl || cfg.downloadTtl;
-  const HOUR = 3600_000;
+  const HOLD = holdSeconds * 1000;
   const now = Date.now();
-  const signingDate = stable ? new Date(Math.floor(now / HOUR) * HOUR) : undefined;
-  const expiresIn = stable ? life + 3600 : life; // constant, so the url is byte-identical all hour
-  const cdn = cdnUrl(key, now, life);
+  const signingDate = stable ? new Date(Math.floor(now / HOLD) * HOLD) : undefined;
+  const expiresIn = stable ? life + holdSeconds : life; // constant, so the url is byte-identical all that time
+  const cdn = cdnUrl(key, now, life, holdSeconds);
   if (cdn && !filename) return { url: cdn, expiresIn };
   const safeName = filename ? String(filename).replace(/[^\w.\- ]+/g, "_").slice(0, 120) : "";
   // `unicode`: browsers also get the exact name (any language, apostrophes); old ones keep the plain one.

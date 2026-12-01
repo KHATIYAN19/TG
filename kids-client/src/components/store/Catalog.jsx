@@ -18,8 +18,9 @@ export function useCatalog(fetcher) {
   const [params, setParams] = useSearchParams();
   const key = params.toString();
   const value = useCallback((name) => params.get(name) || "", [params]);
-  const [result, setResult] = useState(null);
-  const [state, setState] = useState({ loading: true, error: null });
+  // A shelf seen a moment ago is on screen from the first frame, while it is checked again.
+  const [result, setResult] = useState(() => fetcher.peek?.(Object.fromEntries(params)) || null);
+  const [state, setState] = useState(() => ({ loading: !result, error: null }));
   const request = useRef(0);
 
   const apply = useCallback((changes) => {
@@ -33,8 +34,11 @@ export function useCatalog(fetcher) {
 
   const load = useCallback(() => {
     const mine = ++request.current;
-    setState({ loading: true, error: null });
-    fetcher(Object.fromEntries(new URLSearchParams(key))).then(
+    const query = Object.fromEntries(new URLSearchParams(key));
+    const known = fetcher.peek?.(query);
+    if (known) setResult(known);
+    setState({ loading: !known, error: null });
+    fetcher(query).then(
       (r) => { if (mine === request.current) { setResult(r); setState({ loading: false, error: null }); } },
       (error) => { if (mine === request.current) setState({ loading: false, error }); }
     );

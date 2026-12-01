@@ -7,9 +7,11 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { CaretDown, MagnifyingGlass, Package, ShoppingBag, SignOut, SquaresFour, UserCircle, X } from "@phosphor-icons/react";
 
 import { useAuth } from "../../auth/AuthContext.jsx";
+import { useHere } from "../../auth/returnTo.js";
 import { useCartCount } from "../../lib/cart.js";
 import Button from "../ui/Button.jsx";
 import Logo from "./Logo.jsx";
+import { prefetchOn } from "./prefetch.js";
 
 export const NAV = [
   { to: "/", label: "Home", end: true },
@@ -42,6 +44,7 @@ function AccountMenu() {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const { pathname } = useLocation();
+  const here = useHere();
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
     if (!open) return undefined;
@@ -53,7 +56,7 @@ function AccountMenu() {
   }, [open]);
 
   if (status !== "authed") {
-    return status === "guest" ? <Button to="/login" variant="outline" size="sm" className="!hidden md:!inline-flex"><UserCircle size={20} weight="duotone" aria-hidden="true" /> Sign in</Button> : null;
+    return status === "guest" ? <Button to="/login" state={here} variant="outline" size="sm" className="!hidden md:!inline-flex"><UserCircle size={20} weight="duotone" aria-hidden="true" /> Sign in</Button> : null;
   }
   const item = "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left font-bold hover:bg-grape-soft";
   return (
@@ -90,7 +93,7 @@ export default function Header() {
           <ul className="flex items-center gap-1">
             {NAV.map(({ to, label, end }) => (
               <li key={to} className={to === "/" ? "hidden xl:block" : ""}>
-                <NavLink to={to} end={end} className={({ isActive }) => `flex h-11 items-center whitespace-nowrap rounded-full px-3.5 font-display text-[1.02rem] font-semibold transition ${isActive ? "bg-grape-soft text-primary" : "text-ink hover:bg-surface-2"}`}>{label}</NavLink>
+                <NavLink to={to} end={end} {...prefetchOn(to)} className={({ isActive }) => `flex h-11 items-center whitespace-nowrap rounded-full px-3.5 font-display text-[1.02rem] font-semibold transition ${isActive ? "bg-grape-soft text-primary" : "text-ink hover:bg-surface-2"}`}>{label}</NavLink>
               </li>
             ))}
           </ul>

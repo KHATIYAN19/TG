@@ -12,6 +12,7 @@ import { getStoreSettings } from "../../models/kids/KidsSettings.js";
 import { escapeRegex } from "../../services/kids/catalog/common.js";
 import { publicBadge } from "../../services/kids/catalog/rules.js";
 import { publicAsset } from "../../services/kids/catalog/media.js";
+import { cached, sendList } from "../../services/kids/catalog/storeCache.js";
 import { KidsError, handle } from "../../services/kids/errors.js";
 import { offersFor, productFeeRule, returnPolicyOf } from "../../services/kids/orders/cart.js";
 import { MIN_PAISE, buyableLimit, hasStock } from "../../services/kids/orders/products.js";
@@ -27,7 +28,7 @@ const listSchema = z.strictObject({
   ages: z.string().regex(/^(\d{1,2})-(\d{1,2})$/, "Use an age band like 3-5").optional(),
   sort: z.enum(["recommended", "newest", "price_low", "price_high", "rating"]).default("recommended"),
   page: z.coerce.number().int().min(1).max(1000).default(1),
-  limit: z.coerce.number().int().min(1).max(48).default(12),
+  limit: z.coerce.number().int().min(1).max(48).default(24),
 });
 
 const SORTS = {
@@ -98,8 +99,7 @@ const detail = async (p, settings) => {
 
 const cards = async (docs, settings) => Promise.all(docs.map((d) => card(d, settings)));
 
-export const storeProducts = handle(async (req, res) => {
-  const query = listSchema.parse(req.query);
+const productList = async (query) => {
   const match = { ...VISIBLE };
   if (query.type) match.productType = query.type;
   if (query.category) match.categories = query.category;
@@ -129,12 +129,16 @@ export const storeProducts = handle(async (req, res) => {
   ]);
   const docs = await KidsProduct.find({ _id: { $in: rows.map((r) => r._id) } });
   const byId = new Map(docs.map((d) => [String(d._id), d]));
-  res.json({
-    success: true,
+  return {
     products: await cards(rows.map((r) => byId.get(String(r._id))).filter(Boolean), settings),
     total, page: query.page, pages: Math.ceil(total / query.limit),
     filters: { types: types.sort(), categories: categories.sort() },
-  });
+  };
+};
+
+export const storeProducts = handle(async (req, res) => {
+  const query = listSchema.parse(req.query);
+  sendList(res, await cached(`products ${JSON.stringify(query)}`, () => productList(query)));
 });
 
 export const storeProduct = handle(async (req, res) => {
@@ -152,14 +156,15 @@ export const storeProduct = handle(async (req, res) => {
 });
 
 /* What the whole shop needs to say: delivery, the free-delivery line and the offers on show. */
-export const shopInfo = handle(async (req, res) => {
+const shopDetails = async () => {
   const settings = await getStoreSettings();
   const offers = await offersFor(0);
-  res.json({
-    success: true,
+  return {
     cartEnabled: settings.shop.cartEnabled && settings.physicalSalesEnabled,
     minOrderPaise: settings.shop.minOrderPaise,
     delivery: { chargePaise: settings.delivery.chargePaise, freeAbovePaise: settings.delivery.freeAbovePaise },
     offers: offers.map(({ code, text, minOrderPaise }) => ({ code, text, minOrderPaise })),
-  });
-});
+  };
+};
+
+export const shopInfo = handle(async (req, res) => sendList(res, await cached("shop", shopDetails)));

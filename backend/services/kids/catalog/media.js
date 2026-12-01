@@ -134,7 +134,7 @@ const plain = (asset) => ({
 /* Images and previews get a temporary view link. Paid files never do: see the download endpoint. */
 export const publicAsset = async (asset) => {
   if (!asset?.key) return null;
-  const link = async (key) => (isS3Configured() ? (await createDownloadUrl(key, { stable: true, ttl: 3600 })).url : null);
+  const link = async (key) => (isS3Configured() ? (await createDownloadUrl(key, { stable: true, holdSeconds: 24 * 3600, ttl: 3600 })).url : null);
   const variants = await Promise.all(
     (asset.variants || []).map(async (v) => ({ width: v.width, height: v.height, url: await link(v.key) }))
   );

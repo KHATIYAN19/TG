@@ -12,6 +12,7 @@ import KidsVideo from "../../models/kids/KidsVideo.js";
 import { KidsError, handle } from "../../services/kids/errors.js";
 import { homeHero } from "../../services/kids/catalog/homeHero.js";
 import { publicAsset } from "../../services/kids/catalog/media.js";
+import { cached, sendList } from "../../services/kids/catalog/storeCache.js";
 import { bundleKind, publicBadge } from "../../services/kids/catalog/rules.js";
 import { escapeRegex } from "../../services/kids/catalog/common.js";
 import { videoView } from "../../services/kids/video/playback.js";
@@ -33,7 +34,7 @@ const listSchema = z.strictObject({
   ages: z.string().regex(/^(\d{1,2})-(\d{1,2})$/, "Use an age band like 3-5").optional(),
   sort: z.enum(["recommended", "newest", "price_low", "price_high"]).default("recommended"),
   page: z.coerce.number().int().min(1).max(1000).default(1),
-  limit: z.coerce.number().int().min(1).max(48).default(12),
+  limit: z.coerce.number().int().min(1).max(48).default(24),
 });
 
 /* ---------- shapes ---------- */
@@ -76,8 +77,6 @@ const card = async (book, settings) => {
     badge: publicBadge(book.merchandising.badge),
     isNewArrival: book.merchandising.isNewArrival,
     cover: await image(book.media.cover, `Cover of ${book.title}`),
-    // A few inside pictures for the card. Public gallery pictures only, never the paid files.
-    peeks: (await Promise.all(book.media.gallery.slice(0, 4).map((a, i) => image(a, `${book.title}, picture ${i + 1}`)))).filter(Boolean),
     physical: physical.enabled ? { ...prices(physical), availability: availability(physical), canBuy: isPhysicalBuyable(book, settings), maxPerOrder: buyableLimit(physical, physical.maxPerOrder) } : null,
     digital: digital.enabled ? { ...prices(digital, digital.isFree), isFree: digital.isFree, canBuy: isBuyable(book, settings) } : null,
   };
@@ -248,8 +247,7 @@ export const storeHero = handle(async (req, res) => {
   res.json({ success: true, cards });
 });
 
-export const storeBooks = handle(async (req, res) => {
-  const query = listSchema.parse(req.query);
+const booksList = async (query) => {
   const match = bookMatch(query);
 
   const [rows, total] = await Promise.all([
@@ -258,16 +256,23 @@ export const storeBooks = handle(async (req, res) => {
   ]);
   const books = await cards(await booksInOrder(rows.map((r) => r._id)));
 
-  res.json({ success: true, books, total, page: query.page, pages: Math.ceil(total / query.limit) });
+  return { books, total, page: query.page, pages: Math.ceil(total / query.limit) };
+};
+
+export const storeBooks = handle(async (req, res) => {
+  const query = listSchema.parse(req.query);
+  sendList(res, await cached(`books ${JSON.stringify(query)}`, () => booksList(query)));
 });
 
 /* Only choices that would actually find something. */
-export const storeFilters = handle(async (req, res) => {
+const filterChoices = async () => {
   const [categories, languages, bookTypes] = await Promise.all(
     ["categories", "languages", "bookType"].map((field) => KidsBook.distinct(field, VISIBLE))
   );
-  res.json({ success: true, categories: categories.sort(), languages: languages.sort(), bookTypes: bookTypes.sort() });
-});
+  return { categories: categories.sort(), languages: languages.sort(), bookTypes: bookTypes.sort() };
+};
+
+export const storeFilters = handle(async (req, res) => sendList(res, await cached("filters", filterChoices)));
 
 export const storeBook = handle(async (req, res) => {
   const slug = String(req.params.slug).toLowerCase();
@@ -382,7 +387,7 @@ const shelfBundles = async ({ format, settings, match = {}, limit = 48 }) => {
 
 export const storeBundles = handle(async (req, res) => {
   const { format } = bundleQuery.parse(req.query);
-  res.json({ success: true, bundles: await shelfBundles({ format, settings: await getStoreSettings() }) });
+  sendList(res, await cached(`bundles ${format}`, async () => ({ bundles: await shelfBundles({ format, settings: await getStoreSettings() }) })));
 });
 
 /* ---------- the books page: books and bundles on one shelf ---------- */
@@ -442,8 +447,7 @@ const mix = (books, sets, sort) => {
   return [...out, ...sets.slice(next)];
 };
 
-export const storeShelf = handle(async (req, res) => {
-  const query = shelfSchema.parse(req.query);
+const shelfList = async (query) => {
   const onlySets = query.format === "bundles";
   const format = onlySets ? undefined : query.format;
   const [rows, sets, settings] = await Promise.all([
@@ -462,10 +466,15 @@ export const storeShelf = handle(async (req, res) => {
     return book ? { type: "book", ...(await card(book, settings)) } : null;
   }));
 
-  res.json({
-    success: true, items: items.filter(Boolean), total: all.length, bookCount: rows.length, bundleCount: sets.length,
+  return {
+    items: items.filter(Boolean), total: all.length, bookCount: rows.length, bundleCount: sets.length,
     page: query.page, pages: Math.ceil(all.length / query.limit),
-  });
+  };
+};
+
+export const storeShelf = handle(async (req, res) => {
+  const query = shelfSchema.parse(req.query);
+  sendList(res, await cached(`shelf ${JSON.stringify(query)}`, () => shelfList(query)));
 });
 
 export const storeBundle = handle(async (req, res) => {

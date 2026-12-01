@@ -6,27 +6,13 @@ import { GuestOnly, RequireAdmin, RequireAuth } from "./auth/guards.jsx";
 import { useScrollMemory } from "./hooks/useScrollMemory.js";
 import SiteLayout from "./components/layout/SiteLayout.jsx";
 import Spinner from "./components/ui/Spinner.jsx";
-import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage.jsx";
-import LoginPage from "./pages/auth/LoginPage.jsx";
-import SignupPage from "./pages/auth/SignupPage.jsx";
 import BookDetailPage from "./pages/books/BookDetailPage.jsx";
 import StorePage from "./pages/books/StorePage.jsx";
 import BundlePage from "./pages/bundles/BundlePage.jsx";
-import CartCheckoutPage from "./pages/cart/CartCheckoutPage.jsx";
-import CartPage from "./pages/cart/CartPage.jsx";
 import ProductPage from "./pages/shop/ProductPage.jsx";
 import ShopPage from "./pages/shop/ShopPage.jsx";
-import CheckoutPage from "./pages/checkout/CheckoutPage.jsx";
 import HomePage from "./pages/home/HomePage.jsx";
-import FaqPage from "./pages/FaqPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
-import PolicyPage from "./pages/legal/PolicyPage.jsx";
-import ProfilePage from "./pages/ProfilePage.jsx";
-import SearchPage from "./pages/SearchPage.jsx";
-import LibraryPage from "./pages/LibraryPage.jsx";
-import OrderDetailPage from "./pages/OrderDetailPage.jsx";
-import PaymentResultPage from "./pages/PaymentResultPage.jsx";
-import DownloadsPage from "./pages/DownloadsPage.jsx";
 
 /* Wraps every page, so scrolling behaves the same on all of them. */
 function Root() {
@@ -34,8 +20,15 @@ function Root() {
   return <Outlet />;
 }
 
-/* Admin code is downloaded only when an admin opens it. */
+/*
+  The pages shoppers land on are in the first download. Everything else, the admin included,
+  is downloaded only when it is opened.
+*/
 const page = (load) => async () => ({ Component: (await load()).default });
+const policy = (slug) => async () => {
+  const PolicyPage = (await import("./pages/legal/PolicyPage.jsx")).default;
+  return { Component: () => <PolicyPage key={slug} slug={slug} /> };
+};
 
 const router = createBrowserRouter(
   createRoutesFromElements(
@@ -46,22 +39,22 @@ const router = createBrowserRouter(
         <Route path="books/:slug" element={<BookDetailPage />} />
         <Route path="bundles" element={<Navigate to="/books?format=bundles" replace />} />
         <Route path="bundles/:slug" element={<BundlePage />} />
-        <Route path="checkout" element={<CheckoutPage />} />
-        <Route path="search" element={<SearchPage />} />
-        <Route path="faq" element={<FaqPage />} />
+        <Route path="checkout" lazy={page(() => import("./pages/checkout/CheckoutPage.jsx"))} />
+        <Route path="search" lazy={page(() => import("./pages/SearchPage.jsx"))} />
+        <Route path="faq" lazy={page(() => import("./pages/FaqPage.jsx"))} />
         <Route path="shop" element={<ShopPage />} />
         <Route path="shop/:slug" element={<ProductPage />} />
-        <Route path="cart" element={<CartPage />} />
-        <Route path="cart/checkout" element={<CartCheckoutPage />} />
-        <Route path="payment/result" element={<PaymentResultPage />} />
-        <Route path="downloads" element={<DownloadsPage />} />
+        <Route path="cart" lazy={page(() => import("./pages/cart/CartPage.jsx"))} />
+        <Route path="cart/checkout" lazy={page(() => import("./pages/cart/CartCheckoutPage.jsx"))} />
+        <Route path="payment/result" lazy={page(() => import("./pages/PaymentResultPage.jsx"))} />
+        <Route path="downloads" lazy={page(() => import("./pages/DownloadsPage.jsx"))} />
         {["terms", "refund-policy", "returns", "shipping", "privacy", "contact"].map((slug) => (
-          <Route key={slug} path={slug} element={<PolicyPage key={slug} slug={slug} />} />
+          <Route key={slug} path={slug} lazy={policy(slug)} />
         ))}
         <Route element={<RequireAuth />}>
-          <Route path="profile" element={<ProfilePage />} />
-          <Route path="library" element={<LibraryPage />} />
-          <Route path="library/:orderId" element={<OrderDetailPage />} />
+          <Route path="profile" lazy={page(() => import("./pages/ProfilePage.jsx"))} />
+          <Route path="library" lazy={page(() => import("./pages/LibraryPage.jsx"))} />
+          <Route path="library/:orderId" lazy={page(() => import("./pages/OrderDetailPage.jsx"))} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>
@@ -98,10 +91,10 @@ const router = createBrowserRouter(
       </Route>
 
       <Route element={<GuestOnly />}>
-        <Route path="login" element={<LoginPage />} />
-        <Route path="signup" element={<SignupPage />} />
+        <Route path="login" lazy={page(() => import("./pages/auth/LoginPage.jsx"))} />
+        <Route path="signup" lazy={page(() => import("./pages/auth/SignupPage.jsx"))} />
       </Route>
-      <Route path="forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="forgot-password" lazy={page(() => import("./pages/auth/ForgotPasswordPage.jsx"))} />
     </Route>
   )
 );

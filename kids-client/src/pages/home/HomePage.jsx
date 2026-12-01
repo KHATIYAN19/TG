@@ -268,7 +268,7 @@ export default function HomePage() {
               <h2 className="text-2xl font-bold">Keep every order in one place</h2>
               <p className="mt-1 text-on-primary/85">Create a parent account to follow your orders in one place.</p>
             </div>
-            <Button to="/signup" variant="sun" size="lg">Create account</Button>
+            <Button to="/signup" state={{ from: "/" }} variant="sun" size="lg">Create account</Button>
           </div>
         )}
       </section>

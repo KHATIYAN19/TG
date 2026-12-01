@@ -3,6 +3,7 @@ import express from "express";
 import { KIDS, KIDS_ROLES } from "../../config/kids.js";
 import { kidsAuth, requireKidsRole } from "../../Middleware/kidsAuth.js";
 import { budget } from "../../Middleware/budget.js";
+import { clearStoreCache } from "../../services/kids/catalog/storeCache.js";
 import {
   signup, verifySignup, resendSignup, login, verifyLogin, resendLogin, refresh, logout, logoutAll, me,
 } from "../../controllers/kids/authController.js";
@@ -146,6 +147,13 @@ adminRouter.delete("/orders/:orderId/spend", finance.clearSpend);
 adminRouter.use(catalogRoutes);
 
 const router = express.Router();
+// A change to the catalogue, settings, offers, reviews or an order (stock) makes the store's lists be read again.
+router.use((req, res, next) => {
+  if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !req.path.startsWith("/auth/")) {
+    res.on("finish", () => { if (res.statusCode < 400) clearStoreCache(); });
+  }
+  next();
+});
 router.use("/auth", authRouter);
 router.use("/store", storeRoutes); // public: published books only
 router.use("/media", mediaRoutes); // video playlists: guarded by a per-video pass, not by sign-in
