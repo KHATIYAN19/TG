@@ -3,3 +3,6 @@
 *.csv
 backend/lld-customers.json
 backend/exports/
+
+# macOS folder settings
+.DS_Store
