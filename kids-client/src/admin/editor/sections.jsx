@@ -85,8 +85,8 @@ export function Media({ form, set, err, meta, videos, setVideos, onVideoSettled 
           <ImageSlot label="Back cover" value={m.backCover} onChange={set("media.backCover")} rules={meta.uploads} error={err("media.backCover")} />
         </Grid>
       </Card>
-      <Card icon={Images} title="Photo gallery" text="Inside pages and the book in real life. The order here is the order in the shop.">
-        <Gallery value={m.gallery} onChange={set("media.gallery")} rules={meta.uploads} max={meta.limits.maxGallery} />
+      <Card icon={Images} title="Photo gallery" text="Inside pages and the book in real life. The order here is the order in the shop. Tap the star on any photo to make it the cover (the old cover takes its place).">
+        <Gallery value={m.gallery} onChange={set("media.gallery")} onMakeCover={(i) => { const next = [...m.gallery]; const [picked] = next.splice(i, 1); if (m.cover) next.splice(i, 0, m.cover); set("media.cover")(picked); set("media.gallery")(next); }} rules={meta.uploads} max={meta.limits.maxGallery} />
         {err("media.gallery") && <p className="text-sm font-bold text-danger">{err("media.gallery")}</p>}
       </Card>
       <Card icon={FilmStrip} title="Videos" text="Prepared in several qualities so they play smoothly. All must be ready before publishing.">

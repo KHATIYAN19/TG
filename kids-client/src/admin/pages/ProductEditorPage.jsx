@@ -185,7 +185,7 @@ function Editor({ id }) {
 
               <Card icon={Images} title="Photos and videos" text="The main picture shows in the shop and cart.">
                 <ImageSlot label="Main picture" value={form.media.cover} onChange={set("media.cover")} rules={meta.uploads} error={err("media.cover")} />
-                <Gallery value={form.media.gallery} onChange={set("media.gallery")} rules={meta.uploads} max={meta.limits.maxGallery} />
+                <Gallery value={form.media.gallery} onChange={set("media.gallery")} onMakeCover={(i) => { const next = [...form.media.gallery]; const [picked] = next.splice(i, 1); if (form.media.cover) next.splice(i, 0, form.media.cover); set("media.cover")(picked); set("media.gallery")(next); }} rules={meta.uploads} max={meta.limits.maxGallery} />
                 <VideoManager value={form.media.videos} onChange={set("media.videos")} details={videos} setDetails={setVideos} rules={meta.video} max={meta.limits.maxVideos} onSettled={refreshChecklist} error={err("media.videos")} />
                 <TextField label="External video link" optional type="url" placeholder="https://…" value={form.media.videoUrl} onChange={set("media.videoUrl")} error={err("media.videoUrl")} />
               </Card>

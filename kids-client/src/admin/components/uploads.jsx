@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, DownloadSimple, FileText, Trash, UploadSimple } from "@phosphor-icons/react";
+import { ArrowDown, ArrowUp, DownloadSimple, FileText, Star, Trash, UploadSimple } from "@phosphor-icons/react";
 
 import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
@@ -144,7 +144,7 @@ export function ImageSlot({ label, hint, value, onChange, rules, purpose = "cove
   );
 }
 
-export function Gallery({ value, onChange, rules, max }) {
+export function Gallery({ value, onChange, rules, max, onMakeCover }) {
   const { upload, busy, view } = useUploader(rules);
   const room = max - value.length;
   const empty = useEmpty(value.length > 0, false);
@@ -160,6 +160,7 @@ export function Gallery({ value, onChange, rules, max }) {
               <div className="flex items-center justify-between">
                 <span className="text-sm font-bold text-muted">#{i + 1}</span>
                 <div className="flex gap-2">
+                  {onMakeCover && <IconButton label={`Use image ${i + 1} as the cover`} Icon={Star} onClick={() => onMakeCover(i)} />}
                   <IconButton label={`Move image ${i + 1} earlier`} Icon={ArrowUp} disabled={i === 0} onClick={() => onChange((l) => move(l, i, i - 1))} />
                   <IconButton label={`Move image ${i + 1} later`} Icon={ArrowDown} disabled={i === value.length - 1} onClick={() => onChange((l) => move(l, i, i + 1))} />
                   <IconButton label={`Remove image ${i + 1}`} Icon={Trash} onClick={() => onChange((l) => l.filter((a) => a.key !== image.key))} />
