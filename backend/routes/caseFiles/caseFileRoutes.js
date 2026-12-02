@@ -19,6 +19,11 @@ shopRouter.get("/:slug", shop.getCase);
 /* Mounted at /api/admin/case-files */
 export const adminRouter = express.Router();
 adminRouter.use(auth, isAdmin);
+// any change made by an admin (case, price, offer, gateway) clears the public cache once it has been saved
+adminRouter.use((req, res, next) => {
+  if (req.method !== "GET") res.on("finish", shop.dropShopCache);
+  next();
+});
 
 const image = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_IMAGE_BYTES, files: 1 } }).single("image");
 const oneImage = (req, res, next) =>

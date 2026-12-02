@@ -58,6 +58,7 @@ const caseInput = z.object({
   mrpPaise: paise.default(0),
   status: z.enum(["draft", "published", "archived"]).default("draft"),
   sortOrder: z.number().int().min(-1000).max(1000).default(0),
+  bestseller: z.boolean().optional(), // left out by older forms: then it stays as it was
 });
 
 const slugify = (value) => String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/, "");

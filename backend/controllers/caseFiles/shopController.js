@@ -28,7 +28,7 @@ const money = (c) => ({ pricePaise: c.pricePaise, mrpPaise: c.mrpPaise });
 /* Allow-lists: a file's key or link must never reach the public. */
 const card = (c) => ({
   slug: c.slug, caseNumber: c.caseNumber, title: c.title, tagline: c.tagline, place: c.place, year: c.year,
-  level: c.level, levelName: c.levelName, players: c.players, duration: c.duration, age: c.age, tone: c.tone,
+  level: c.level, levelName: c.levelName, players: c.players, duration: c.duration, age: c.age, tone: c.tone, bestseller: !!c.bestseller,
   cover: c.images?.[0] ? { url: c.images[0].url, alt: c.images[0].alt } : null,
   ...money(c),
 });
@@ -41,29 +41,70 @@ const detail = (c) => ({
   stages: c.stages || [], peek: c.peek || [], included: c.included || [], playSteps: c.playSteps || [],
 });
 
+/* The public pages read the same few documents all day, and the database is a network hop away (~130 ms).
+   Keep the built answers in memory for a minute. Any admin change clears them (see dropShopCache), so edits show at once. */
+const TTL_MS = 60_000; // after this a copy is refreshed in the background...
+const STALE_MS = 15 * 60_000; // ...and until this old it is still served, so nobody waits on the database
+const memo = new Map(); // key -> { at, value, pending }
+export const dropShopCache = () => memo.clear();
+const rebuild = (key, build) => {
+  const pending = build()
+    .then((value) => {
+      if (value) memo.set(key, { at: Date.now(), value });
+      else memo.delete(key); // nothing to remember (e.g. no such case)
+      return value;
+    })
+    .catch((error) => {
+      const old = memo.get(key);
+      if (old?.value) memo.set(key, { at: old.at, value: old.value }); // keep serving the old copy
+      else memo.delete(key);
+      throw error;
+    });
+  const old = memo.get(key);
+  memo.set(key, { at: old?.at || 0, value: old?.value, pending });
+  return pending;
+};
+const remembered = (key, build) => {
+  const hit = memo.get(key);
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (hit?.value && age < STALE_MS) {
+    if (age >= TTL_MS && !hit.pending) rebuild(key, build).catch(() => {});
+    return Promise.resolve(hit.value);
+  }
+  return hit?.pending || rebuild(key, build);
+};
+
 /* Don't advertise "choose 3" while there aren't 3 cases to choose from. */
 const offerFor = (offer, casesOnSale) => publicOffer({ ...offer, enabled: offer.enabled && casesOnSale >= offer.size });
 
 export const listCases = async (req, res) => {
-  const [cases, { offer }, { gateway }] = await Promise.all([
-    // Only what a card shows, to keep the list small on phone networks.
-    CaseFile.find({ status: "published" }).sort({ sortOrder: 1, createdAt: 1 }).limit(100)
-      .select({ slug: 1, caseNumber: 1, title: 1, tagline: 1, place: 1, year: 1, level: 1, levelName: 1, players: 1, duration: 1, age: 1, tone: 1, pricePaise: 1, mrpPaise: 1, images: { $slice: 1 } })
-      .lean(),
-    shopSettings(),
-    gatewaySettings(),
-  ]);
-  res.set("Cache-Control", "public, max-age=60");
-  // only the gateway's name, so checkout can say who handles the payment
-  return res.json({ success: true, data: cases.map(card), offer: offerFor(offer, cases.length), payment: { gateway } });
+  const body = await remembered("list", async () => {
+    const [cases, { offer }, { gateway }] = await Promise.all([
+      // Only what a card shows, to keep the list small on phone networks.
+      CaseFile.find({ status: "published" }).sort({ sortOrder: 1, createdAt: 1 }).limit(100)
+        .select({ slug: 1, caseNumber: 1, title: 1, tagline: 1, place: 1, year: 1, level: 1, levelName: 1, players: 1, duration: 1, age: 1, tone: 1, pricePaise: 1, mrpPaise: 1, bestseller: 1, images: { $slice: 1 } })
+        .lean(),
+      shopSettings(),
+      gatewaySettings(),
+    ]);
+    // only the gateway's name, so checkout can say who handles the payment
+    return { success: true, data: cases.map(card), offer: offerFor(offer, cases.length), payment: { gateway } };
+  });
+  res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+  return res.json(body);
 };
 
 export const getCase = async (req, res) => {
-  const found = await CaseFile.findOne({ slug: String(req.params.slug).toLowerCase(), status: "published" }).lean();
-  if (!found) return res.status(404).json({ success: false, message: "Case not found." });
-  const [{ offer }, onSale] = await Promise.all([shopSettings(), CaseFile.countDocuments({ status: "published" })]);
-  res.set("Cache-Control", "public, max-age=60");
-  return res.json({ success: true, data: detail(found), offer: offerFor(offer, onSale) });
+  const slug = String(req.params.slug).toLowerCase().slice(0, 80);
+  const body = await remembered(`case:${slug}`, async () => {
+    const found = await CaseFile.findOne({ slug, status: "published" }).lean();
+    if (!found) return null;
+    const [{ offer }, onSale] = await Promise.all([shopSettings(), CaseFile.countDocuments({ status: "published" })]);
+    return { success: true, data: detail(found), offer: offerFor(offer, onSale) };
+  });
+  if (!body) return res.status(404).json({ success: false, message: "Case not found." });
+  res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+  return res.json(body);
 };
 
 const orderInput = z.object({

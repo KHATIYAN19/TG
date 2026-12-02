@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { shopHttp, messageOf } from "./api";
-import { DEFAULT_CONTENTS, STEPS, rupees } from "./content";
+import { getShop, peekShop, messageOf } from "./api";
+import { DEFAULT_CONTENTS, STEPS, rupees, offPercent } from "./content";
 import { CaseShell, CaseCover, Difficulty, Price, Notice, HelpLine } from "./shared";
 import { sized, Heading, PinBoard, Lightbox, RedactedExhibit, SuspectFiles, PinnedQuestions, Envelopes, ClueTags } from "./evidence.jsx";
 import OfferBanner from "./OfferBanner.jsx";
+import { quote } from "./pricing";
+import { NOIR_CASES, NoirDefs, Splatter, DripEdge, HeroLens, LensPhoto, ClassifiedStrip } from "./noir.jsx";
 import "./caseDetail.css";
+import "./noir.css";
 
 /*
   ONE CASE, told as an investigation: hook, photos, briefing, a statement to uncover, suspects, questions,
@@ -19,22 +22,24 @@ export default function CaseDetailPage() {
 }
 
 function CaseDetail({ slug }) {
-  const [shop, setShop] = useState(null); // { item, offer }
-  const [others, setOthers] = useState([]);
+  const [shop, setShop] = useState(() => {
+    const known = peekShop(`/${encodeURIComponent(slug)}`); // last answer, so a reload paints at once
+    return known ? { item: known.data, offer: known.offer } : null;
+  }); // { item, offer }
+  const [others, setOthers] = useState(() => (peekShop("/")?.data || []).filter((c) => c.slug !== slug));
   const [error, setError] = useState(null);
 
   const load = useCallback(() => {
     setError(null);
-    shopHttp
-      .get(`/${encodeURIComponent(slug)}`)
-      .then(({ data }) => setShop({ item: data.data, offer: data.offer }))
+    getShop(`/${encodeURIComponent(slug)}`)
+      .then((body) => setShop({ item: body.data, offer: body.offer }))
       .catch((e) => setError({ missing: e.response?.status === 404, message: messageOf(e, "We couldn't load this case.") }));
   }, [slug]);
   useEffect(load, [load]);
 
   useEffect(() => {
     // "More cases" is extra: the page is complete without it.
-    shopHttp.get("/").then(({ data }) => setOthers(data.data.filter((c) => c.slug !== slug))).catch(() => {});
+    getShop("/").then((body) => setOthers(body.data.filter((c) => c.slug !== slug))).catch(() => {});
   }, [slug]);
 
   if (!shop) {
@@ -61,6 +66,7 @@ function CaseDetail({ slug }) {
 
 function CaseView({ item, offer, others }) {
   const [photo, setPhoto] = useState(null); // index of the picture shown full screen
+  const noir = NOIR_CASES.has(item.slug);
   const checkout = `/cases/checkout?cases=${item.slug}`;
   const price = rupees(item.pricePaise);
   // older answers from the API may not carry the optional lists
@@ -68,13 +74,14 @@ function CaseView({ item, offer, others }) {
   const contents = item.contents.length ? item.contents : DEFAULT_CONTENTS;
   const steps = playSteps.length ? playSteps.map((text) => ({ text })) : STEPS;
   const hasExhibit = item.exhibit?.lines?.length > 0;
+  const off = offPercent(item);
 
   const facts = [
     ["👥", item.players && `${item.players} players`],
     ["⏱️", item.duration],
     ["🎯", item.age && `Age ${item.age}`],
-    ["📄", item.fileTitles.length > 1 ? `${item.fileTitles.length} printable PDFs` : "Printable PDF"],
-  ].filter(([, value]) => value);
+    !noir && ["📄", item.fileTitles.length > 1 ? `${item.fileTitles.length} printable PDFs` : "Printable PDF"], // the dark page leaves it out
+  ].filter(Boolean).filter(([, value]) => value);
 
   const sections = [
     ["photos", "Photos", images.length > 0],
@@ -87,9 +94,17 @@ function CaseView({ item, offer, others }) {
   ].filter(([, , show]) => show);
 
   return (
-    <CaseShell title={`${item.title}: Printable mystery | Target Trek Cases`} description={item.tagline}>
+    <CaseShell title={`${item.title}: Printable mystery | Target Trek Cases`} description={item.tagline} theme={noir ? "noir" : ""}>
+      {noir && <NoirDefs />}
       {/* ---------- the hook ---------- */}
       <header className="hm-hero cd-hero">
+        {noir && (
+          <>
+            <Splatter className="nr-splat--a" />
+            <Splatter className="nr-splat--b" />
+            <span className="nr-dust" aria-hidden="true" />
+          </>
+        )}
         <div className="cf-wrap">
           <nav className="cf-crumbs" aria-label="Breadcrumb">
             <Link to="/cases">All cases</Link>
@@ -108,25 +123,44 @@ function CaseView({ item, offer, others }) {
               <h1>{item.title}</h1>
               <p className="cd-tagline">{item.tagline}</p>
               {(item.place || item.year) && <p className="cd-place">📍 {[item.place, item.year].filter(Boolean).join(" · ")}</p>}
+              {noir && <ClassifiedStrip suspects={item.suspects.length} envelopes={stages.length} photos={images.length} />}
             </div>
 
             <div className="cd-hero-pics">
-              <PinBoard
-                photos={images}
-                onOpen={setPhoto}
-                fallback={<CaseCover item={{ ...item, cover: null }} large />}
-              />
+              {(() => {
+                const board = <PinBoard photos={images} onOpen={setPhoto} fallback={<CaseCover item={{ ...item, cover: null }} large />} />;
+                return noir ? <HeroLens>{board}</HeroLens> : board;
+              })()}
               {images.length > 0 && <p className="cd-tap">🔍 Tap a photo to look closely</p>}
             </div>
 
             <div className="cd-hero-buy">
               <div className="cd-buybox">
+                <p className="cd-bb-kicker">
+                  <span>The full case file</span>
+                  {off > 0 && <b>{off}% off</b>}
+                </p>
                 {item.buyLine && <p className="cd-hook">{item.buyLine}</p>}
-                <Price item={item} />
+                <p className="cd-bb-price">
+                  <strong>{price}</strong>
+                  {off > 0 && (
+                    <>
+                      <span className="cf-sr">, regular price </span>
+                      <s>{rupees(item.mrpPaise)}</s>
+                    </>
+                  )}
+                </p>
+                {off > 0 && <p className="cd-bb-save">You save {rupees(item.mrpPaise - item.pricePaise)} today</p>}
                 <Link className="cf-btn cf-btn--block cd-buy-btn" to={checkout}>
-                  Open this case
+                  Open this case <span aria-hidden="true">→</span>
                 </Link>
-                <p className="cd-assure">⚡ Download right after payment. Nothing is shipped.</p>
+                <ul className="cd-bb-trust">
+                  <li>⚡ Instant download</li>
+                  <li>🔒 Secure payment</li>
+                  <li>🚫 Nothing shipped</li>
+                </ul>
+                <p className="cd-bb-pay">UPI · Cards · Net banking</p>
+                {noir && <p className="nr-sealed">The ending stays sealed inside the file.</p>}
               </div>
               <ul className="cd-facts">
                 {facts.map(([icon, value]) => (
@@ -140,6 +174,7 @@ function CaseView({ item, offer, others }) {
             </div>
           </div>
         </div>
+        {noir && <DripEdge className="nr-edge--hero" />}
       </header>
 
       <nav className="cd-nav" aria-label="On this page">
@@ -154,14 +189,18 @@ function CaseView({ item, offer, others }) {
 
       {/* ---------- every picture: swipe on phones, a grid on wide screens ---------- */}
       {images.length > 0 && (
-        <Section id="photos" kicker="Photos from the file" title="Look closely. What do you notice?">
+        <Section id="photos" kicker="Photos from the file" title="Look closely. What do you notice?" lead={noir ? "Move the lens over each photograph. Small things matter here." : undefined}>
           <ul className={`cd-photos cd-photos--${Math.min(images.length, 4)}`}>
             {images.map((image, i) => (
               <li key={image.url}>
-                <button type="button" onClick={() => setPhoto(i)} aria-label={`Open picture ${i + 1}${image.alt ? `: ${image.alt}` : ""}`}>
-                  <img src={sized(image.url, 640)} alt={image.alt || ""} loading="lazy" />
-                  <span>🔍</span>
-                </button>
+                {noir ? (
+                  <LensPhoto image={image} index={i} onOpen={setPhoto} />
+                ) : (
+                  <button type="button" onClick={() => setPhoto(i)} aria-label={`Open picture ${i + 1}${image.alt ? `: ${image.alt}` : ""}`}>
+                    <img src={sized(image.url, 640)} alt={image.alt || ""} loading="lazy" />
+                    <span>🔍</span>
+                  </button>
+                )}
                 {image.alt && <p>{image.alt}</p>}
               </li>
             ))}
@@ -177,9 +216,30 @@ function CaseView({ item, offer, others }) {
             <span className="cd-report-tag" aria-hidden="true">
               Confidential
             </span>
+            {noir && (
+              <>
+                <span className="nr-clip" aria-hidden="true" />
+                <header className="nr-letterhead">
+                  <b>Target Trek Cases</b>
+                  <span>Office of Inquiry · Sealed file</span>
+                </header>
+                <dl className="nr-memo">
+                  <div><dt>File</dt><dd>{item.caseNumber ? `Case ${item.caseNumber}` : "Case"}</dd></div>
+                  <div><dt>Re</dt><dd>{item.title}</dd></div>
+                  <div><dt>Class</dt><dd>Eyes only</dd></div>
+                </dl>
+              </>
+            )}
             {item.story.map((p, i) => (
               <p key={i}>{p}</p>
             ))}
+            {noir && (
+              <>
+                <p className="nr-sign">Filed by the Office of Inquiry. Do not copy. Do not share the ending.</p>
+                <Splatter className="nr-splat--paper" />
+                <span className="nr-ring" aria-hidden="true" />
+              </>
+            )}
           </div>
           {item.victim?.name && (
             <aside className="cd-victim">
@@ -291,6 +351,7 @@ function CaseView({ item, offer, others }) {
       </Section>
 
       <section className="cd-final" aria-label="Buy this case">
+        {noir && <DripEdge className="nr-edge--final" />}
         <div className="cf-wrap">
           <span className="hm-stamp" aria-hidden="true">
             Case open
@@ -304,7 +365,7 @@ function CaseView({ item, offer, others }) {
         </div>
       </section>
 
-      {others.length > 0 && <MoreCases current={item} others={others.slice(0, 3)} />}
+      {others.length > 0 && <MoreCases current={item} others={others.slice(0, 3)} offer={offer} />}
 
       <div className="cf-buybar">
         <Price item={item} />
@@ -318,30 +379,63 @@ function CaseView({ item, offer, others }) {
   );
 }
 
-function MoreCases({ current, others }) {
+/* The other cases, laid out like a shelf of files: cover, number, difficulty, what's inside, price, and a two-case price. */
+function MoreCases({ current, others, offer }) {
   return (
-    <section className="cd-sec cd-sec--tint" aria-labelledby="cd-more-h">
+    <section className="cd-sec cd-more-sec" aria-labelledby="cd-more-h">
       <div className="cf-wrap">
-        <Heading id="cd-more-h" kicker="Still on the desk" title={others.length === 1 ? "Another case is waiting" : "More cases are waiting"} />
+        <Heading id="cd-more-h" kicker="Still on the desk" title={others.length === 1 ? "Another case is waiting" : "Keep investigating"}>
+          Every case is a separate file with its own suspects and its own liar. Pick the next one, or open two together.
+        </Heading>
         <ul className="cd-more">
-          {others.map((c) => (
-            <li key={c.slug}>
-              {c.cover ? <img src={sized(c.cover.url, 360)} alt="" loading="lazy" /> : <i style={{ background: c.tone }} />}
-              <div>
-                <h3>{c.title}</h3>
-                <p>{c.tagline}</p>
-                <b>{rupees(c.pricePaise)}</b>
-                <div className="cd-more-actions">
-                  <Link className="cf-btn" to={`/cases/${c.slug}`}>
-                    Read the case
-                  </Link>
-                  <Link className="cf-btn cf-btn--ghost" to={`/cases/checkout?cases=${current.slug},${c.slug}`}>
-                    Get both
+          {others.map((c) => {
+            const both = quote([current.pricePaise, c.pricePaise], offer);
+            const tone = c.level <= 2 ? "easy" : c.level <= 3 ? "med" : "hard";
+            const facts = [c.players && `👥 ${c.players} players`, c.duration && `⏱️ ${c.duration}`, c.age && `🎯 Age ${c.age}`].filter(Boolean);
+            return (
+              <li key={c.slug} className="cd-mc">
+                <Link className="cd-mc-pic" to={`/cases/${c.slug}`} tabIndex={-1} aria-hidden="true">
+                  {c.cover ? <img src={sized(c.cover.url, 560)} alt="" loading="lazy" /> : <i style={{ background: c.tone }} />}
+                  {c.bestseller && <span className="hm-best">★ Bestseller</span>}
+                  {c.caseNumber && <span className="cd-mc-no">Case {c.caseNumber}</span>}
+                  <span className="cd-mc-stamp">Unsolved</span>
+                </Link>
+                <div className="cd-mc-body">
+                  <p className="cd-mc-meta">{[c.place, c.year].filter(Boolean).join(" · ") || "Case file"}</p>
+                  <h3>
+                    <Link to={`/cases/${c.slug}`}>{c.title}</Link>
+                  </h3>
+                  <p className="cd-mc-tag">{c.tagline}</p>
+                  <div className={`hm-lvl hm-lvl--${tone}`}>
+                    <Difficulty item={c} />
+                  </div>
+                  {facts.length > 0 && (
+                    <ul className="hm-chips">
+                      {facts.map((f) => (
+                        <li key={f}>{f}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="cd-mc-foot">
+                    <Price item={c} />
+                    <Link className="cf-btn" to={`/cases/${c.slug}`}>
+                      Read the case
+                    </Link>
+                  </div>
+                  <Link className="cd-mc-pair" to={`/cases/checkout?cases=${current.slug},${c.slug}`}>
+                    <span>
+                      Get this and <b>{current.title}</b>
+                    </span>
+                    <strong>
+                      {both.discountPaise > 0 && <s>{rupees(both.subtotalPaise)}</s>}
+                      {rupees(both.totalPaise)}
+                    </strong>
+                    {both.discountPaise > 0 && <em>Save {rupees(both.discountPaise)}</em>}
                   </Link>
                 </div>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
         <p className="cf-more-link">
           <Link to="/cases">← See all cases</Link>

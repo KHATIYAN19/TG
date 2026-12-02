@@ -6,10 +6,10 @@ import "./caseFiles.css";
 const FONTS =
   "https://fonts.googleapis.com/css2?family=Special+Elite&family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap";
 
-/* `barSpace`: the page has a pay bar fixed to the bottom of the phone screen, so leave room under the footer. */
-export function CaseShell({ title, description, noindex = false, barSpace = false, children }) {
+/* `theme="noir"`: the dark, blood-stained look some cases use. `barSpace`: the page has a pay bar fixed to the bottom of the phone screen, so leave room under the footer. */
+export function CaseShell({ title, description, noindex = false, barSpace = false, theme = "", children }) {
   return (
-    <div className={`cf${barSpace ? " cf--bar" : ""}`}>
+    <div className={`cf${barSpace ? " cf--bar" : ""}${theme ? ` cf--${theme}` : ""}`}>
       <Helmet>
         <title>{title}</title>
         {description && <meta name="description" content={description} />}

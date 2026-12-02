@@ -53,6 +53,7 @@ const caseFileSchema = new mongoose.Schema(
     mrpPaise: { type: Number, default: 0, min: 0 },
     status: { type: String, enum: ["draft", "published", "archived"], default: "draft", index: true },
     sortOrder: { type: Number, default: 0 },
+    bestseller: { type: Boolean, default: false }, // shows the Bestseller badge on the shop
     salesCount: { type: Number, default: 0 },
   },
   { timestamps: true, collection: "case_files" }

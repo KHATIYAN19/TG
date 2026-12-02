@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { shopHttp, messageOf } from "./api";
+import { getShop, peekShop, prefetchShop, messageOf } from "./api";
 import { DEFAULT_CONTENTS, STEPS, PLAY_WAYS, EVIDENCE_TYPES, TRUST_POINTS, FAQ, ORDERS_SOLD, rupees } from "./content";
 import { CaseShell, CaseCover, Difficulty, Price } from "./shared";
 import { SUPPORT_EMAIL } from "./CaseChrome.jsx";
@@ -14,15 +14,17 @@ import { sized, Heading, PinBoard, RedactedExhibit, SuspectFiles, PinnedQuestion
 */
 
 export default function CaseFilesPage() {
-  const [shop, setShop] = useState(null); // { cases, offer }
+  const [shop, setShop] = useState(() => {
+    const known = peekShop("/"); // last answer, so a reload paints at once
+    return known ? { cases: known.data, offer: known.offer } : null;
+  }); // { cases, offer }
   const [lead, setLead] = useState(null); // full details of the first case
   const [error, setError] = useState("");
 
   const load = useCallback(() => {
     setError("");
-    shopHttp
-      .get("/")
-      .then(({ data }) => setShop({ cases: data.data, offer: data.offer }))
+    getShop("/")
+      .then((body) => setShop({ cases: body.data, offer: body.offer }))
       .catch((e) => setError(messageOf(e, "We couldn't load the cases.")));
   }, []);
   useEffect(load, [load]);
@@ -32,7 +34,7 @@ export default function CaseFilesPage() {
   useEffect(() => {
     if (!first) return;
     // Only the teasers need this: if it fails, the rest of the page still works.
-    shopHttp.get(`/${encodeURIComponent(first)}`).then(({ data }) => setLead(data.data)).catch(() => {});
+    getShop(`/${encodeURIComponent(first)}`).then((body) => setLead(body.data)).catch(() => {});
   }, [first]);
 
   /* "How it works" and "Cases" in the header point at a section. Run again once content has pushed it into place. */
@@ -81,8 +83,8 @@ export default function CaseFilesPage() {
             <>
               {cases.length > 1 && <OfferBanner offer={shop.offer} />}
               <ul className={`hm-cases${cases.length === 1 ? " hm-cases--one" : cases.length === 2 ? " hm-cases--two" : ""}`}>
-                {cases.map((item, i) => (
-                  <CaseCard key={item.slug} item={item} bestseller={i === 0} />
+                {cases.map((item) => (
+                  <CaseCard key={item.slug} item={item} bestseller={!!item.bestseller} />
                 ))}
               </ul>
             </>
@@ -304,7 +306,7 @@ function Suspects({ lead }) {
 function CaseCard({ item, bestseller = false }) {
   const tone = item.level <= 2 ? "easy" : item.level <= 3 ? "med" : "hard";
   return (
-    <li className="hm-case cf-conf">
+    <li className="hm-case cf-conf" onPointerEnter={() => prefetchShop(`/${encodeURIComponent(item.slug)}`)} onFocus={() => prefetchShop(`/${encodeURIComponent(item.slug)}`)}>
       <div className="hm-case-pic">
         <CaseCover item={item.cover ? { ...item, cover: { ...item.cover, url: sized(item.cover.url, 640) } } : item} />
         {bestseller && <span className="hm-best">★ Bestseller</span>}
