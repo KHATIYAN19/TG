@@ -104,7 +104,7 @@ export const googleAuth = handle(async (req, res) => {
   res.json({ success: true, needsDetails: true, challengeId, email: google.email, name: google.name, expiresAt });
 });
 
-/* POST /google/complete  { challengeId, name, isAdult, countryCode?, mobile? } */
+/* POST /google/complete  { challengeId, name, isAdult, countryCode, mobile } */
 export const googleComplete = handle(async (req, res) => {
   // Validated first, so a typo does not use up the pending sign-up.
   const { challengeId, name, countryCode, mobile } = googleCompleteSchema.parse(req.body);
@@ -123,7 +123,7 @@ export const googleComplete = handle(async (req, res) => {
     user = await KidsUser.create({
       name,
       email: pending.email,
-      countryCode: mobile ? countryCode : undefined,
+      countryCode,
       mobile,
       // Random and unknown to everyone. "Forgot password" sets a real one.
       passwordHash: await hashPassword(randomToken()),

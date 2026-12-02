@@ -12,6 +12,7 @@
 import { useSyncExternalStore } from "react";
 import toast from "react-hot-toast";
 
+import { trackAddToCart } from "./metaPixel.js";
 import { rupees } from "./money.js";
 
 const STORE = "kids.cart";
@@ -83,6 +84,7 @@ export const cart = {
         : [...state.items, { kind: item.kind, slug: item.slug, quantity: next }],
       notes: without(state.notes, keyOf(item)),
     });
+    trackAddToCart({ id: item.slug }); // Meta pixel
     if (next < had + quantity) warn(`Only ${cap} available, so your cart has ${next}.`);
     else say(found ? "Cart updated." : "Added to cart.");
     return true;

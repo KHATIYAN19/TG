@@ -5,7 +5,7 @@ import { kidsAuth, requireKidsRole } from "../../Middleware/kidsAuth.js";
 import { budget } from "../../Middleware/budget.js";
 import { clearStoreCache } from "../../services/kids/catalog/storeCache.js";
 import {
-  signup, verifySignup, resendSignup, login, verifyLogin, resendLogin, refresh, logout, logoutAll, me,
+  signup, verifySignup, resendSignup, login, verifyLogin, resendLogin, refresh, logout, logoutAll, me, setMobile,
 } from "../../controllers/kids/authController.js";
 import { forgotPassword, resendReset, resetPassword, changePassword } from "../../controllers/kids/passwordController.js";
 import { googleAuth, googleComplete } from "../../controllers/kids/googleController.js";
@@ -64,6 +64,7 @@ authRouter.post("/refresh", refreshCap, refresh);
 authRouter.post("/logout", logout);
 authRouter.post("/logout-all", kidsAuth, logoutAll);
 authRouter.get("/me", kidsAuth, me);
+authRouter.patch("/mobile", kidsAuth, passwordCap, setMobile);
 
 /* ---------- /api/kids/admin ---------- */
 const adminRouter = express.Router();

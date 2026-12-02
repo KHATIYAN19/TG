@@ -18,6 +18,9 @@ export function AuthProvider({ children }) {
     setState({ status: "authed", user: data.user });
   }, []);
 
+  /* The signed-in person's details changed (e.g. they added a mobile number). */
+  const updateUser = useCallback((user) => setState((s) => (s.status === "authed" ? { ...s, user } : s)), []);
+
   useEffect(() => {
     setSessionLostHandler(clear);
     // Restore the session from the refresh cookie after a page load.
@@ -31,7 +34,7 @@ export function AuthProvider({ children }) {
     clear();
   }, [clear]);
 
-  const value = useMemo(() => ({ ...state, signIn, logout, clear }), [state, signIn, logout, clear]);
+  const value = useMemo(() => ({ ...state, signIn, updateUser, logout, clear }), [state, signIn, updateUser, logout, clear]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

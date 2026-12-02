@@ -16,6 +16,7 @@ import Alert from "../components/ui/Alert.jsx";
 import Button from "../components/ui/Button.jsx";
 import Spinner from "../components/ui/Spinner.jsx";
 import { PRODUCT } from "../config/product.js";
+import { trackPurchase } from "../lib/metaPixel.js";
 
 // Seconds to wait before each new check: quick at first, when most payments arrive. Well inside the rate limit.
 const WAITS = [2, 2, 3, 4, 6, 8, 12, 20];
@@ -80,6 +81,7 @@ function Result({ orderId }) {
         setChecking(false);
         if (r.state === "paid") {
           forgetPurchased();
+          trackPurchase(r.order); // Meta pixel, Meta-ad sales only; same event id as the server's send, so Meta counts it once
           cart.paid([orderId]);
           // Printed books are not marked "Purchased": they can be ordered again, or cancelled.
           if (orderKey && r.order.kind !== "physical") saveOrderBooks(orderId, r.order.items.map((i) => i.bookSlug));

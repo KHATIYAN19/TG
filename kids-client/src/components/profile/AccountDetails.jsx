@@ -11,7 +11,7 @@ export default function AccountDetails({ user }) {
   const rows = [
     [User, "Full name", user.name],
     [EnvelopeSimple, "Email", user.email, user.emailVerifiedAt && <Verified />],
-    [DeviceMobile, "Mobile number", user.mobile ? `${user.countryCode || "+91"} ${user.mobile}` : <span className="text-muted">Not added yet. We save it from your next order.</span>],
+    [DeviceMobile, "Mobile number", user.mobile ? `${user.countryCode || "+91"} ${user.mobile}` : <span className="text-muted">Not added yet.</span>],
   ];
 
   return (

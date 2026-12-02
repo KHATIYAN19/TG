@@ -17,7 +17,10 @@ import { rupees } from "../../lib/money.js";
 import { bundleSeo, notFoundSeo } from "../../seo/head.js";
 import { useSeo } from "../../seo/useSeo.js";
 
+import { trackViewContent } from "../../lib/metaPixel.js";
+
 function Content({ bundle }) {
+  useEffect(() => { trackViewContent({ id: bundle.slug, title: bundle.title, price: bundle.pricePaise / 100 }); }, [bundle.slug]); // eslint-disable-line react-hooks/exhaustive-deps
   const printable = bundle.format === "digital";
   const kind = printable ? "digital" : "physical";
   const own = bundle.books.filter((b) => b.soldAlone && b[kind]);

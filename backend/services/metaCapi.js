@@ -40,7 +40,7 @@ export const phoneDigits = (mobile, countryCode) => {
 
 /**
  * @returns {Promise<boolean>} true when Meta accepted the event
- * @param {object} e { eventId, value, currency, contentIds[], contentName, paidAt, attribution, ip, userAgent, url,
+ * @param {object} e { pixelId (optional, default META_PIXEL_ID), eventId, value, currency, contentIds[], contentName, paidAt, attribution, ip, userAgent, url,
  *                     user: { email, phone, name, externalId } }
  */
 export const sendPurchaseEvent = async (e) => {
@@ -86,7 +86,7 @@ export const sendPurchaseEvent = async (e) => {
       ...(process.env.META_TEST_EVENT_CODE && { test_event_code: process.env.META_TEST_EVENT_CODE }),
     };
 
-    const url = `https://graph.facebook.com/${API_VERSION()}/${PIXEL_ID()}/events?access_token=${encodeURIComponent(process.env.META_CAPI_ACCESS_TOKEN)}`;
+    const url = `https://graph.facebook.com/${API_VERSION()}/${e.pixelId || PIXEL_ID()}/events?access_token=${encodeURIComponent(process.env.META_CAPI_ACCESS_TOKEN)}`;
     // A Meta outage, timeout or rate limit is retried a few times; a real rejection (bad token, bad data) is not.
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {

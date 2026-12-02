@@ -23,6 +23,7 @@ import { emailError, onlyErrors } from "../../config/validation.js";
 import { useCartQuote } from "../../hooks/useCartQuote.js";
 import { useSubmit } from "../../hooks/useSubmit.js";
 import { cart } from "../../lib/cart.js";
+import { trackInitiateCheckout } from "../../lib/metaPixel.js";
 import { rupees } from "../../lib/money.js";
 import { saveOrderKey } from "../../lib/orderKeys.js";
 import { openPayment } from "../../payment/openPayment.js";
@@ -70,6 +71,7 @@ export default function CartCheckoutPage() {
     setSaved("");
     run(async () => {
       let started;
+      trackInitiateCheckout({ ids: items.map((i) => i.slug), value: quote.totalPaise / 100 });
       try {
         started = await checkoutApi.cartStart({
           items, expectedTotalPaise: quote.totalPaise,

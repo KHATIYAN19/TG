@@ -238,6 +238,12 @@ const schema = new Schema(
     user: { type: Schema.Types.ObjectId, ref: "KidsUser", default: null }, // null = bought without an account
     guest: { type: Boolean, default: false }, // stays true even after the buyer's account picks the order up
     customer: { name: String, email: String, countryCode: String, phone: String },
+    // Ad attribution saved at checkout (utils/attribution.js), plus the browser details Meta needs to match the sale to the ad click.
+    attribution: { type: Schema.Types.Mixed, default: undefined },
+    ipAddress: { type: String, default: undefined },
+    userAgent: { type: String, default: undefined },
+    // set once the server has reported this sale to Meta (services/kids/metaPurchase.js)
+    metaPurchaseSentAt: { type: Date, default: null },
     bundle: { id: { type: Schema.Types.ObjectId, ref: "KidsBundle" }, title: String, slug: String },
     // released: the whole order was cancelled and the buyer's use of the code was given back.
     coupon: { code: String, discountPaise: Number, released: Boolean },

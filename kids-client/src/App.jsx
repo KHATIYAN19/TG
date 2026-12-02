@@ -3,6 +3,9 @@ import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route,
 
 import { AuthProvider } from "./auth/AuthContext.jsx";
 import { GuestOnly, RequireAdmin, RequireAuth } from "./auth/guards.jsx";
+import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
+import { trackPageView } from "./lib/metaPixel.js";
 import { useScrollMemory } from "./hooks/useScrollMemory.js";
 import SiteLayout from "./components/layout/SiteLayout.jsx";
 import Spinner from "./components/ui/Spinner.jsx";
@@ -17,6 +20,8 @@ import NotFoundPage from "./pages/NotFoundPage.jsx";
 /* Wraps every page, so scrolling behaves the same on all of them. */
 function Root() {
   useScrollMemory();
+  const { pathname } = useLocation();
+  useEffect(() => { trackPageView(); }, [pathname]); // every page, including the first
   return <Outlet />;
 }
 

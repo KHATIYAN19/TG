@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router-dom";
 
 import { forgetReturn } from "../../auth/returnTo.js";
 import { useCartSync } from "../../hooks/useCartSync.js";
+import MobileGate from "../auth/MobileGate.jsx";
 import BottomNav from "./BottomNav.jsx";
 import Footer from "./Footer.jsx";
 import Header from "./Header.jsx";
@@ -24,6 +25,7 @@ export default function SiteLayout() {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-full focus:bg-sun focus:px-4 focus:py-2 focus:font-bold focus:text-on-accent">
         Skip to content
       </a>
+      <MobileGate />
       <Header />
       <main id="main" className="flex-1 pb-16">
         <Outlet />

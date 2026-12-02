@@ -18,6 +18,7 @@ import { mailIsOurs, requestOrderEmail } from "./orderMail.js";
 import { takeStock } from "./stock.js";
 import { cartItems, couponRule, downloadOf, plainRules, priceCart, returnPolicyOf, returnRulesFor } from "./cart.js";
 import { cartKindOf, isDownload, itemDocs, itemId, itemModel, itemsTitle } from "./itemRef.js";
+import { sendKidsPurchase } from "../metaPurchase.js";
 import { applyCoupon, countUse, reserveUse } from "./coupons.js";
 import { bookPrice, buyableLimit, cancellationFeeFor, isBundleBuyable, isBuyable, isPhysicalListed, liveBook, liveBundle, PRINTABLE_POLICY, shares, shippingFor } from "./products.js";
 
@@ -169,6 +170,7 @@ export const settleOrder = async (order, result, confirmedBy) => {
   if (paid.bundle?.id) await KidsBundle.updateOne({ _id: paid.bundle.id }, { $inc: { "stats.unitsSold": 1 } });
   // A free order took its coupon use before it was made.
   if (paid.coupon?.code && paid.amountPaise > 0) await countUse(paid.coupon.code);
+  if (!late) void sendKidsPurchase(paid); // Meta Conversions API (Meta-ad sales only); never awaited, never throws
   if (paid.duplicateOf) console.warn(`[kids orders] ${paid.orderId} paid twice for the same book as ${paid.duplicateOf}: refund one.`);
 
   try {
@@ -236,7 +238,7 @@ export const priceCheckout = async ({ type, slug, format = "digital", quantity =
   contact  who the order is for: { name, email, countryCode, phone }
   Returns { order, checkout }.
 */
-export const createOrder = async ({ user, type = "book", slug, format = "digital", quantity = 1, couponCode, contact, gateway: preferred }) => {
+export const createOrder = async ({ user, type = "book", slug, format = "digital", quantity = 1, couponCode, contact, gateway: preferred, track }) => {
   const priced = await priceCheckout({ type, slug, format, quantity, couponCode, email: contact.email });
   const physical = priced.format === "physical";
 
@@ -263,6 +265,7 @@ export const createOrder = async ({ user, type = "book", slug, format = "digital
     user: user?._id || null,
     guest: !user,
     customer: contact,
+    ...(track || {}),
     kind: priced.format,
     items,
     returnRules: returnRulesFor(priced.settings, priced.coupon),
@@ -279,7 +282,7 @@ export const createOrder = async ({ user, type = "book", slug, format = "digital
 };
 
 /* A cart order: several printed books and products, one payment. The total shown must still be right. */
-export const createCartOrder = async ({ user, items, couponCode, contact, gateway: preferred, expectedTotalPaise }) => {
+export const createCartOrder = async ({ user, items, couponCode, contact, gateway: preferred, expectedTotalPaise, track }) => {
   const priced = await priceCart({ items, couponCode, email: contact.email });
   if (!priced.ready) {
     const problem = priced.lines.find((l) => l.problem);
@@ -305,6 +308,7 @@ export const createCartOrder = async ({ user, items, couponCode, contact, gatewa
     user: user?._id || null,
     guest: !user,
     customer: contact,
+    ...(track || {}),
     returnRules: returnRulesFor(priced.settings, coupon),
     subtotalPaise: priced.subtotalPaise,
     amountPaise: priced.totalPaise,
@@ -448,6 +452,9 @@ export const confirmOrder = async (order, { proof, confirmedBy }) => {
 
 /* ---------------- paying later ---------------- */
 
+/* A restarted order keeps the ad touch of the one it replaces. */
+const trackFrom = (order) => ({ attribution: order.attribution, ipAddress: order.ipAddress, userAgent: order.userAgent });
+
 const REUSE_MS = 23 * 3600_000; // the background check watches an order for 24 hours
 
 /*
@@ -489,7 +496,7 @@ export const resumePayment = async (order, { gateway } = {}) => {
   const user = fresh.user ? { _id: fresh.user } : null;
   const made = await createOrder({
     user, slug: book.slug, format: "physical", quantity: item.quantity, couponCode: fresh.coupon?.code, gateway,
-    contact: { name, email, countryCode, phone },
+    contact: { name, email, countryCode, phone }, track: trackFrom(fresh),
   });
   if (!user) await KidsOrder.updateOne({ _id: made.order._id }, { $set: { guest: true } });
   await KidsOrder.updateOne({ _id: fresh._id }, { $set: { replacedBy: made.order.orderId } });
@@ -513,7 +520,7 @@ const resumeCart = async (order, { gateway }) => {
 
   const { name, email, countryCode, phone } = order.customer;
   const user = order.user ? { _id: order.user } : null;
-  const made = await createCartOrder({ user, items, couponCode: order.coupon?.code, gateway, contact: { name, email, countryCode, phone } });
+  const made = await createCartOrder({ user, items, couponCode: order.coupon?.code, gateway, contact: { name, email, countryCode, phone }, track: trackFrom(order) });
   if (!user) await KidsOrder.updateOne({ _id: made.order._id }, { $set: { guest: true } });
   await KidsOrder.updateOne({ _id: order._id }, { $set: { replacedBy: made.order.orderId } });
   return { ...made, state: made.order.status === "paid" ? "paid" : "pending" };

@@ -10,7 +10,7 @@ import {
   startSession, refreshSession, endCurrentSession, endAllSessions,
   isTrustedDevice, trustDevice, clearRefreshCookie, clearDeviceCookie,
 } from "../../services/kids/sessionService.js";
-import { signupSchema, loginSchema, challengeSchema, verifySchema, verifyLoginSchema } from "./schemas.js";
+import { mobileSchema, signupSchema, loginSchema, challengeSchema, verifySchema, verifyLoginSchema } from "./schemas.js";
 
 /* ==================== SIGN UP ==================== */
 
@@ -25,7 +25,7 @@ export const signup = handle(async (req, res) => {
     purpose: OTP_PURPOSES.SIGNUP,
     email: body.email,
     name: body.name,
-    signup: { name: body.name, passwordHash, countryCode: body.mobile ? body.countryCode : undefined, mobile: body.mobile },
+    signup: { name: body.name, passwordHash, countryCode: body.countryCode, mobile: body.mobile },
     decoy: exists,
   });
 
@@ -125,6 +125,15 @@ export const logoutAll = handle(async (req, res) => {
   clearRefreshCookie(res);
   clearDeviceCookie(res);
   res.json({ success: true, message: "Logged out from all devices." });
+});
+
+/* Saves the mobile number for someone who signed in without one (older accounts, Google sign-in). */
+export const setMobile = handle(async (req, res) => {
+  const { countryCode, mobile } = mobileSchema.parse(req.body);
+  req.kidsUser.countryCode = countryCode;
+  req.kidsUser.mobile = mobile;
+  await req.kidsUser.save();
+  res.json({ success: true, user: req.kidsUser.toSafeObject() });
 });
 
 export const me = handle(async (req, res) => {

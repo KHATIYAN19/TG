@@ -9,11 +9,14 @@ import { LIMITS, RETURN_REASONS, RETURN_TYPES } from "../../../config/kidsCatalo
 import { DELIVERY_STATUSES, EMAIL_STATUSES, ORDER_KINDS, ORDER_STATUSES, REFUND_STATUSES } from "../../../models/kids/KidsOrder.js";
 
 const text = (max) => z.string().trim().max(max);
+// The visitor's ad touch from the browser. Sanitised again by utils/attribution.js; a bad one is dropped, never a failed checkout.
+const attributionIn = z.record(z.string().max(40), z.union([z.string().max(300), z.number(), z.boolean(), z.null()])).optional().catch(undefined);
 
 export const createOrderSchema = z.strictObject({
   slug: text(90).toLowerCase().min(1),
   gateway: z.enum(KIDS_GATEWAYS).optional().catch(undefined), // only a preference
   phone: z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number").optional(),
+  attribution: attributionIn,
 });
 
 const slug = text(90).toLowerCase().min(1);
@@ -36,6 +39,7 @@ export const quoteSchema = z.strictObject({ ...what, email: buyerEmail.optional(
 
 export const checkoutSchema = z.strictObject({
   ...what,
+  attribution: attributionIn,
   name: buyerName,
   email: buyerEmail,
   countryCode: z.string().trim().regex(/^\+\d{1,4}$/, "Choose a valid country code"),
@@ -62,6 +66,7 @@ export const cartOrderSchema = z.strictObject({
   mobile: z.string().trim().max(20),
   gateway: z.enum(KIDS_GATEWAYS).optional().catch(undefined),
   expectedTotalPaise: z.number("Check the total first").int().min(0),
+  attribution: attributionIn,
 }).superRefine((v, ctx) => {
   const problem = buyerMobileProblem(v.countryCode, v.mobile);
   if (problem) ctx.addIssue({ code: "custom", path: [problem.includes("country code") ? "countryCode" : "mobile"], message: problem });

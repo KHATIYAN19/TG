@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { trackViewContent } from "../../lib/metaPixel.js";
 import { useParams } from "react-router-dom";
 import { CheckCircle, Minus, Package, Plus, Warning } from "@phosphor-icons/react";
 
@@ -71,6 +72,7 @@ function BuyPanel({ product }) {
 
 function Content({ product, related, info }) {
   const [rating, setRating] = useState(product.rating);
+  useEffect(() => { trackViewContent({ id: product.slug, title: product.title, price: product.pricePaise / 100 }); }, [product.slug]); // eslint-disable-line react-hooks/exhaustive-deps
   const a = product.audience;
   const d = product.dimensions;
   const players = a.playersMin && (a.playersMax && a.playersMax !== a.playersMin ? `${a.playersMin}–${a.playersMax}` : String(a.playersMin));

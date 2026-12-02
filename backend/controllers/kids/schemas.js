@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import { KIDS_STATUSES, KIDS_ROLES } from "../../config/kids.js";
-import { DEFAULT_DIAL, digitsOf, isKnownDial, mobileProblem } from "../../utils/phone.js";
+import { DIAL_CODES, buyerMobileProblem } from "../../config/kidsDialCodes.js";
+import { DEFAULT_DIAL, digitsOf, isKnownDial } from "../../utils/phone.js";
 
 const email = z.string().trim().toLowerCase().max(120).pipe(z.email("Enter a valid email"));
 const name = z.string().trim().min(2, "Enter your name").max(80);
@@ -23,16 +24,21 @@ const passwordsMatch = (field) => [
   { path: ["confirmPassword"], message: "Passwords do not match" },
 ];
 
-/* What every new account gives, however it signs up. Mobile is optional (checkout can ask for it later). */
+/* What every new account gives, however it signs up. The mobile number (any country) is required. */
 const profileFields = {
-  countryCode: z.string().trim().default(DEFAULT_DIAL).refine(isKnownDial, "Choose a valid country code"),
-  mobile: z.string().max(20).optional().transform((v) => digitsOf(v) || undefined),
+  countryCode: z.string().trim().default(DEFAULT_DIAL).refine((v) => DIAL_CODES.has(v), "Choose a valid country code"),
+  mobile: z.string({ error: "Enter your mobile number" }).max(20).transform((v) => digitsOf(v)),
   isAdult: z.literal(true, { error: "You must be a parent or guardian aged 18 or older to create an account" }),
 };
 const checkMobile = (v, ctx) => {
-  const problem = v.mobile ? mobileProblem(v.countryCode, v.mobile) : "";
+  const problem = DIAL_CODES.has(v.countryCode) ? buyerMobileProblem(v.countryCode, v.mobile) : "";
   if (problem) ctx.addIssue({ code: "custom", path: ["mobile"], message: problem });
 };
+
+/* Adding or changing the number on an account that is already signed in. */
+export const mobileSchema = z
+  .object({ countryCode: profileFields.countryCode, mobile: profileFields.mobile })
+  .superRefine(checkMobile);
 
 export const signupSchema = z
   .object({ name, email, password: passwordRule, confirmPassword: z.string(), ...profileFields })

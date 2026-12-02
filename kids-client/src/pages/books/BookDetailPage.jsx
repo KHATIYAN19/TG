@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
+import { trackViewContent } from "../../lib/metaPixel.js";
 import { BookOpen, CheckCircle, Package, ShieldCheck, Warning } from "@phosphor-icons/react";
 
 import { ageText, storeApi } from "../../api/store.js";
@@ -41,6 +42,7 @@ function Content({ book }) {
   const sets = book.bundles || [];
   const best = bundlesFor(sets, format === "printable" ? "digital" : "physical")[0];
   const a = book.audience;
+  useEffect(() => { trackViewContent({ id: book.slug, title: book.title, price: (book.physical?.pricePaise ?? book.digital?.pricePaise) / 100 }); }, [book.slug]); // eslint-disable-line react-hooks/exhaustive-deps
   const size = p?.dimensions ? `${p.dimensions.lengthMm} × ${p.dimensions.widthMm} × ${p.dimensions.heightMm} mm` : "";
   const list = (v) => v.join(", ");
   const date = book.publicationDate ? new Date(book.publicationDate).toLocaleDateString("en-IN", { dateStyle: "long", timeZone: "UTC" }) : "";

@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import App from "./App.jsx";
+import { captureAttribution } from "./lib/attribution.js";
+import { initMetaPixel } from "./lib/metaPixel.js";
 import "./styles/index.css";
 
 /*
@@ -15,6 +17,10 @@ window.addEventListener("vite:preloadError", () => {
   } catch { return; }
   window.location.reload();
 });
+
+// Save a Meta-ad visit (?aff=meta, fbclid, paid utm) before anything else, then start the pixel (a no-op without VITE_META_PIXEL_ID).
+captureAttribution();
+initMetaPixel();
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

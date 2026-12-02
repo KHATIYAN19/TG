@@ -5,7 +5,7 @@ import { api } from "../../api/client.js";
 import { useAuth } from "../../auth/AuthContext.jsx";
 import CodeStep from "../../components/auth/CodeStep.jsx";
 import GoogleSection from "../../components/auth/GoogleSection.jsx";
-import MobileField from "../../components/auth/MobileField.jsx";
+import PhoneField from "../../components/checkout/PhoneField.jsx";
 import AuthLayout from "../../components/layout/AuthLayout.jsx";
 import Alert from "../../components/ui/Alert.jsx";
 import Button from "../../components/ui/Button.jsx";
@@ -13,20 +13,21 @@ import Checkbox from "../../components/ui/Checkbox.jsx";
 import PasswordChecklist from "../../components/ui/PasswordChecklist.jsx";
 import PasswordField from "../../components/ui/PasswordField.jsx";
 import TextField from "../../components/ui/TextField.jsx";
+import { buyerMobileProblem, dialOfIso } from "../../config/dialCodes.js";
 import { PRODUCT } from "../../config/product.js";
 import { emailError, matchError, nameError, onlyErrors, passwordError } from "../../config/validation.js";
 import { useChallenge } from "../../hooks/useChallenge.js";
 import { useSubmit } from "../../hooks/useSubmit.js";
 import GoogleDetailsForm, { ADULT_TEXT } from "./GoogleDetailsForm.jsx";
 
-const EMPTY = { name: "", email: "", countryCode: "+91", mobile: "", password: "", confirmPassword: "", isAdult: false };
+const empty = () => ({ name: "", email: "", iso: "IN", mobile: "", password: "", confirmPassword: "", isAdult: false });
 
 export default function SignupPage() {
   const { signIn } = useAuth();
   const { state } = useLocation();
   const [challenge, startChallenge, clearChallenge] = useChallenge("signup");
   const [google, startGoogle, clearGoogle] = useChallenge("google");
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState(empty);
   const { busy, errors, failure, run, reset } = useSubmit();
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -34,13 +35,14 @@ export default function SignupPage() {
     event.preventDefault();
     run(
       async () => {
-        const { mobile, ...rest } = form;
-        const data = await api("/auth/signup", { body: { ...rest, ...(mobile ? { mobile } : {}) } });
+        const { iso, ...rest } = form;
+        const data = await api("/auth/signup", { body: { ...rest, countryCode: dialOfIso(iso) } });
         startChallenge({ ...data, email: form.email.trim() });
       },
       onlyErrors({
         name: nameError(form.name),
         email: emailError(form.email),
+        mobile: buyerMobileProblem(dialOfIso(form.iso), form.mobile),
         password: passwordError(form.password),
         confirmPassword: matchError(form.password, form.confirmPassword),
         isAdult: form.isAdult ? "" : "Please confirm this to continue",
@@ -93,7 +95,7 @@ export default function SignupPage() {
         {failure && <Alert retryAfter={failure.retryAfter}>{failure.message}</Alert>}
         <TextField label="Your name" autoComplete="name" maxLength={80} value={form.name} onChange={set("name")} error={errors.name} />
         <TextField label="Email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" value={form.email} onChange={set("email")} error={errors.email} />
-        <MobileField countryCode={form.countryCode} onCountryCode={set("countryCode")} value={form.mobile} onChange={set("mobile")} error={errors.mobile} />
+        <PhoneField iso={form.iso} onIso={set("iso")} value={form.mobile} onChange={set("mobile")} error={errors.mobile} />
         <PasswordField label="Password" autoComplete="new-password" value={form.password} onChange={set("password")} error={errors.password} />
         <PasswordChecklist value={form.password} />
         <PasswordField label="Confirm password" autoComplete="new-password" value={form.confirmPassword} onChange={set("confirmPassword")} error={errors.confirmPassword} />

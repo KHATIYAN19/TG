@@ -23,6 +23,7 @@ import { useSubmit } from "../../hooks/useSubmit.js";
 import { rupees } from "../../lib/money.js";
 import { PRINTABLE_FINAL, printedCancelPolicy } from "../../lib/policy.js";
 import { saveOrderKey } from "../../lib/orderKeys.js";
+import { trackInitiateCheckout } from "../../lib/metaPixel.js";
 import { openPayment } from "../../payment/openPayment.js";
 
 function Quantity({ value, max, busy, onChange }) {
@@ -203,6 +204,7 @@ function Checkout() {
     setSaved("");
     run(async () => {
       let started;
+      trackInitiateCheckout({ ids: [slug], title: quote.title, value: quote.totalPaise / 100 });
       try {
         started = await checkoutApi.start({
           ...what(quote.quantity), name: form.name.trim(), email: form.email.trim(), countryCode: dial, mobile: form.mobile,

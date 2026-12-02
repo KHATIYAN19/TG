@@ -6,6 +6,7 @@ import { KidsError } from "../errors.js";
 import { buyerParcels } from "../fulfilment/buyerParcels.js";
 import { hasLiveParcels } from "../fulfilment/rules.js";
 import { countDownload, downloadsLeft, saveNames } from "./downloads.js";
+import { publicAttribution } from "../../../utils/attribution.js";
 import { orderReviews } from "../reviews.js";
 import { feeFor, isCancellable, owedPaise, refundedPaise } from "./cancellation.js";
 import { buyerBlock, buyerCancellable } from "./cartCancel.js";
@@ -179,6 +180,9 @@ export const buyerView = async (order, { account } = {}) => {
     orderId: order.orderId,
     status: order.status,
     amountPaise: order.amountPaise,
+    currency: order.currency || "INR",
+    // lets the result page report the sale to the Meta pixel (same event id as the server's Conversions API send)
+    track: order.status === "paid" && order.amountPaise > 0 && order.payment?.mode !== "test" ? { ...publicAttribution(order.attribution), consent: order.attribution?.adConsent !== false } : null,
     subtotalPaise: order.subtotalPaise ?? order.amountPaise,
     couponCode: order.coupon?.code || null,
     createdAt: order.createdAt,

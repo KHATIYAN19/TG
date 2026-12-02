@@ -24,6 +24,7 @@ import { encodeFileName } from "../../../services/storage/s3.js";
 import { getObjectStream } from "../../../services/kids/storage/index.js";
 import { zipChunks, zipSize } from "../../../utils/zipStream.js";
 import { isOrderKey, orderKey } from "../../../services/kids/orders/orderKey.js";
+import { buildAttribution } from "../../../utils/attribution.js";
 import { PRINTABLE_POLICY } from "../../../services/kids/orders/products.js";
 import { cancelByBuyer, cancelQuote } from "../../../services/kids/orders/cancellation.js";
 import { checkReturnFee, payReturnFee, quoteReturn, requestReturn, settleFeeWebhook, withdrawReturn } from "../../../services/kids/orders/returns.js";
@@ -45,6 +46,13 @@ const findMine = async (req, orderId) => {
 const claimGuestOrders = (user) =>
   user.emailVerifiedAt ? KidsOrder.updateMany({ user: null, "customer.email": user.email }, { $set: { user: user._id } }) : null;
 
+/* What the order keeps for Meta: the visitor's ad touch (cleaned), their IP and browser. Never throws. */
+const trackOf = (req, attribution) => ({
+  attribution: buildAttribution(attribution, {}),
+  ipAddress: String(req.ip || "").slice(0, 64),
+  userAgent: String(req.get?.("user-agent") || "").slice(0, 400),
+});
+
 const started = (order, checkout) => ({
   success: true,
   orderId: order.orderId,
@@ -56,13 +64,13 @@ const started = (order, checkout) => ({
 });
 
 export const startOrder = handle(async (req, res) => {
-  const { slug, gateway, phone } = createOrderSchema.parse(req.body);
+  const { slug, gateway, phone, attribution } = createOrderSchema.parse(req.body);
   const user = req.kidsUser;
   const contact = { name: user.name, email: user.email, countryCode: phone ? "+91" : user.countryCode || "+91", phone: phone || user.mobile || "" };
   // Every order needs a mobile number, here as at checkout.
   const problem = buyerMobileProblem(contact.countryCode, contact.phone);
   if (problem) throw new KidsError(400, contact.phone ? "VALIDATION_ERROR" : "PHONE_REQUIRED", problem, { issues: [{ path: "phone", message: problem }] });
-  const { order, checkout } = await createOrder({ user, slug, gateway, contact });
+  const { order, checkout } = await createOrder({ user, slug, gateway, contact, track: trackOf(req, attribution) });
   // Remember a number given at checkout, so it is asked only once.
   if (phone && !user.mobile) await KidsUser.updateOne({ _id: user._id }, { $set: { mobile: phone, countryCode: "+91" } });
   res.status(201).json(started(order, checkout));
@@ -204,10 +212,10 @@ export const quote = handle(async (req, res) => {
 });
 
 export const checkoutStart = handle(async (req, res) => {
-  const { name, email, countryCode, mobile, type, slug, format, quantity, couponCode, gateway } = checkoutSchema.parse(req.body);
+  const { name, email, countryCode, mobile, type, slug, format, quantity, couponCode, gateway, attribution } = checkoutSchema.parse(req.body);
   const user = req.kidsUser || null;
   const { order, checkout } = await createOrder({
-    user, type, slug, format, quantity, couponCode, gateway,
+    user, type, slug, format, quantity, couponCode, gateway, track: trackOf(req, attribution),
     // A signed-in buyer's order always belongs to the account email.
     contact: { name, email: user ? user.email : email, countryCode, phone: mobile },
   });
@@ -274,10 +282,10 @@ export const cartQuote = handle(async (req, res) => {
 });
 
 export const cartCheckout = handle(async (req, res) => {
-  const { name, email, countryCode, mobile, items, couponCode, gateway, expectedTotalPaise } = cartOrderSchema.parse(req.body);
+  const { name, email, countryCode, mobile, items, couponCode, gateway, expectedTotalPaise, attribution } = cartOrderSchema.parse(req.body);
   const user = req.kidsUser || null;
   const { order, checkout } = await createCartOrder({
-    user, items, couponCode, gateway, expectedTotalPaise,
+    user, items, couponCode, gateway, expectedTotalPaise, track: trackOf(req, attribution),
     contact: { name, email: user ? user.email : email, countryCode, phone: mobile },
   });
   if (user && !user.mobile) await KidsUser.updateOne({ _id: user._id }, { $set: { mobile, countryCode } });
