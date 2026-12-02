@@ -4,7 +4,9 @@ import { useRef, useState } from "react";
 import { sized } from "./evidence.jsx";
 
 /* Cases that get the dark treatment. Others keep the paper look. */
-export const NOIR_CASES = new Set(["the-neighbours"]);
+export const NOIR_CASES = new Set(["the-neighbours", "the-last-sangeet"]);
+/* Of those, the ones set at a wedding get marigolds, fairy lights and a mandala on top of the blood. */
+export const WEDDING_CASES = new Set(["the-last-sangeet"]);
 
 /* One shared roughen filter, so the stains have ragged edges instead of clean circles. */
 export function NoirDefs() {
@@ -133,5 +135,97 @@ export function ClassifiedStrip({ suspects, envelopes, photos }) {
         <span key={p}>{p}</span>
       ))}
     </p>
+  );
+}
+
+/* ---------- the wedding dressing: all decoration, aria-hidden ---------- */
+
+/* A strand of marigolds hung across the top, a few of them stained. Flowers are drawn once and repeated. */
+const BLOOMS = Array.from({ length: 26 }, (_, i) => i);
+export function Garland({ className = "" }) {
+  return (
+    <svg className={`wd-garland ${className}`} viewBox="0 0 1300 90" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <path d="M0 8 Q 325 70 650 8 T 1300 8" className="wd-thread" />
+      {BLOOMS.map((i) => {
+        const x = (i / (BLOOMS.length - 1)) * 1300;
+        const y = 8 + 34 * Math.sin(((x % 650) / 650) * Math.PI);
+        const stained = i === 5 || i === 13 || i === 20;
+        return (
+          <g key={i} transform={`translate(${x} ${y})`}>
+            <g className={`wd-bloom${stained ? " wd-bloom--blood" : ""}`} style={{ animationDelay: `${(i % 7) * 0.4}s` }}>
+              <circle r="13" className="wd-p1" />
+              <circle r="8.5" className="wd-p2" />
+              <circle r="4" className="wd-p3" />
+              <path d={`M0 12 v${14 + (i % 4) * 5}`} className="wd-tassel" />
+            </g>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/* Petals drifting down, a few dark red. */
+export function Petals() {
+  return (
+    <span className="wd-petals" aria-hidden="true">
+      {Array.from({ length: 14 }, (_, i) => (
+        <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i * 1.7) % 11}s`, animationDuration: `${11 + (i % 5) * 2.5}s` }} className={i % 4 === 3 ? "wd-petal wd-petal--red" : "wd-petal"} />
+      ))}
+    </span>
+  );
+}
+
+/* A faint mandala behind a section, drawn from rotated ellipses. */
+export function Mandala({ className = "" }) {
+  return (
+    <svg className={`wd-mandala ${className}`} viewBox="-100 -100 200 200" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="currentColor" strokeWidth="1">
+        {Array.from({ length: 16 }, (_, i) => (
+          <ellipse key={i} rx="14" ry="62" transform={`rotate(${i * 22.5})`} />
+        ))}
+        {Array.from({ length: 12 }, (_, i) => (
+          <circle key={i} r="5" cy="-78" transform={`rotate(${i * 30})`} />
+        ))}
+        <circle r="30" />
+        <circle r="92" />
+        <circle r="98" strokeDasharray="2 5" />
+      </g>
+    </svg>
+  );
+}
+
+/* A divider between sections: two small rings and a line. */
+export function RingsDivider() {
+  return (
+    <div className="wd-divider" aria-hidden="true">
+      <i />
+      <span>
+        <b />
+        <b />
+      </span>
+      <i />
+    </div>
+  );
+}
+
+/* The three things that happen in this story, taken from the case's own briefing. */
+const ACTS = [
+  { icon: "💍", kicker: "Act one", title: "The wedding", text: "Aanya weds Rohan on 14 February. At the Sangeet the groom quarrels with the bride, then drives away with his best man.", tone: "gold" },
+  { icon: "💎", kicker: "Act two", title: "The robbery", text: "The strong room at Villa Aranya is opened and emptied: ₹3.8 crore of jewellery, gone. Only a few people had the code.", tone: "plum" },
+  { icon: "🔥", kicker: "Act three", title: "The murder", text: "By dawn a black SUV is burning in an abandoned mill, with a body in the driver's seat. Whose body is it?", tone: "blood" },
+];
+export function ThreeActs() {
+  return (
+    <ol className="wd-acts">
+      {ACTS.map((a) => (
+        <li key={a.title} className={`wd-act wd-act--${a.tone}`}>
+          <span className="wd-act-icon" aria-hidden="true">{a.icon}</span>
+          <small>{a.kicker}</small>
+          <h3>{a.title}</h3>
+          <p>{a.text}</p>
+        </li>
+      ))}
+    </ol>
   );
 }

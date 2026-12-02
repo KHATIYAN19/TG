@@ -226,6 +226,18 @@
       "destination": "/api/blog?slug=:slug"
     },
     {
+      "source": "/cases",
+      "destination": "/api/cases"
+    },
+    {
+      "source": "/cases/checkout",
+      "destination": "/shell.html"
+    },
+    {
+      "source": "/cases/:slug",
+      "destination": "/api/cases?slug=:slug"
+    },
+    {
       "source": "/((?!assets/|api/).*)",
       "destination": "/shell.html"
     }

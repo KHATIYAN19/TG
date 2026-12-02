@@ -5,11 +5,13 @@ import { getShop, peekShop, messageOf } from "./api";
 import { DEFAULT_CONTENTS, STEPS, rupees, offPercent } from "./content";
 import { CaseShell, CaseCover, Difficulty, Price, Notice, HelpLine } from "./shared";
 import { sized, Heading, PinBoard, Lightbox, RedactedExhibit, SuspectFiles, PinnedQuestions, Envelopes, ClueTags } from "./evidence.jsx";
+import { caseSeo } from "./seo.js";
 import OfferBanner from "./OfferBanner.jsx";
 import { quote } from "./pricing";
-import { NOIR_CASES, NoirDefs, Splatter, DripEdge, HeroLens, LensPhoto, ClassifiedStrip } from "./noir.jsx";
+import { NOIR_CASES, WEDDING_CASES, NoirDefs, Splatter, DripEdge, HeroLens, LensPhoto, ClassifiedStrip, Garland, Petals, Mandala, RingsDivider, ThreeActs } from "./noir.jsx";
 import "./caseDetail.css";
 import "./noir.css";
+import "./wedding.css";
 
 /*
   ONE CASE, told as an investigation: hook, photos, briefing, a statement to uncover, suspects, questions,
@@ -72,6 +74,8 @@ function CaseView({ item, offer, others }) {
   }, [item?.slug]); // eslint-disable-line react-hooks/exhaustive-deps
   const [photo, setPhoto] = useState(null); // index of the picture shown full screen
   const noir = NOIR_CASES.has(item.slug);
+  const seo = caseSeo(item);
+  const wedding = WEDDING_CASES.has(item.slug);
   const checkout = `/cases/checkout?cases=${item.slug}`;
   const price = rupees(item.pricePaise);
   // older answers from the API may not carry the optional lists
@@ -96,10 +100,11 @@ function CaseView({ item, offer, others }) {
     ["mission", "Mission", item.objectives.length > 0],
     ["envelopes", "Envelopes", stages.length > 0 || peek.length > 0],
     ["get", "What you get", true],
+    ["faq", "FAQ", true],
   ].filter(([, , show]) => show);
 
   return (
-    <CaseShell title={`${item.title}: Printable mystery | Target Trek Cases`} description={item.tagline} theme={noir ? "noir" : ""}>
+    <CaseShell title={`${item.title}: Printable mystery | Target Trek Cases`} description={item.tagline} seo={seo} theme={wedding ? "noir wedding" : noir ? "noir" : ""}>
       {noir && <NoirDefs />}
       {/* ---------- the hook ---------- */}
       <header className="hm-hero cd-hero">
@@ -108,6 +113,13 @@ function CaseView({ item, offer, others }) {
             <Splatter className="nr-splat--a" />
             <Splatter className="nr-splat--b" />
             <span className="nr-dust" aria-hidden="true" />
+          </>
+        )}
+        {wedding && (
+          <>
+            <Garland />
+            <Mandala className="wd-mandala--hero" />
+            <Petals />
           </>
         )}
         <div className="cf-wrap">
@@ -192,6 +204,18 @@ function CaseView({ item, offer, others }) {
         </ul>
       </nav>
 
+      {wedding && (
+        <section className="cd-sec wd-acts-sec" aria-label="The story in three acts">
+          <Mandala className="wd-mandala--acts" />
+          <div className="cf-wrap">
+            <Heading id="wd-acts-h" kicker="One night, three crimes" title="A wedding. A robbery. A murder.">
+              Everyone came to celebrate. Someone came to disappear.
+            </Heading>
+            <ThreeActs />
+          </div>
+        </section>
+      )}
+
       {/* ---------- every picture: swipe on phones, a grid on wide screens ---------- */}
       {images.length > 0 && (
         <Section id="photos" kicker="Photos from the file" title="Look closely. What do you notice?" lead={noir ? "Move the lens over each photograph. Small things matter here." : undefined}>
@@ -214,6 +238,7 @@ function CaseView({ item, offer, others }) {
         </Section>
       )}
 
+      {wedding && <RingsDivider />}
       <Section id="case" kicker="The briefing" title="What happened" tint>
         {item.scene && <p className="cd-scene">{item.scene}</p>}
         <div className={`cd-brief${item.victim?.name ? " cd-brief--two" : ""}`}>
@@ -355,8 +380,20 @@ function CaseView({ item, offer, others }) {
         )}
       </Section>
 
+      <Section id="faq" kicker="Questions" title={`About ${item.title}`}>
+        <div className="hm-faq cd-faq">
+          {seo.faq.map(([q, a]) => (
+            <details key={q}>
+              <summary>{q}</summary>
+              <p>{a}</p>
+            </details>
+          ))}
+        </div>
+      </Section>
+
       <section className="cd-final" aria-label="Buy this case">
         {noir && <DripEdge className="nr-edge--final" />}
+        {wedding && <Garland className="wd-garland--final" />}
         <div className="cf-wrap">
           <span className="hm-stamp" aria-hidden="true">
             Case open

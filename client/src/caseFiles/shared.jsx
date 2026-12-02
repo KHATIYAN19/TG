@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Helmet } from "react-helmet-async";
 import { offPercent, rupees } from "./content";
 import { CaseHeader, CaseFooter, SUPPORT_EMAIL } from "./CaseChrome.jsx";
@@ -7,13 +8,41 @@ const FONTS =
   "https://fonts.googleapis.com/css2?family=Special+Elite&family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap";
 
 /* `theme="noir"`: the dark, blood-stained look some cases use. `barSpace`: the page has a pay bar fixed to the bottom of the phone screen, so leave room under the footer. */
-export function CaseShell({ title, description, noindex = false, barSpace = false, theme = "", children }) {
+export function CaseShell({ title, description, noindex = false, barSpace = false, theme = "", seo = null, children }) {
+  // the app shell carries the home page's own description and social tags: drop them so a case has one of each
+  useEffect(() => {
+    if (!seo) return;
+    document.head.querySelectorAll('meta[name="description"],meta[name="twitter:card"],meta[property^="og:"],link[rel="canonical"]').forEach((el) => {
+      if (!el.hasAttribute("data-rh")) el.remove();
+    });
+  }, [seo?.canonical]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className={`cf${barSpace ? " cf--bar" : ""}${theme ? ` cf--${theme}` : ""}`}>
+    <div className={`cf${barSpace ? " cf--bar" : ""}${theme ? theme.split(" ").map((t) => ` cf--${t}`).join("") : ""}`}>
       <Helmet>
-        <title>{title}</title>
-        {description && <meta name="description" content={description} />}
+        <title>{seo?.title || title}</title>
+        {(seo?.description || description) && <meta name="description" content={seo?.description || description} />}
         {noindex && <meta name="robots" content="noindex,nofollow" />}
+        {seo && !noindex && <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />}
+        {seo && <link rel="canonical" href={seo.canonical} />}
+        {seo && <meta name="keywords" content={seo.keywords} />}
+        {seo && <meta name="geo.region" content="IN" />}
+        {seo && <meta name="geo.placename" content="India" />}
+        {seo && <meta httpEquiv="content-language" content="en-IN" />}
+        {seo && <meta property="og:type" content={seo.type} />}
+        {seo && <meta property="og:site_name" content="Target Trek" />}
+        {seo && <meta property="og:locale" content="en_IN" />}
+        {seo && <meta property="og:title" content={seo.title} />}
+        {seo && <meta property="og:description" content={seo.description} />}
+        {seo && <meta property="og:url" content={seo.canonical} />}
+        {seo && <meta property="og:image" content={seo.image} />}
+        {seo && <meta property="og:image:alt" content={seo.imageAlt} />}
+        {seo && <meta name="twitter:card" content="summary_large_image" />}
+        {seo && <meta name="twitter:title" content={seo.title} />}
+        {seo && <meta name="twitter:description" content={seo.description} />}
+        {seo && <meta name="twitter:image" content={seo.image} />}
+        {seo?.price && <meta property="product:price:amount" content={seo.price} />}
+        {seo?.price && <meta property="product:price:currency" content="INR" />}
+        {seo && <script type="application/ld+json">{JSON.stringify(seo.jsonLd).replace(/</g, "\\u003c")}</script>}
         <link rel="stylesheet" href={FONTS} />
       </Helmet>
       <CaseHeader />

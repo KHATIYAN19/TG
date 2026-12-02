@@ -1,0 +1,134 @@
+/* Wedding dressing for The Last Sangeet. Sits on top of noir.css: plum and maroon instead of brown, marigold gold instead of brass.
+   Everything is scoped to .cf--wedding and the decoration is aria-hidden. */
+
+.cf--wedding {
+  --paper: #1b0f1d;
+  --card: #2a1530;
+  --line: #5a2f4c;
+  --kraft: #f0b84a;
+  --gold: #f0b84a;
+  --marigold: #f59a1c;
+  --blood: #a31620;
+  background: radial-gradient(120% 60% at 50% 0%, #4a1a3c 0%, var(--paper) 58%);
+}
+
+/* chrome */
+.cf--wedding .cf-ann { background: #3a0f2c; color: #ffd98a; border-bottom-color: #5a1a40; }
+.cf--wedding .cf-header, .cf--wedding .cd-nav { background: rgba(27,15,29,.95); border-bottom-color: #5a1a40; }
+.cf--wedding .cf-footer { background: #140a16; border-top-color: var(--gold); }
+.cf--wedding .cf-buybar { background: #1b0f1d; border-top-color: #5a1a40; }
+.cf--wedding .cd-nav a:hover, .cf--wedding .cf-crumbs a, .cf--wedding .cf-more-link a { color: var(--gold); }
+
+/* hero: warm lamp light, a plum night */
+.cf--wedding .hm-hero {
+  overflow: hidden;
+  background-color: #1b0f1d;
+  background-image:
+    radial-gradient(60% 55% at 20% 40%, rgba(245,154,28,.2), transparent 70%),
+    radial-gradient(50% 50% at 85% 25%, rgba(214,60,120,.16), transparent 70%),
+    radial-gradient(120% 90% at 50% 125%, rgba(190,30,60,.55), transparent 65%);
+  padding-top: 70px;
+}
+.cf--wedding .cd-hero h1 {
+  font-family: var(--serif);
+  color: #ffe6ad;
+  letter-spacing: .01em;
+  text-shadow: 0 0 34px rgba(245,154,28,.45), 0 2px 0 #3a0f10, 0 0 2px rgba(163,22,32,.9);
+}
+.cf--wedding .hm-flag { background: rgba(240,184,74,.1); color: var(--gold); border-color: var(--gold); box-shadow: 0 0 18px rgba(245,154,28,.3); }
+.cf--wedding .hm-flag i { background: var(--red); }
+.cf--wedding .cd-tagline { border-left-color: var(--gold); background: rgba(27,15,29,.82); color: #f4e6cf; }
+.cf--wedding .cd-place, .cf--wedding .cd-tap, .cf--wedding .cd-bb-kicker, .cf--wedding .hm-heading > p, .cf--wedding .nr-sealed { color: var(--gold); }
+.cf--wedding .nr-strip span { border-color: #6a2a4a; background: rgba(120,30,80,.22); color: #ffd98a; }
+.cf--wedding .cd-buybox { border-color: #5a2a4a; border-top-color: var(--gold); background: linear-gradient(180deg, #33193a, #241229); box-shadow: 0 0 0 1px rgba(240,184,74,.18), 0 24px 50px rgba(0,0,0,.7), 0 0 70px -10px rgba(245,154,28,.3); }
+.cf--wedding .cd-facts li { border-color: #5a2a4a; background: rgba(27,15,29,.9); }
+.cf--wedding .cf-btn { background: linear-gradient(180deg, #f7b53a, #e2870f 55%, #a85a06); color: #2a0d12; text-shadow: 0 1px rgba(255,255,255,.3); box-shadow: 0 10px 26px -8px rgba(245,154,28,.7), inset 0 1px rgba(255,255,255,.4); }
+.cf--wedding .cf-btn--ghost { background: transparent; color: var(--gold); border-color: var(--gold); text-shadow: none; box-shadow: none; }
+.cf--wedding .hm-heading > p::before { color: var(--gold); }
+.cf--wedding .hm-heading h2 { font-family: var(--serif); color: #ffe6ad; }
+.cf--wedding .cd-sec--tint { background: linear-gradient(180deg, #281430, #1c0f20); border-block-color: #3d1c3a; }
+.cf--wedding .hm-cork { background-color: #231229; }
+.cf--wedding .hm-cork .hm-heading { background: #281430; }
+.cf--wedding .hm-string path { stroke: var(--gold); filter: drop-shadow(0 0 3px rgba(245,154,28,.7)); }
+.cf--wedding .hm-photo, .cf--wedding .cd-photos li { background: #f3e4c4; }
+.cf--wedding .hm-photo::before, .cf--wedding .cd-photos li::before { background: radial-gradient(circle at 35% 35%, #ffd46a, #e2870f 60%, #6a3604); }
+.cf--wedding .cd-photos li { box-shadow: 0 18px 36px rgba(0,0,0,.8), 0 0 0 1px rgba(240,184,74,.35); }
+.cf--wedding .nr-lensphoto img { background: #12091a; }
+.cf--wedding .cd-scene { border-left-color: var(--gold); }
+.cf--wedding .hm-suspect.on, .cf--wedding .cd-mc:hover { border-color: var(--gold); box-shadow: 0 0 24px -6px rgba(245,154,28,.55); }
+.cf--wedding .cd-ticket { border-color: var(--gold); box-shadow: 0 0 60px -14px rgba(245,154,28,.45), 0 24px 40px rgba(0,0,0,.7); }
+.cf--wedding .cd-final { background: radial-gradient(60% 80% at 50% 0%, rgba(214,60,100,.45), transparent 72%), #1a0e1d; padding-top: 130px; }
+.cf--wedding .cd-final h2 { text-shadow: 0 0 30px rgba(245,154,28,.4); color: #ffe6ad; }
+.cf--wedding .hm-stamp { color: var(--gold); border-color: var(--gold); background: rgba(240,184,74,.1); box-shadow: 0 0 22px rgba(245,154,28,.35); }
+.cf--wedding .cd-more-sec { background: linear-gradient(180deg, #1b0f1d, #281430); border-top-color: #5a1a40; }
+.cf--wedding .cd-mc { border-color: #5a3a4a; background: linear-gradient(180deg, #2f1936, #231229); }
+
+/* the confidential letter becomes an invitation-yellow card with a gold border */
+.cf--wedding .cd-report { background: repeating-linear-gradient(180deg, transparent 0 31px, rgba(120,60,40,.1) 31px 32px), radial-gradient(120% 90% at 0% 0%, #fbeccb, #f0d9a4 70%, #d8b878); outline: 2px solid #b27a1d; outline-offset: -12px; }
+
+/* ---------- marigold garland ---------- */
+.wd-garland { position: absolute; left: 0; top: 0; z-index: 4; display: block; width: 100%; height: 110px; pointer-events: none; filter: drop-shadow(0 6px 6px rgba(0,0,0,.55)); }
+.wd-thread { fill: none; stroke: #3f7a3a; stroke-width: 3; }
+.wd-bloom { transform-box: fill-box; animation: wd-sway 5s ease-in-out infinite; }
+.wd-p1 { fill: #f59a1c; }
+.wd-p2 { fill: #ffbf3c; }
+.wd-p3 { fill: #d86b0a; }
+.wd-tassel { fill: none; stroke: #f0b84a; stroke-width: 2; stroke-dasharray: 3 3; }
+.wd-bloom--blood .wd-p1 { fill: #a31620; }
+.wd-bloom--blood .wd-p2 { fill: #c4141f; }
+.wd-bloom--blood .wd-p3 { fill: #5e0a10; }
+.wd-bloom--blood .wd-tassel { stroke: #a31620; }
+@keyframes wd-sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2.5deg); } }
+.wd-garland--final { top: 0; height: 80px; }
+
+/* ---------- petals ---------- */
+.wd-petals { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+.wd-petal { position: absolute; top: -20px; width: 11px; height: 16px; border-radius: 80% 0 80% 0; background: #f59a1c; opacity: 0; animation: wd-fall linear infinite; }
+.wd-petal--red { background: #a31620; }
+@keyframes wd-fall {
+  0% { transform: translate3d(0, 0, 0) rotate(0); opacity: 0; }
+  8% { opacity: .85; }
+  100% { transform: translate3d(60px, 680px, 0) rotate(420deg); opacity: 0; }
+}
+
+/* ---------- mandala ---------- */
+.wd-mandala { position: absolute; z-index: 0; pointer-events: none; color: rgba(240,184,74,.16); animation: wd-spin 120s linear infinite; }
+.wd-mandala--hero { right: -230px; top: 60px; width: 520px; color: rgba(240,184,74,.09); }
+.wd-mandala--acts { left: 50%; top: 50%; width: 760px; margin: -380px 0 0 -380px; color: rgba(240,184,74,.09); }
+@keyframes wd-spin { to { transform: rotate(360deg); } }
+
+/* ---------- three acts ---------- */
+.wd-acts-sec { position: relative; overflow: hidden; }
+.wd-acts-sec > .cf-wrap { position: relative; z-index: 1; }
+.wd-acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin: 34px 0 0; padding: 0; list-style: none; }
+.wd-act { position: relative; padding: 30px 24px 26px; border: 1px solid #6a3a5a; border-radius: 6px; background: linear-gradient(180deg, #34193c, #231229); box-shadow: 0 24px 40px -22px #000; text-align: center; }
+.wd-act::before { content: ""; position: absolute; inset: 7px; border: 1px solid rgba(240,184,74,.35); border-radius: 3px; pointer-events: none; }
+.wd-act-icon { display: grid; place-items: center; width: 64px; height: 64px; margin: -62px auto 14px; border-radius: 50%; font-size: 30px; background: #1b0f1d; border: 2px solid var(--gold); box-shadow: 0 0 24px rgba(245,154,28,.4); }
+.wd-act small { display: block; color: var(--gold); font-family: var(--type); letter-spacing: .22em; text-transform: uppercase; font-size: 12px; }
+.wd-act h3 { margin: 6px 0 10px; font-family: var(--serif); font-size: 26px; color: #ffe6ad; }
+.wd-act p { margin: 0; color: #e0d2c0; font-size: 15px; line-height: 1.65; }
+.wd-act--blood { border-color: #8a1a26; box-shadow: 0 24px 40px -22px #000, 0 0 46px -10px rgba(196,20,31,.6); }
+.wd-act--blood .wd-act-icon { border-color: var(--red); box-shadow: 0 0 24px rgba(196,20,31,.6); }
+.wd-act--blood h3 { color: #ff8a80; }
+.wd-act--blood::after { content: ""; position: absolute; right: 16px; top: 0; width: 9px; height: 46px; border-radius: 0 0 6px 6px; background: var(--blood); filter: url(#nr-rough); }
+.wd-act--plum .wd-act-icon { border-color: #d6609c; box-shadow: 0 0 24px rgba(214,96,156,.45); }
+.wd-acts-sec .hm-heading { margin-bottom: 52px; }
+
+/* ---------- rings divider ---------- */
+.wd-divider { display: flex; align-items: center; gap: 16px; max-width: 760px; margin: 0 auto; padding: 8px 20px; }
+.wd-divider i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+.wd-divider span { position: relative; width: 54px; height: 30px; }
+.wd-divider b { position: absolute; top: 0; width: 28px; height: 28px; border: 3px solid var(--gold); border-radius: 50%; box-shadow: 0 0 12px rgba(245,154,28,.5); }
+.wd-divider b:first-child { left: 0; }
+.wd-divider b:last-child { left: 20px; border-color: #e2870f; }
+
+@media (max-width: 860px) {
+  .wd-acts { grid-template-columns: 1fr; gap: 58px; }
+  .wd-mandala--hero { width: 360px; right: -140px; }
+  .wd-garland { height: 62px; }
+  .cf--wedding .hm-hero { padding-top: 56px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wd-bloom, .wd-mandala { animation: none; }
+  .wd-petals { display: none; }
+}

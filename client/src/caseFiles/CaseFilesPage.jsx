@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { getShop, peekShop, prefetchShop, messageOf } from "./api";
-import { DEFAULT_CONTENTS, STEPS, PLAY_WAYS, EVIDENCE_TYPES, TRUST_POINTS, FAQ, ORDERS_SOLD, rupees } from "./content";
+import { DEFAULT_CONTENTS, STEPS, PLAY_WAYS, EVIDENCE_TYPES, TRUST_POINTS, ORDERS_SOLD, rupees } from "./content";
 import { CaseShell, CaseCover, Difficulty, Price } from "./shared";
+import { listingSeo, SHOP_FAQ } from "./seo.js";
 import { SUPPORT_EMAIL } from "./CaseChrome.jsx";
 import OfferBanner from "./OfferBanner.jsx";
 import { sized, Heading, PinBoard, RedactedExhibit, SuspectFiles, PinnedQuestions, Envelopes, ClueTags } from "./evidence.jsx";
@@ -50,6 +51,7 @@ export default function CaseFilesPage() {
       title="Target Trek Cases: Printable mystery games"
       description="Everyone has an alibi. Someone is lying. Download a printable mystery, study the evidence and work out who did it."
       noindex={Boolean(cases && !cases.length)}
+      seo={cases?.length ? listingSeo(cases) : null}
     >
       <Hero featured={cases?.[0]} lead={lead} />
 
@@ -174,14 +176,41 @@ export default function CaseFilesPage() {
 
       <Inside lead={lead} />
 
+      <section className="hm-sec cf-seo" id="occasions" aria-labelledby="cf-seo-h">
+        <div className="cf-wrap">
+          <Heading id="cf-seo-h" kicker="Murder mystery games in India" title="A mystery for every kind of evening" />
+          <div className="cf-seo-grid">
+            <article>
+              <h3>Date night at home</h3>
+              <p>A printable mystery for couples is a screen-free date: two people, one table, one liar. Split the evidence, compare notes and see who spots the clue first.</p>
+            </article>
+            <article>
+              <h3>Game night and parties</h3>
+              <p>A ready-made murder mystery party game for two to six friends. No host and no preparation: print the case file, hand out the papers and argue it out.</p>
+            </article>
+            <article>
+              <h3>Birthdays and gifts</h3>
+              <p>A different kind of gift for mystery lovers. It is a digital gift, delivered the moment you pay, so it works even at the last minute. Print it and wrap the pages in a folder.</p>
+            </article>
+            <article>
+              <h3>Family weekends</h3>
+              <p>Spread the case on the floor and let everyone play detective. Pick a lower difficulty for a first case; every case is its own story with its own suspects.</p>
+            </article>
+          </div>
+          <p className="hm-small">
+            Each case is a printable PDF with FIRs, forensic reports, bank statements, phone chats and suspect interviews, plus a separate hints and solution file. Prices are in rupees, paid once by UPI, card or net banking. Nothing is shipped.
+          </p>
+        </div>
+      </section>
+
       <section className="hm-sec" id="faq" aria-labelledby="hm-faq-h">
         <div className="cf-wrap hm-faq-wrap">
           <Heading id="hm-faq-h" kicker="Questions?" title="Answered." />
           <div className="hm-faq">
-            {FAQ.map(([q, a]) => (
+            {SHOP_FAQ.map(([q, a]) => (
               <details key={q}>
                 <summary>{q}</summary>
-                <p>{a === "SUPPORT" ? SUPPORT_EMAIL : a}</p>
+                <p>{a}</p>
               </details>
             ))}
           </div>

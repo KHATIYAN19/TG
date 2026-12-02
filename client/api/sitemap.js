@@ -68,7 +68,7 @@ export default async function handler(req, res) {
       return { ok: false, value: [] };
     }
   };
-  const [postsR, interviewsR, projectsR, booksR] = await Promise.all([
+  const [postsR, interviewsR, projectsR, booksR, casesR] = await Promise.all([
     settle(fetchAllPosts),
     settle(fetchAllInterviews),
     settle(async () => {
@@ -79,8 +79,12 @@ export default async function handler(req, res) {
       const r = await fetchApi("/book");
       return Array.isArray(r.body?.data) ? r.body.data : [];
     }),
+    settle(async () => {
+      const r = await fetchApi("/api/case-files");
+      return Array.isArray(r.body?.data) ? r.body.data : [];
+    }),
   ]);
-  const complete = postsR.ok && interviewsR.ok && projectsR.ok && booksR.ok;
+  const complete = postsR.ok && interviewsR.ok && projectsR.ok && booksR.ok && casesR.ok;
 
   // cover images per product page (image sitemap: helps the covers rank in Google Images)
   const covers = new Map();
@@ -94,6 +98,18 @@ export default async function handler(req, res) {
 
   const urls = [
     ...STATIC_PAGES.filter((p) => !(p === "/portfolio" && projectsR.ok && !projectsR.value.length)).map((p) => `<url><loc>${SITE_URL}${p}</loc>${imageTag(p)}</url>`),
+    // Target Trek Cases: the shop, then every published case with its picture (helps Google Images)
+    ...(casesR.value.length
+      ? [
+          `<url><loc>${SITE_URL}/cases</loc><changefreq>weekly</changefreq><priority>0.8</priority>${casesR.value[0]?.cover?.url ? `<image:image><image:loc>${xmlEsc(casesR.value[0].cover.url)}</image:loc><image:title>Target Trek Cases: printable murder mystery games</image:title></image:image>` : ""}</url>`,
+          ...casesR.value.map(
+            (c) =>
+              `<url><loc>${xmlEsc(`${SITE_URL}/cases/${c.slug}`)}</loc><changefreq>weekly</changefreq><priority>0.7</priority>${
+                c.cover?.url ? `<image:image><image:loc>${xmlEsc(c.cover.url)}</image:loc><image:title>${xmlEsc(`${c.title}: printable murder mystery game`)}</image:title></image:image>` : ""
+              }</url>`
+          ),
+        ]
+      : []),
     ...postsR.value
       .filter((p) => !p.seo?.noIndex)
       .map((p) => {

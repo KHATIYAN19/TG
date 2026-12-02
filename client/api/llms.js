@@ -62,6 +62,14 @@ export default async function handler(req, res) {
     /* optional */
   }
 
+  let cases = [];
+  try {
+    const r = await fetchApi("/api/case-files");
+    cases = r.body?.data || [];
+  } catch {
+    /* optional */
+  }
+
   const lines = [
     `# ${SITE_NAME}`,
     "",
@@ -87,6 +95,13 @@ export default async function handler(req, res) {
     `- [All ebooks](${SITE_URL}/books)`,
     `- [Bundle offers: buy multiple ebooks and save](${SITE_URL}/books/bundle-offers): Build your own bundle of Target Trek ebooks (system design, Java, Spring Boot, SQL, AWS, GCP, GenAI, OS, networks) in one order at a discount. Offer types include a fixed bundle price, percentage or flat amount off, a per-book price, buy X get Y free and tiered discounts. Pay once in INR (UPI, cards, net banking, wallets); every PDF is available instantly and emailed. Coupons can't be combined with bundles; purchases are final except double payments or genuine payment issues.`,
     ...bookLines(books),
+    "",
+    "## Target Trek Cases: printable murder mystery games",
+    `- [Target Trek Cases](${SITE_URL}/cases): Printable murder mystery games to download, made for India. Each case is a PDF case file (FIRs, forensic and post-mortem reports, bank statements, phone and chat records, suspect interviews, photographs) plus a separate hints and solution PDF. Players study the evidence, test alibis and name the culprit. For date night, game night, birthdays, family weekends and as an instant digital gift. Most cases are for 2-6 players, take 2-4 hours and are for ages 16+. Priced in INR, paid once by UPI, cards or net banking; downloads are instant and nothing is shipped. A multi-case offer (for example buy three, get one free) appears on the page when active. Support: supporttargettrek@gmail.com.`,
+    ...cases.map(
+      (c) =>
+        `- [${c.title}](${SITE_URL}/cases/${c.slug}): ${c.tagline} ${[c.place && `Set at ${c.place}`, c.players && `${c.players} players`, c.duration, c.age && `ages ${c.age}`, c.levelName && `${c.levelName} difficulty`, c.pricePaise > 0 && `${inr(c.pricePaise / 100)}${c.mrpPaise > c.pricePaise ? ` (list price ${inr(c.mrpPaise / 100)})` : ""}`].filter(Boolean).join(", ")}.`
+    ),
     "",
     "## Memories: interactive greeting pages",
     `- [Memories](${SITE_URL}/memories): Make an interactive page for a birthday, proposal, anniversary, apology, thank you or Christmas, and share it as one link. Add a message, photos, videos and your own voice; the receiver opens it in any browser with no app or sign-up and can reply. Built for India: priced in INR, paid once with UPI, cards or netbanking (people abroad pay through Gumroad). Pages stay online for a limited time (30 days by default), can be public or locked with a PIN, and show the owner when and how they were opened. Six templates: birthday, proposal, anniversary, sorry, thank you, Christmas.`,

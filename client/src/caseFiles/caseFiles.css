@@ -170,3 +170,16 @@
 .cf-conf { position: relative; overflow: hidden; }
 .cf-conf::before { content: "CONFIDENTIAL"; position: absolute; right: -26px; top: 20px; transform: rotate(18deg); font-family: var(--type); color: rgba(207,47,42,.13); font-size: 42px; letter-spacing: .2em; pointer-events: none; z-index: 0; }
 .cf-conf:not(.hm-case) > * { position: relative; z-index: 1; }
+
+/* the "mystery for every evening" block on /cases */
+.cf-seo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 24px 0 14px; }
+.cf-seo-grid article { padding: 20px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.cf-seo-grid h3 { margin: 0 0 8px; font-size: 18px; }
+.cf-seo-grid p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+@media (max-width: 900px) { .cf-seo-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .cf-seo-grid { grid-template-columns: 1fr; } }
+.cd-faq { max-width: 760px; }
+.cf--noir .cf-seo-grid article { background: var(--card); border-color: #3a2424; }
+.cf--noir .hm-faq details { background: var(--card); border-color: #3a2424; }
+.cf--noir .hm-faq summary { color: #f5ead6; }
+.cf--noir .hm-faq details p { color: #cbbfae; }
