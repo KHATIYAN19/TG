@@ -85,7 +85,7 @@ const inTurns = async (items, size, work) => {
   return results;
 };
 
-const SINGLE = [["media", "cover", ["cover"]], ["media", "backCover", ["cover", "gallery"]], ["media", "preview", ["preview"]]];
+const SINGLE = [["media", "cover", ["cover", "gallery"]], ["media", "backCover", ["cover", "gallery"]], ["media", "preview", ["preview"]]];
 
 /* All assets a document currently holds. */
 export const assetsOf = (doc) =>
