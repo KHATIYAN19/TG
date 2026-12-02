@@ -55,7 +55,7 @@ export default function CaseCheckoutPage() {
     if (problem) problemBox.current?.scrollIntoView({ block: "center" });
   }, [problem]);
 
-  /* With the keyboard open, bring the field being typed in to the top of the screen, and hide the fixed pay bar (it would sit on the form). */
+  /* With the keyboard open, bring the field being typed in to the top of the screen, (the pay bar stays visible, just compact). */
   const onFormFocus = (event) => {
     if (!event.target.matches?.("input")) return;
     clearTimeout(typingTimer.current);
@@ -361,8 +361,8 @@ export default function CaseCheckoutPage() {
       </div>
 
       {/* Phones: always on screen, however far the page is scrolled. Submitting runs the same checks. */}
-      {count > 0 && !typing && (
-        <div className="co-bar">
+      {count > 0 && (
+        <div className={`co-bar${typing ? " co-bar--typing" : ""}`}>
           <p aria-live="polite">
             <strong>{rupees(price.totalPaise)}</strong>
             <span>
