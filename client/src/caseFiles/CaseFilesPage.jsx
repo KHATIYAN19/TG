@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { shopHttp, messageOf } from "./api";
-import { DEFAULT_CONTENTS, STEPS, rupees } from "./content";
+import { DEFAULT_CONTENTS, STEPS, PLAY_WAYS, EVIDENCE_TYPES, TRUST_POINTS, FAQ, ORDERS_SOLD, rupees } from "./content";
 import { CaseShell, CaseCover, Difficulty, Price } from "./shared";
 import { SUPPORT_EMAIL } from "./CaseChrome.jsx";
 import OfferBanner from "./OfferBanner.jsx";
@@ -51,29 +51,17 @@ export default function CaseFilesPage() {
     >
       <Hero featured={cases?.[0]} lead={lead} />
 
-      <ul className="hm-tape" aria-label="What you work with">
-        {["Witness statements", "Phone chats", "CCTV stills", "Maps and plans", "Receipts", "Secret codes", "Alibis"].map((word) => (
-          <li key={word}>{word}</li>
+      <ul className="hm-trust" aria-label="Why people like it">
+        {TRUST_POINTS.map(([icon, text]) => (
+          <li key={text}>
+            <span aria-hidden="true">{icon}</span> {text}
+          </li>
         ))}
       </ul>
 
-      {lead?.exhibit?.lines?.length > 0 && <Statement lead={lead} />}
-      {lead?.suspects?.length > 0 && <Suspects lead={lead} />}
-
-      {lead?.objectives?.length > 0 && (
-        <section className="hm-sec hm-cork" aria-labelledby="hm-q-h">
-          <div className="cf-wrap">
-            <Heading id="hm-q-h" kicker="Pinned to the board" title="Questions nobody has answered">
-              Crack all of them before you open the solution.
-            </Heading>
-            <PinnedQuestions questions={lead.objectives} />
-          </div>
-        </section>
-      )}
-
       <section className="hm-sec" id="cases" aria-labelledby="hm-cases-h">
         <div className="cf-wrap">
-          <Heading id="hm-cases-h" kicker="On the desk" title={cases?.length === 1 ? "The open case" : "Open cases"}>
+          <Heading id="hm-cases-h" kicker="Where most detectives start" title={cases?.length === 1 ? "The open case" : "Open cases"}>
             Pick a file. Nobody has told you the ending yet.
           </Heading>
           {error ? (
@@ -93,8 +81,8 @@ export default function CaseFilesPage() {
             <>
               {cases.length > 1 && <OfferBanner offer={shop.offer} />}
               <ul className={`hm-cases${cases.length === 1 ? " hm-cases--one" : cases.length === 2 ? " hm-cases--two" : ""}`}>
-                {cases.map((item) => (
-                  <CaseCard key={item.slug} item={item} />
+                {cases.map((item, i) => (
+                  <CaseCard key={item.slug} item={item} bestseller={i === 0} />
                 ))}
               </ul>
             </>
@@ -102,7 +90,38 @@ export default function CaseFilesPage() {
         </div>
       </section>
 
-      <Inside lead={lead} />
+      <section className="hm-sec hm-tint" aria-labelledby="hm-file-h">
+        <div className="cf-wrap">
+          <Heading id="hm-file-h" kicker="What's in the case file?" title="Real evidence. You just print it.">
+            Every case is built from the kind of material an investigator would actually get.
+          </Heading>
+          <ul className="hm-evtypes">
+            {EVIDENCE_TYPES.map(([icon, label]) => (
+              <li key={label}>
+                <span aria-hidden="true">{icon}</span>
+                {label}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="hm-sec" aria-labelledby="hm-play-h">
+        <div className="cf-wrap">
+          <Heading id="hm-play-h" kicker="Who is it for?" title="Play it your way">
+            One case, any table. Everyone reads a different piece of the file.
+          </Heading>
+          <ul className="hm-play">
+            {PLAY_WAYS.map(([icon, title, text]) => (
+              <li key={title} className="cf-conf">
+                <span aria-hidden="true">{icon}</span>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
 
       <section className="hm-sec" id="how" aria-labelledby="hm-how-h">
         <div className="cf-wrap">
@@ -118,30 +137,62 @@ export default function CaseFilesPage() {
         </div>
       </section>
 
-      <section className="hm-sec hm-tint" aria-labelledby="hm-know-h">
-        <div className="cf-wrap">
-          <Heading id="hm-know-h" kicker="Before you start" title="Good to know" />
-          <ul className="hm-know">
-            {[
-              ["📄", "Two PDFs for each case", "The case file, and a separate file with hints and the solution."],
-              ["⚡", "Download after payment", "A private link also goes to your email. Nothing is shipped."],
-              ["🙅", "No account needed", "Your name, email and mobile number are enough."],
-              ["🖨️", "Print it at home", "Spread the pages on a table and compare the clues side by side."],
-              ["💳", "Pay your way", "UPI, cards or net banking."],
-              ["✉️", "Help when you need it", SUPPORT_EMAIL],
-            ].map(([icon, title, text]) => (
-              <li key={title}>
-                <span aria-hidden="true">{icon}</span>
-                <div>
-                  <h3>{title}</h3>
-                  <p>{text}</p>
-                </div>
-              </li>
+      <section className="hm-sec hm-tint" aria-labelledby="hm-happy-h">
+        <div className="cf-wrap hm-happy cf-conf">
+          <div className="hm-happy-num" aria-hidden="true">
+            {ORDERS_SOLD}
+            <small>orders solved</small>
+          </div>
+          <div>
+            <p className="hm-stars" aria-hidden="true">
+              ★★★★★
+            </p>
+            <h2 id="hm-happy-h">{ORDERS_SOLD} order delivered, and the detectives are happy</h2>
+            <p>
+              Real people have already printed a case, spread it across a table and argued over who did it. Yours could be
+              next.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {lead?.exhibit?.lines?.length > 0 && <Statement lead={lead} />}
+      {lead?.suspects?.length > 0 && <Suspects lead={lead} />}
+
+      {lead?.objectives?.length > 0 && (
+        <section className="hm-sec hm-cork" aria-labelledby="hm-q-h">
+          <div className="cf-wrap">
+            <Heading id="hm-q-h" kicker="Pinned to the board" title="Questions nobody has answered">
+              Crack all of them before you open the solution.
+            </Heading>
+            <PinnedQuestions questions={lead.objectives} />
+          </div>
+        </section>
+      )}
+
+      <Inside lead={lead} />
+
+      <section className="hm-sec" id="faq" aria-labelledby="hm-faq-h">
+        <div className="cf-wrap hm-faq-wrap">
+          <Heading id="hm-faq-h" kicker="Questions?" title="Answered." />
+          <div className="hm-faq">
+            {FAQ.map(([q, a]) => (
+              <details key={q}>
+                <summary>{q}</summary>
+                <p>{a === "SUPPORT" ? SUPPORT_EMAIL : a}</p>
+              </details>
             ))}
-          </ul>
+          </div>
           <p className="hm-small">
             All sales are final for digital downloads. See our <Link to="/refund-policy">Refund Policy</Link>.
           </p>
+        </div>
+      </section>
+
+      <section className="hm-vision" aria-label="Our promise">
+        <div className="cf-wrap">
+          <p className="hm-kicker-q">Entertainment that makes you think</p>
+          <p className="hm-quote">Sharpen your observation. Challenge your mind. Uncover the truth.</p>
         </div>
       </section>
 
@@ -150,7 +201,7 @@ export default function CaseFilesPage() {
           <span className="hm-stamp" aria-hidden="true">
             Case open
           </span>
-          <h2 id="hm-final-h">{lead?.buyLine || "The truth is in the file. Can you find it?"}</h2>
+          <h2 id="hm-final-h">{lead?.buyLine || "The file is waiting. Solve your first case."}</h2>
           {lead ? (
             <Link className="cf-btn hm-big" to={casePath}>
               Open the case
@@ -169,11 +220,11 @@ export default function CaseFilesPage() {
 function Hero({ featured, lead }) {
   const photos = lead?.images?.length ? lead.images.slice(0, 3) : featured?.cover ? [featured.cover] : [];
   return (
-    <header className="hm-hero">
+    <header className="hm-hero cf-conf">
       <div className="cf-wrap hm-hero-grid">
         <div className="hm-hero-text">
           <p className="hm-flag">
-            <i aria-hidden="true" /> A mystery you solve yourself
+            <i aria-hidden="true" /> Confidential · Case file
           </p>
           <h1>
             Everyone has an alibi. <em>Someone is lying.</em>
@@ -204,6 +255,9 @@ function Hero({ featured, lead }) {
               How it works
             </a>
           </div>
+          <p className="hm-proof">
+            <span aria-hidden="true">★★★★★</span> <b>{ORDERS_SOLD} order sold</b> · loved by our first detectives
+          </p>
         </div>
 
         <PinBoard
@@ -247,17 +301,22 @@ function Suspects({ lead }) {
   );
 }
 
-function CaseCard({ item }) {
+function CaseCard({ item, bestseller = false }) {
+  const tone = item.level <= 2 ? "easy" : item.level <= 3 ? "med" : "hard";
   return (
-    <li className="hm-case">
+    <li className="hm-case cf-conf">
       <div className="hm-case-pic">
         <CaseCover item={item.cover ? { ...item, cover: { ...item.cover, url: sized(item.cover.url, 640) } } : item} />
+        {bestseller && <span className="hm-best">★ Bestseller</span>}
+        {item.caseNumber && <span className="hm-case-no">Case {item.caseNumber}</span>}
         <span className="hm-stamp" aria-hidden="true">
           Unsolved
         </span>
       </div>
       <div className="hm-case-body">
-        <Difficulty item={item} />
+        <span className={`hm-lvl hm-lvl--${tone}`}>
+          <Difficulty item={item} />
+        </span>
         <h3>
           <Link to={`/cases/${item.slug}`}>{item.title}</Link>
         </h3>
@@ -269,10 +328,12 @@ function CaseCard({ item }) {
               <li key={chip}>{chip}</li>
             ))}
         </ul>
-        <Price item={item} />
-        <span className="cf-btn cf-btn--block" aria-hidden="true">
-          Read the case
-        </span>
+        <div className="hm-case-foot">
+          <Price item={item} />
+          <span className="cf-btn" aria-hidden="true">
+            Open case →
+          </span>
+        </div>
       </div>
     </li>
   );

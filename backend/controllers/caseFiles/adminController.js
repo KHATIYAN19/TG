@@ -241,7 +241,7 @@ export const savePrice = async (req, res) => {
 /* ---------- orders ---------- */
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const adminOrder = (o) => {
-  const { accessNonce, attribution, ...rest } = o.toObject ? o.toObject() : o;
+  const { accessNonce, attribution, checkout, ...rest } = o.toObject ? o.toObject() : o;
   return { ...rest, items: itemsOf(rest) };
 };
 

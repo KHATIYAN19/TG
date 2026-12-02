@@ -7,7 +7,7 @@
 
 .co-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
 .co-main, .co-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
-.co-card { padding: 18px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); box-shadow: 0 6px 18px rgba(33,28,23,.06); }
+.co-card { padding: 18px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); box-shadow: 0 6px 18px rgba(60,40,10,.06); }
 .cf .co-card h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 14px; font-size: 21px; }
 .co-card h2 small { color: var(--muted); font-family: Inter, system-ui, sans-serif; font-size: 13px; font-weight: 600; }
 .co-muted { color: var(--muted); font-size: 14px; }
@@ -18,7 +18,7 @@
 .co-line { display: grid; grid-template-columns: 68px minmax(0, 1fr); gap: 14px; padding: 12px 0; }
 .co-line:first-child { padding-top: 0; }
 .co-line + .co-line { border-top: 1px dashed var(--line); }
-.co-pic { width: 68px; height: 85px; overflow: hidden; border-radius: 8px; box-shadow: 0 4px 10px rgba(33,28,23,.2); }
+.co-pic { width: 68px; height: 85px; overflow: hidden; border-radius: 8px; box-shadow: 0 4px 10px rgba(60,40,10,.2); }
 .co-pic img { width: 100%; height: 100%; object-fit: cover; }
 .co-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
 .co-text > a, .co-text > strong { font-family: var(--serif); font-size: 16px; font-weight: 700; }
@@ -37,7 +37,7 @@
 
 .co-offer { margin: 6px 0 2px; padding: 12px 14px; border: 1.5px dashed #d9a520; border-radius: 12px; background: #fff3cf; font-size: 14px; }
 .co-offer--won { border-color: #6fb587; background: #e8f5ec; color: #14532a; }
-.co-offer i { display: block; height: 7px; margin-top: 8px; overflow: hidden; border-radius: 7px; background: rgba(33,28,23,.12); }
+.co-offer i { display: block; height: 7px; margin-top: 8px; overflow: hidden; border-radius: 7px; background: rgba(60,40,10,.12); }
 .co-offer i b { display: block; height: 100%; background: var(--red); transition: width .25s; }
 .co-offer--won i b { background: #1c6b34; }
 
@@ -46,7 +46,7 @@
 .co-field:first-child { margin-top: 0; }
 .co-field label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 700; }
 .co-input { display: flex; overflow: hidden; border: 1.5px solid #cbbd9f; border-radius: 12px; background: #fff; }
-.co-input:focus-within { border-color: var(--red); box-shadow: 0 0 0 3px rgba(163,38,29,.16); }
+.co-input:focus-within { border-color: var(--red); box-shadow: 0 0 0 3px rgba(207,47,42,.16); }
 .co-input > span { display: grid; place-items: center; padding: 0 12px; border-right: 1px solid var(--line); background: #faf6ec; color: var(--muted); font-weight: 700; }
 .co-input input { flex: 1; width: 100%; min-width: 0; min-height: 52px; padding: 0 14px; border: 0; background: transparent; color: var(--ink); font-size: 16px; outline: none; }
 .co-input input::placeholder { color: #a99f8d; }
@@ -64,7 +64,7 @@
 .co-summary .co-total { align-items: baseline; margin-top: 8px; padding-top: 14px; border-top: 1px dashed #cbbd9f; font-size: 17px; font-weight: 800; }
 .co-total dd { font-family: var(--serif); font-size: 30px; line-height: 1.2; }
 .co-summary .co-paybtn { display: none; } /* phones use the fixed bar */
-.co-paybtn { min-height: 56px; border-radius: 12px; font-size: 18px; box-shadow: 0 10px 22px rgba(163,38,29,.28); }
+.co-paybtn { min-height: 56px; border-radius: 12px; font-size: 18px; box-shadow: 0 10px 22px rgba(207,47,42,.28); }
 /* what you get and how you pay: small lines, so the summary stays short */
 .co-points { margin: 4px 0 0; padding: 0; list-style: none; color: #1c6b34; font-size: 13px; font-weight: 700; line-height: 1.5; }
 .co-points li { position: relative; padding: 2px 0 2px 18px; }
@@ -75,7 +75,7 @@
 .co-legal a { color: var(--red); text-decoration: underline; }
 
 /* the phone's pay bar: fixed to the screen, so it is there at every scroll position */
-.co-bar { position: fixed; right: 0; bottom: 0; left: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--card); box-shadow: 0 -8px 22px rgba(33,28,23,.16); }
+.co-bar { position: fixed; right: 0; bottom: 0; left: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--card); box-shadow: 0 -8px 22px rgba(60,40,10,.16); }
 .co-bar p { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .co-bar strong { font-size: 22px; line-height: 1.2; }
 .co-bar span { color: var(--muted); font-size: 12px; }

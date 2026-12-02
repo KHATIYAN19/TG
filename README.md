@@ -645,6 +645,8 @@ webhooks. For Memories you can set `MEMORY_ALLOW_MOCK_PAYMENTS=true` locally.
 - Each case sells exactly two PDFs, **Case file** and **Hints & solution**; both are needed to publish.
 - PDFs are uploaded from the browser to private S3 under `case-files/pdf/` (up to 100 MB; needs the S3 CORS rule), or added
   as an `https` link. A link is handed to buyers as it is.
+- **Retry payment** on that page (`POST …/orders/:id/retry`) reopens the same gateway order, so it can't be paid twice. The
+  gateway is checked first; retry is offered for 23 hours while the cases are still on sale.
 - The buyer's page is `/cases/order/:orderId?token=…`. The server unlocks it only after the gateway confirms the
   payment and amount. A job in the backend re-checks open orders and retries unsent emails every 5 minutes.
 - Case emails are sent **directly**, not through the SQS mail queue: an order shows "sent" only when a provider accepted it.

@@ -17,6 +17,8 @@ const caseOrderSchema = new mongoose.Schema(
     gateway: { type: String, required: true }, // fixed at creation: always checked on this gateway
     mode: { type: String, default: "" }, // "test" | "live"
     gatewayOrderId: { type: String, default: "", index: true },
+    // What the browser needs to reopen THIS gateway order for a retry (public key / session id, never a secret).
+    checkout: mongoose.Schema.Types.Mixed,
     paymentId: { type: String, default: "" },
     method: { type: String, default: "" },
 

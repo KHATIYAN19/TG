@@ -14,7 +14,7 @@ function Logo() {
         <b>
           Target<em>Trek</em>
         </b>
-        <i>Cases</i>
+        <i>Confidential</i>
       </span>
     </Link>
   );

@@ -4,7 +4,7 @@ import { CaseHeader, CaseFooter, SUPPORT_EMAIL } from "./CaseChrome.jsx";
 import "./caseFiles.css";
 
 const FONTS =
-  "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=Special+Elite&display=swap";
+  "https://fonts.googleapis.com/css2?family=Special+Elite&family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap";
 
 /* `barSpace`: the page has a pay bar fixed to the bottom of the phone screen, so leave room under the footer. */
 export function CaseShell({ title, description, noindex = false, barSpace = false, children }) {

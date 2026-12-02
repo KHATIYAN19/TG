@@ -17,6 +17,7 @@ import { accessToken, tokenMatches, reconcileOrder, orderLink } from "../../serv
     GET  /api/case-files/:slug                    one published case
     POST /api/case-files/orders                   {slugs, name, email, phone, expectedTotalPaise?} start one payment for them all
     POST /api/case-files/orders/:id/status        {token, payload?}  ask the gateway, return the order
+    POST /api/case-files/orders/:id/retry         {token}  reopen the same payment after a failure
     POST /api/case-files/orders/:id/download      {token, fileId}    a short-lived link to one file
     ALL  /api/case-files/payments/return          Cashfree sends the buyer back here
     POST /api/case-files/payments/webhook/:gw     raw body (mounted in index.js)
@@ -127,6 +128,7 @@ export const createOrder = async (req, res) => {
 
     order.gatewayOrderId = payment.gatewayOrderId;
     order.mode = payment.mode;
+    order.checkout = payment.checkout;
     await order.save();
 
     return res.status(201).json({ success: true, data: { orderId: order.orderId, token, gateway, checkout: payment.checkout } });
@@ -154,9 +156,25 @@ const casesOf = async (order) => {
   return itemsOf(order).map((item) => ({ item, current: byId.get(String(item.caseId)) }));
 };
 
+/*
+  A retry reopens the SAME gateway order. The gateway lets an order be paid once, so retrying can't charge twice
+  (a second order could). Only for recent orders: after a day the background job stops watching them, and prices may
+  have moved on.
+*/
+const RETRY_WINDOW_MS = 23 * 60 * 60 * 1000;
+const NEVER_RETRY = new Set(["CREATE_FAILED", "AMOUNT_MISMATCH", "CURRENCY_MISMATCH"]);
+const retryable = (order, cases) =>
+  order.status !== "PAID" &&
+  Boolean(order.checkout && order.gatewayOrderId) &&
+  !NEVER_RETRY.has(order.failureReason) &&
+  Date.now() - order.createdAt.getTime() < RETRY_WINDOW_MS &&
+  cases.every(({ current }) => current?.status === "published");
+
 const orderView = async (order, progress) => {
   const unlocked = order.status === "PAID" && !order.blocked;
+  const cases = await casesOf(order);
   return {
+    canRetry: retryable(order, cases) && progress !== "processing",
     orderId: order.orderId,
     status: order.status,
     progress: order.status === "PENDING" ? progress || "none" : undefined,
@@ -165,8 +183,10 @@ const orderView = async (order, progress) => {
     subtotalPaise: order.subtotalPaise || order.amountPaise,
     discountPaise: order.discountPaise || 0,
     email: maskEmail(order.buyer.email),
-    cases: (await casesOf(order)).map(({ item, current }) => ({
+    cases: cases.map(({ item, current }) => ({
       title: item.title,
+      cover: current?.images?.[0]?.url || "",
+      tone: current?.tone || "",
       slug: current?.status === "published" ? current.slug : null,
       pricePaise: item.pricePaise,
       files: unlocked ? (current?.files || []).map((f) => ({ id: String(f._id), kind: f.kind, title: f.title, size: f.size, external: f.source === "link" })) : [],
@@ -188,6 +208,29 @@ export const orderStatus = async (req, res) => {
   }
   res.set("Cache-Control", "no-store");
   return res.json({ success: true, data: await orderView(order, progress) });
+};
+
+export const retryPayment = async (req, res) => {
+  let order = await findOwnOrder(req);
+  if (!order) return res.status(404).json(NOT_FOUND);
+  res.set("Cache-Control", "no-store");
+
+  // Never reopen a payment without first asking the gateway whether it already went through.
+  let progress;
+  try {
+    ({ order, progress } = await reconcileOrder(order));
+  } catch (error) {
+    console.error("[case-files] retry check failed:", error?.detail || error?.message || error);
+    return res.status(503).json({ success: false, code: "CHECK_FAILED", message: "We couldn't check your last payment just now. Please wait a minute and try again." });
+  }
+  if (order.status === "PAID") return res.json({ success: true, data: { status: "PAID" } });
+  if (progress === "processing") {
+    return res.status(409).json({ success: false, code: "PAYMENT_PROCESSING", message: "Your bank is still confirming the last payment. Please don't pay again yet." });
+  }
+  if (!retryable(order, await casesOf(order))) {
+    return res.status(409).json({ success: false, code: "RETRY_UNAVAILABLE", message: "This payment can't be reopened. Please start a new checkout." });
+  }
+  return res.json({ success: true, data: { status: "RETRY", gateway: order.gateway, checkout: order.checkout } });
 };
 
 export const downloadFile = async (req, res) => {

@@ -11,6 +11,7 @@ export const shopRouter = express.Router();
 shopRouter.all("/payments/return", PB.payVerifyHourly, shop.paymentReturn);
 shopRouter.post("/orders", PB.payCreateHourly, PB.payCreateDaily, shop.createOrder);
 shopRouter.post("/orders/:orderId/status", PB.payStatusTenMin, shop.orderStatus);
+shopRouter.post("/orders/:orderId/retry", PB.payVerifyHourly, shop.retryPayment);
 shopRouter.post("/orders/:orderId/download", PB.payStatusTenMin, shop.downloadFile);
 shopRouter.get("/", shop.listCases);
 shopRouter.get("/:slug", shop.getCase);

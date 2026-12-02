@@ -530,6 +530,54 @@ await test("PAYMENT_GATEWAY decides who takes the payment, and checkout is told 
   assert.deepEqual([cleared.body.data.gateway, cleared.body.data.saved], [before, false]);
 });
 
+await test("retry reopens the same payment, never a second one, and never after it was paid", async () => {
+  const retry = (o, token = o.token) => request("POST", `/api/case-files/orders/${o.orderId}/retry`, { body: { token } });
+  const slugs = (await request("GET", "/api/case-files")).body.data.slice(0, 1).map((c) => c.slug);
+  const fresh = async () => (await request("POST", "/api/case-files/orders", { body: { ...buyer, slugs } })).body.data;
+
+  const o = await fresh();
+  const gid = (await row(o)).gatewayOrderId;
+  rzpPay(gid, { status: "failed" }); // the first attempt is declined
+  assert.equal((await status(o)).body.data.canRetry, true);
+  assert.equal((await retry(o, "wrong")).status, 404);
+  const orders = await CaseOrder.countDocuments();
+  const gatewayOrders = gateway.orders.size;
+  const again = await retry(o);
+  assert.equal(again.body.data.status, "RETRY", again.text);
+  assert.equal(again.body.data.checkout.orderId, gid);
+  assert.equal(again.body.data.checkout.amount, o.checkout.amount);
+  assert.deepEqual([await CaseOrder.countDocuments(), gateway.orders.size], [orders, gatewayOrders], "no new order anywhere");
+  assert.ok(!/secret/i.test(again.text));
+
+  gateway.down = true;
+  assert.equal((await retry(o)).body.code, "CHECK_FAILED", "unsure whether it was paid: don't reopen");
+  gateway.down = false;
+
+  rzpPay(gid); // it had gone through after all
+  const paid = await retry(o);
+  assert.deepEqual(paid.body.data, { status: "PAID" }, "a paid order is never reopened");
+  assert.equal((await status(o)).body.data.canRetry, false);
+
+  const old = await fresh();
+  await CaseOrder.collection.updateOne({ orderId: old.orderId }, { $set: { createdAt: new Date(Date.now() - 24 * 3600_000) } });
+  assert.equal((await retry(old)).body.code, "RETRY_UNAVAILABLE");
+  assert.equal((await status(old)).body.data.canRetry, false);
+
+  const cheap = await fresh();
+  rzpPay((await row(cheap)).gatewayOrderId, { amount: 100 });
+  assert.equal((await retry(cheap)).body.code, "RETRY_UNAVAILABLE", "a wrong-amount order is for support, not a retry");
+
+  assert.ok(!(await asAdmin("GET", "/orders")).text.includes('"checkout"'));
+
+  // Cashfree: the same session is handed back
+  await asAdmin("PUT", "/settings", { gateway: "cashfree" });
+  const cf = await fresh();
+  gateway.orders.get(cf.orderId).payments.push({ cf_payment_id: 9, payment_status: "FAILED", payment_amount: cf.checkout.amount || 399, payment_currency: "INR" });
+  const cfAgain = await retry(cf);
+  assert.deepEqual(cfAgain.body.data.checkout, cf.checkout, cfAgain.text);
+  await asAdmin("PUT", "/settings", { gateway: "" });
+});
+
 await test("sample cases arrive as drafts, once", async () => {
   assert.equal((await asAdmin("POST", "/samples")).body.data.added, 3);
   assert.equal((await asAdmin("POST", "/samples")).body.data.added, 0);

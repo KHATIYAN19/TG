@@ -10,7 +10,7 @@ import { CaseShell, Notice, HelpLine } from "./shared";
 import "./checkout.css";
 
 /* A full page load on purpose: the address carries the buyer's private token, and trackers check it only when a page loads. */
-const openOrder = (orderId, token) => window.location.assign(`/cases/order/${encodeURIComponent(orderId)}?token=${token}`);
+const openOrder = (orderId, token, failed = false) => window.location.assign(`/cases/order/${encodeURIComponent(orderId)}?token=${token}${failed ? "&failed=1" : ""}`);
 
 const FIELDS = [
   {
@@ -160,11 +160,9 @@ export default function CaseCheckoutPage() {
         },
       });
       if (result.status === "redirect") return; // leaving this page: stay busy
-      setProblem(
-        result.status === "failed"
-          ? `Payment failed: ${result.message} You can try again.`
-          : "The payment window was closed before the payment finished. You can try again."
-      );
+      // A failed payment gets its own page, with a Retry button that reopens this same payment.
+      if (result.status === "failed") return openOrder(orderId, token, true);
+      setProblem("The payment window was closed before the payment finished. You can try again.");
     } catch (error) {
       const code = error.response?.data?.code;
       if (code === "PRICE_CHANGED" || code === "CASE_UNAVAILABLE") await load(true);

@@ -1,12 +1,13 @@
 /* Target Trek Cases. Light "paper and ink" detective look; everything is scoped under .cf */
 .cf {
-  --paper: #f6f1e7;
-  --card: #fffdf8;
-  --ink: #211c17;
-  --muted: #5f564b;
-  --line: #ddd2bd;
-  --red: #a3261d;
-  --serif: "Playfair Display", Georgia, serif;
+  --paper: #f1e5cc;
+  --card: #f8f0de;
+  --ink: #1f1a14;
+  --muted: #6b5b44;
+  --line: #cdb88f;
+  --red: #cf2f2a;
+  --serif: Oswald, Impact, sans-serif;
+  --kraft: #7a5a2b;
   --type: "Special Elite", "Courier New", monospace;
   background: var(--paper);
   color: var(--ink);
@@ -14,8 +15,8 @@
   font-family: Inter, system-ui, sans-serif;
   line-height: 1.6;
 }
-.cf h1, .cf h2, .cf h3 { font-family: var(--serif); line-height: 1.2; margin: 0; }
-.cf h1 { font-size: clamp(30px, 5.4vw, 52px); font-weight: 800; }
+.cf h1, .cf h2, .cf h3 { font-family: var(--serif); line-height: 1.1; margin: 0; text-transform: uppercase; letter-spacing: .02em; }
+.cf h1 { font-size: clamp(30px, 5.4vw, 52px); font-weight: 700; }
 .cf h2 { font-size: clamp(23px, 3.4vw, 32px); }
 .cf h3 { font-size: 19px; }
 .cf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -23,9 +24,9 @@
 
 .cf-wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 
-.cf-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border: 1.5px solid var(--red); border-radius: 8px; background: var(--red); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: filter .15s; }
+.cf-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border: 1.5px solid var(--red); border-radius: 12px; background: linear-gradient(180deg, #dc3c36, var(--red) 55%, #a3221e); box-shadow: 0 10px 22px -8px rgba(207,47,42,.7), inset 0 1px rgba(255,255,255,.25); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: filter .15s; }
 .cf-btn:hover { filter: brightness(1.1); }
-.cf-btn--ghost { background: transparent; border-color: var(--ink); color: var(--ink); }
+.cf-btn--ghost { background: transparent; border-color: var(--kraft); color: var(--kraft); box-shadow: none; }
 .cf-btn--ghost:hover { background: var(--card); filter: none; }
 .cf-btn--block { width: 100%; }
 
@@ -33,7 +34,7 @@
 
 /* Cover: a tilted case folder on a coloured desk */
 .cf-cover { display: grid; place-items: center; padding: 28px; background: var(--tone); background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.04) 0 2px, transparent 2px 7px); }
-.cf-cover--lg { width: 100%; max-width: 460px; margin: 0 auto; padding: 44px 36px; border-radius: 14px; box-shadow: 0 18px 40px rgba(33,28,23,.22); }
+.cf-cover--lg { width: 100%; max-width: 460px; margin: 0 auto; padding: 44px 36px; border-radius: 14px; box-shadow: 0 18px 40px rgba(60,40,10,.22); }
 .cf-folder { position: relative; display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 270px; aspect-ratio: 4 / 4.6; padding: 22px 20px; background: #e9d9ae; background-image: linear-gradient(160deg, #f1e4bd, #dfcb98); border-radius: 4px 10px 6px 6px; box-shadow: 0 12px 26px rgba(0,0,0,.35); transform: rotate(-2.5deg); color: #2b2317; }
 .cf-folder::before { content: ""; position: absolute; top: -11px; left: 0; width: 44%; height: 12px; background: #efe1b8; border-radius: 6px 12px 0 0; }
 .cf-cover-no, .cf-cover-meta { font-family: var(--type); font-size: 13px; text-transform: uppercase; }
@@ -63,7 +64,7 @@
 .cf-more-link { margin-top: 48px; }
 .cf-more-link a { color: var(--red); font-weight: 700; }
 
-.cf-buybar { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(33,28,23,.1); }
+.cf-buybar { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(60,40,10,.1); }
 .cf-buybar .cf-price { gap: 8px; }
 .cf-buybar .cf-price em { display: none; }
 .cf-buybar .cf-btn { flex: none; }
@@ -77,31 +78,12 @@
 
 .cf-photo { overflow: hidden; aspect-ratio: 4 / 5; background: #2a201a; }
 .cf-photo img { width: 100%; height: 100%; object-fit: contain; }
-.cf-photo--lg { width: 100%; max-width: 460px; margin: 0 auto; border-radius: 14px; box-shadow: 0 18px 40px rgba(33,28,23,.22); }
+.cf-photo--lg { width: 100%; max-width: 460px; margin: 0 auto; border-radius: 14px; box-shadow: 0 18px 40px rgba(60,40,10,.22); }
 
 .cf-notice { max-width: 640px; padding-top: 80px; padding-bottom: 120px; text-align: center; }
 .cf-notice h1 { font-size: 30px; }
 .cf-notice p { margin: 12px 0 22px; color: var(--muted); }
 
-.cf-order { max-width: 720px; padding-top: 36px; padding-bottom: 80px; }
-.cf-banner { margin-bottom: 28px; padding: 30px 22px; border: 1px solid var(--line); border-top: 5px solid var(--tone); border-radius: 12px; background: var(--card); text-align: center; }
-.cf-banner--ok { --tone: #1c6b34; }
-.cf-banner--wait { --tone: #b7791f; }
-.cf-banner--fail { --tone: var(--red); }
-.cf-banner > span { display: grid; place-items: center; width: 54px; height: 54px; margin: 0 auto 14px; border-radius: 50%; background: var(--tone); color: #fff; font-size: 26px; font-weight: 800; }
-.cf-banner h1 { font-size: clamp(23px, 4vw, 30px); }
-.cf-banner p { margin-top: 10px; color: var(--muted); }
-.cf-banner .cf-actions { justify-content: center; }
-.cf-order h2 { margin-bottom: 14px; font-size: 22px; }
-.cf-downloads { display: grid; gap: 12px; margin: 0 0 14px; padding: 0; list-style: none; }
-.cf-downloads li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
-.cf-downloads li > div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-.cf-downloads span { color: var(--muted); font-size: 13px; }
-.cf-receipt { margin: 28px 0 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
-.cf-receipt div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 11px 16px; }
-.cf-receipt div + div { border-top: 1px solid var(--line); }
-.cf-receipt dt { color: var(--muted); }
-.cf-receipt dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 
 /* "For any help" line */
 .cf .cf-helpline { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; padding: 13px 14px; border: 1.5px dashed #cbbd9f; border-radius: 12px; background: var(--card); color: var(--ink); font-size: 15px; line-height: 1.5; text-align: left; }
@@ -114,21 +96,15 @@
 .cf-offer strong { font-family: var(--serif); font-size: 20px; line-height: 1.3; }
 .cf-offer span { color: var(--muted); font-size: 14px; }
 
-.cf-receipt .cf-saving dt, .cf-receipt .cf-saving dd { color: #1c6b34; font-weight: 700; }
-.cf-receipt .cf-total dt, .cf-receipt .cf-total dd { color: var(--ink); font-size: 18px; font-weight: 800; }
-.cf-downloads .cf-spoiler { color: var(--red); font-weight: 600; }
-.cf-dl-case { margin: 20px 0 10px; font-size: 17px; }
 
 /* Phones */
-.cf { overflow-wrap: break-word; -webkit-tap-highlight-color: rgba(163,38,29,.15); }
+.cf { overflow-wrap: break-word; -webkit-tap-highlight-color: rgba(207,47,42,.15); }
 .cf a, .cf button, .cf summary { touch-action: manipulation; }
 .cf img { max-width: 100%; }
 @media (max-width: 480px) {
   .cf-actions > .cf-btn, .cf-offer > .cf-btn { width: 100%; }
   .cf-cover--lg { padding: 28px 20px; }
   .cf-stamp { font-size: 15px; }
-  .cf-receipt div { padding: 11px 14px; }
-  .cf-downloads li > .cf-btn { width: 100%; }
 }
 
 @media (min-width: 860px) {
@@ -140,18 +116,18 @@
 /* ---------- Target Trek Cases header and footer ---------- */
 .cf { display: flex; flex-direction: column; }
 .cf > main { flex: 1; }
-.cf-header { position: sticky; top: 0; z-index: 30; border-bottom: 1px solid var(--line); background: var(--card); }
-.cf-header::before { content: ""; display: block; height: 3px; background: var(--red); }
+.cf-header { position: sticky; top: 0; z-index: 30; border-bottom: 1px solid var(--line); background: rgba(241,229,204,.95); backdrop-filter: blur(10px); }
+.cf-ann { margin: 0; padding: 7px 12px; background: var(--ink); color: #f1e5cc; font-size: 12.5px; font-weight: 600; text-align: center; }
 .cf-header .cf-wrap { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 61px; }
 /* Logo: magnifier-target mark, the name, and "Cases" as a rubber stamp */
 .cf-logo { display: inline-flex; flex: none; align-items: center; gap: 10px; min-height: 44px; }
 .cf-logo img { width: 42px; height: 42px; }
 .cf-logo span { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-.cf-logo b { font-family: var(--serif); font-size: 19px; font-weight: 800; line-height: 1; letter-spacing: -.01em; white-space: nowrap; }
+.cf-logo b { font-family: var(--serif); font-size: 19px; font-weight: 700; line-height: 1; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 .cf-logo em { color: var(--red); font-style: normal; }
 .cf-logo i { padding: 2px 5px 1px 8px; border: 1.5px solid var(--red); border-radius: 3px; color: var(--red); font-family: var(--type); font-size: 11px; font-style: normal; line-height: 1.15; letter-spacing: .3em; text-transform: uppercase; transform: rotate(-2deg); }
 .cf-header nav { display: flex; align-items: center; gap: 4px; }
-.cf-header nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 8px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.cf-header nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 700; white-space: nowrap; }
 .cf-header nav a:hover { color: var(--red); }
 .cf-header nav a.cf-header-cta { background: var(--red); color: #fff; }
 @media (max-width: 559px) { .cf-header .cf-header-how { display: none; } }
@@ -163,7 +139,7 @@
   .cf-logo i { font-size: 9px; }
 }
 
-.cf-footer { border-top: 3px solid var(--red); background: #efe6d3; font-size: 14px; }
+.cf-footer { border-top: 3px double var(--red); background: #e9d9b8; font-size: 14px; }
 .cf-footer > .cf-wrap { padding-top: 36px; padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
 .cf-help { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; padding: 24px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); scroll-margin-top: 84px; }
 .cf .cf-help h2 { font-size: 26px; }
@@ -187,3 +163,10 @@
   .cf-footer-grid { grid-template-columns: 1.4fr .8fr .8fr 1.1fr; }
   .cf-footer-brand, .cf-footer-grid > div:last-child { grid-column: auto; }
 }
+
+/* Confidential look: typewriter labels, double-border stamps, watermark */
+.cf-logo i { border-width: 2px; border-style: double; }
+.cf .hm-heading > p, .cf-crumbs { font-family: var(--type); letter-spacing: .14em; color: var(--kraft); }
+.cf-conf { position: relative; overflow: hidden; }
+.cf-conf::before { content: "CONFIDENTIAL"; position: absolute; right: -26px; top: 20px; transform: rotate(18deg); font-family: var(--type); color: rgba(207,47,42,.13); font-size: 42px; letter-spacing: .2em; pointer-events: none; z-index: 0; }
+.cf-conf:not(.hm-case) > * { position: relative; z-index: 1; }
