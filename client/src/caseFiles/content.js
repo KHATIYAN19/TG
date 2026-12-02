@@ -19,7 +19,7 @@ export const offPercent = (c) => (c.mrpPaise > c.pricePaise ? Math.round((1 - c.
 export const fileSize = (bytes) => (!bytes ? "" : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 /* Home page copy */
-export const ORDERS_SOLD = "1+";
+export const ORDERS_SOLD = "5000+";
 export const TRUST_POINTS = [
   ["📄", "Printable case files"],
   ["⚡", "Instant download after payment"],
