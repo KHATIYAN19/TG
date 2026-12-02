@@ -256,7 +256,7 @@ function Hero({ featured, lead }) {
             </a>
           </div>
           <p className="hm-proof">
-            <span aria-hidden="true">★★★★★</span> <b>{ORDERS_SOLD} order sold</b> · loved by our first detectives
+            <span aria-hidden="true">★★★★★</span> <b>{ORDERS_SOLD} order sold</b> · loved by our detectives
           </p>
         </div>
 
