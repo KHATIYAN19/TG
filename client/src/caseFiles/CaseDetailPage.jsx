@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { trackViewContent } from "../lib/metaPixel";
 import { Link, useParams } from "react-router-dom";
 import { getShop, peekShop, messageOf } from "./api";
 import { DEFAULT_CONTENTS, STEPS, rupees, offPercent } from "./content";
@@ -65,6 +66,10 @@ function CaseDetail({ slug }) {
 }
 
 function CaseView({ item, offer, others }) {
+  useEffect(() => {
+    // Meta pixel ViewContent, tagged with the visitor's ad campaign when they came from a Meta ad
+    if (item?.slug && item.pricePaise > 0) trackViewContent({ id: item.slug, title: item.title, price: item.pricePaise / 100, currency: "INR" });
+  }, [item?.slug]); // eslint-disable-line react-hooks/exhaustive-deps
   const [photo, setPhoto] = useState(null); // index of the picture shown full screen
   const noir = NOIR_CASES.has(item.slug);
   const checkout = `/cases/checkout?cases=${item.slug}`;

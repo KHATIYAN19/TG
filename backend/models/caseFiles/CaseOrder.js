@@ -42,13 +42,20 @@ const caseOrderSchema = new mongoose.Schema(
     // Every send, newest last, so an admin can see what was mailed, to whom, with what, and why a try failed. Kept to the last 25.
     emailLog: [{ _id: false, at: Date, kind: { type: String, default: "auto" }, ok: Boolean, to: String, provider: String, messageId: String, error: String, cases: [String], attached: [String], by: String }],
 
+    // Ad attribution saved at checkout (utils/attribution.js): platform "meta" | "google" | "organic", aff, utm_*, campaign / ad ids.
     attribution: mongoose.Schema.Types.Mixed,
+    // Browser details saved at checkout, so the server can report the sale to Meta later (the webhook has none of this).
+    ipAddress: { type: String, default: "" },
+    userAgent: { type: String, default: "" },
+    // set once the server has reported this sale to Meta (services/caseFiles/metaPurchase.js)
+    metaPurchaseSentAt: { type: Date, default: null },
   },
   { timestamps: true, collection: "case_file_orders" }
 );
 
 caseOrderSchema.index({ status: 1, createdAt: -1 });
 caseOrderSchema.index({ "items.caseId": 1 });
+caseOrderSchema.index({ "attribution.platform": 1, status: 1 });
 
 export const itemsOf = (order) => (order.items?.length ? order.items : [{ ...order.caseSnapshot, caseId: order.caseId, pricePaise: order.amountPaise }]);
 /** Query for the orders that include a case. */

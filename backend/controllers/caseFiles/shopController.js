@@ -3,7 +3,7 @@ import { z } from "zod";
 import CaseFile from "../../models/caseFiles/CaseFile.js";
 import CaseOrder, { itemsOf } from "../../models/caseFiles/CaseOrder.js";
 import { BACKEND_URL, FRONTEND_URL } from "../../config/urls.js";
-import { buildAttribution } from "../../utils/attribution.js";
+import { buildAttribution, publicAttribution } from "../../utils/attribution.js";
 import { createPayment, parseWebhook, parseCallback, newOrderRef, PaymentError } from "../../services/payments/index.js";
 import { PRODUCT, CASE_GATEWAYS, gatewaySettings } from "../../services/caseFiles/gateway.js";
 import { pdfDownloadLink } from "../../services/caseFiles/files.js";
@@ -151,6 +151,8 @@ export const createOrder = async (req, res) => {
       gateway,
       accessNonce: crypto.randomBytes(16).toString("hex"),
       attribution: buildAttribution(input.attribution, {}),
+      ipAddress: String(req.ip || "").slice(0, 64),
+      userAgent: String(req.get?.("user-agent") || "").slice(0, 400),
     });
     const token = accessToken(order);
 
@@ -221,6 +223,9 @@ const orderView = async (order, progress) => {
     progress: order.status === "PENDING" ? progress || "none" : undefined,
     blocked: order.blocked,
     amountPaise: order.amountPaise,
+    currency: order.currency || "INR",
+    // lets the order page report the sale to the Meta pixel (same event id as the server's Conversions API send)
+    track: order.status === "PAID" && !order.blocked && order.gateway !== "manual" && order.mode !== "test" ? { ...publicAttribution(order.attribution), consent: order.attribution?.adConsent !== false } : null,
     subtotalPaise: order.subtotalPaise || order.amountPaise,
     discountPaise: order.discountPaise || 0,
     email: maskEmail(order.buyer.email),
@@ -230,6 +235,7 @@ const orderView = async (order, progress) => {
       tone: current?.tone || "",
       slug: current?.status === "published" ? current.slug : null,
       pricePaise: item.pricePaise,
+      id: item.slug || null,
       files: unlocked ? (current?.files || []).map((f) => ({ id: String(f._id), kind: f.kind, title: f.title, size: f.size, external: f.source === "link" })) : [],
     })),
   };

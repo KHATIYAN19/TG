@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { runCheckout } from "../payment/checkoutRunner";
+import { trackPurchase } from "../lib/metaPixel";
 import { shopHttp, messageOf } from "./api";
 import { fileSize, rupees } from "./content";
 import { CaseShell, Notice, HelpLine } from "./shared";
@@ -59,6 +60,21 @@ export default function CaseOrderPage() {
       clearTimeout(timer.current);
     };
   }, [check]);
+
+  /* Meta pixel Purchase for a Meta-ad sale. Same event id as the server's Conversions API send (`purchase_<orderId>`), so Meta counts it once;
+     the order carries its own attribution, so this works after the payment-gateway redirect. trackPurchase also never fires twice per order. */
+  useEffect(() => {
+    const t = order?.track;
+    if (!t || order.status !== "PAID" || t.platform !== "meta" || t.consent === false) return;
+    trackPurchase({
+      orderId: order.orderId,
+      amount: order.amountPaise / 100,
+      currency: order.currency || "INR",
+      bookIds: order.cases.map((c) => c.id).filter(Boolean),
+      title: order.cases.map((c) => c.title).join(" + "),
+      attribution: t,
+    });
+  }, [order]);
 
   const forgetFailure = () => {
     if (justFailed) setParams({ token }, { replace: true });

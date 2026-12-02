@@ -61,6 +61,14 @@ const detectPlatform = (a) => {
     if (cfg.clickIds.some((k) => a[k])) return name;
   }
 
+  // ?aff=meta (or facebook / fb / ig / instagram) on the ad URL marks a Meta ad sale on its own.
+  const aff = (a.aff || "").toLowerCase();
+  if (aff) {
+    for (const [name, cfg] of Object.entries(PLATFORMS)) {
+      if (name === aff || cfg.sources.includes(aff)) return name;
+    }
+  }
+
   const source = (a.utmSource || "").toLowerCase();
   const medium = (a.utmMedium || "").toLowerCase();
 
@@ -92,6 +100,8 @@ export const buildAttribution = (raw = {}, utm = {}) => {
     gclid: clean(r.gclid),
     gbraid: clean(r.gbraid),
     wbraid: clean(r.wbraid),
+
+    aff: clean(r.aff),
 
     utmSource: clean(r.utmSource) || clean(utm.utmSource),
     utmMedium: clean(r.utmMedium) || clean(utm.utmMedium),
@@ -137,5 +147,6 @@ export const publicAttribution = (a) => {
     adsetId: x.adsetId || null,
     adId: x.adId || null,
     utmCampaign: x.utmCampaign || null,
+    aff: x.aff || null,
   };
 };

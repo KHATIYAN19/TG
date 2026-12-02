@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { runCheckout } from "../payment/checkoutRunner";
 import { gatewayLabel } from "../payment/gatewayConfig";
 import { getAttribution } from "../lib/attribution";
+import { trackInitiateCheckout } from "../lib/metaPixel";
 import { shopHttp, messageOf } from "./api";
 import { rupees } from "./content";
 import { MAX_CART, offerGroups, offerTitle, quote } from "./pricing";
@@ -152,6 +153,7 @@ export default function CaseCheckoutPage() {
       return;
     }
     paying.current = true;
+    trackInitiateCheckout({ id: chosen[0].slug, price: price.totalPaise / 100, currency: "INR" });
     setBusy(true);
     setProblem("");
     try {

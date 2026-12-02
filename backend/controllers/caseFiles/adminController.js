@@ -250,8 +250,14 @@ const IST = "Asia/Kolkata";
 const IST_OFFSET = 5.5 * 60 * 60 * 1000; // India has no daylight saving
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const adminOrder = (o) => {
-  const { accessNonce, attribution, checkout, ...rest } = o.toObject ? o.toObject() : o;
-  return { ...rest, items: itemsOf(rest) };
+  const { accessNonce, attribution, checkout, ipAddress, userAgent, ...rest } = o.toObject ? o.toObject() : o;
+  // Only the ad source is shown: click ids and browser cookies stay on the server.
+  const a = attribution || {};
+  const source = {
+    platform: a.platform || "organic", aff: a.aff || "", utmSource: a.utmSource || "", utmMedium: a.utmMedium || "", utmCampaign: a.utmCampaign || "", utmContent: a.utmContent || "",
+    campaignId: a.campaignId || "", adsetId: a.adsetId || "", adId: a.adId || "", landingPath: a.landingPath || "", touchedAt: a.touchedAt || "", adConsent: a.adConsent !== false,
+  };
+  return { ...rest, source, items: itemsOf(rest) };
 };
 
 /* The search box and filters of the orders page; the spreadsheet download uses the same ones. */
@@ -267,6 +273,9 @@ const ordersFilter = (query = {}) => {
   if (mail === "failed") Object.assign(filter, { status: "PAID", emailSentAt: null, emailError: { $ne: "" } });
   if (mail === "sent") filter.emailSentAt = { $ne: null };
   if (query.blocked === "1") filter.blocked = true;
+  const source = String(query.source || "");
+  if (source === "meta" || source === "google") filter["attribution.platform"] = source;
+  if (source === "organic") filter["attribution.platform"] = { $nin: ["meta", "google"] };
   const from = new Date(String(query.from || ""));
   const to = new Date(String(query.to || ""));
   if (!Number.isNaN(from.getTime()) || !Number.isNaN(to.getTime())) {
@@ -446,7 +455,7 @@ export const overview = async (req, res) => {
   const todayStart = new Date(Math.floor((now + IST_OFFSET) / DAY) * DAY - IST_OFFSET); // midnight in India
   const since = (days) => new Date(todayStart.getTime() - (days - 1) * DAY);
   const sum = (from) => CaseOrder.aggregate([{ $match: { ...REAL, paidAt: { $gte: from } } }, { $group: { _id: null, n: { $sum: 1 }, paise: { $sum: "$amountPaise" } } }]);
-  const [today, week, month, all, byStatus, daily, top, recent, mailBad, mailWaiting, downloads, repeat, unpaidOld, testCount, gifts] = await Promise.all([
+  const [today, week, month, all, byStatus, daily, top, recent, mailBad, mailWaiting, downloads, repeat, unpaidOld, testCount, gifts, adSources] = await Promise.all([
     sum(todayStart), sum(since(7)), sum(since(30)),
     CaseOrder.aggregate([{ $match: REAL }, { $group: { _id: null, n: { $sum: 1 }, paise: { $sum: "$amountPaise" }, buyers: { $addToSet: "$buyer.email" } } }]),
     CaseOrder.aggregate([{ $group: { _id: "$status", n: { $sum: 1 } } }]),
@@ -466,6 +475,17 @@ export const overview = async (req, res) => {
     CaseOrder.countDocuments({ status: { $ne: "PAID" }, createdAt: { $lt: new Date(now - 2 * DAY) } }),
     CaseOrder.countDocuments({ status: "PAID", mode: "test" }),
     CaseOrder.countDocuments({ gateway: "manual" }),
+    // Where orders came from: every checkout started, and the live sales, per ad platform. Meta sent = reported to Meta by the server.
+    CaseOrder.aggregate([
+      { $match: { gateway: { $ne: "manual" }, mode: { $ne: "test" } } },
+      { $group: {
+        _id: { $cond: [{ $in: ["$attribution.platform", ["meta", "google"]] }, "$attribution.platform", "organic"] },
+        started: { $sum: 1 },
+        sales: { $sum: { $cond: [{ $and: [{ $eq: ["$status", "PAID"] }, { $eq: ["$mode", "live"] }, { $eq: ["$blocked", false] }] }, 1, 0] } },
+        paise: { $sum: { $cond: [{ $and: [{ $eq: ["$status", "PAID"] }, { $eq: ["$mode", "live"] }, { $eq: ["$blocked", false] }] }, "$amountPaise", 0] } },
+        sentToMeta: { $sum: { $cond: [{ $ne: [{ $ifNull: ["$metaPurchaseSentAt", null] }, null] }, 1, 0] } },
+      } },
+    ]),
   ]);
   const byDay = new Map(daily.map((d) => [d._id, d]));
   const series = Array.from({ length: 30 }, (_, i) => {
@@ -492,6 +512,10 @@ export const overview = async (req, res) => {
       staleUnpaid: unpaidOld,
       testOrders: testCount,
       gifts,
+      sources: Object.fromEntries(["meta", "google", "organic"].map((k) => {
+        const r = adSources.find((x) => x._id === k);
+        return [k, { started: r?.started || 0, sales: r?.sales || 0, paise: r?.paise || 0, sentToMeta: r?.sentToMeta || 0 }];
+      })),
     },
   });
 };
@@ -533,8 +557,9 @@ const csvCell = (v) => {
 export const exportOrders = async (req, res) => {
   const filter = ordersFilter(req.query);
   const rows = await CaseOrder.find(filter).sort({ createdAt: -1 }).limit(20000).lean();
-  const head = ["Order ID", "Created", "Paid at", "Status", "Mode", "Gateway", "Payment ID", "Amount (INR)", "Discount (INR)", "Cases", "Name", "Email", "Phone", "Downloads", "Downloads off", "Email sent", "Email error"];
+  const head = ["Ad source", "Aff", "Campaign", "Sent to Meta", "Order ID", "Created", "Paid at", "Status", "Mode", "Gateway", "Payment ID", "Amount (INR)", "Discount (INR)", "Cases", "Name", "Email", "Phone", "Downloads", "Downloads off", "Email sent", "Email error"];
   const lines = [head, ...rows.map((o) => [
+    o.attribution?.platform || "organic", o.attribution?.aff || "", o.attribution?.utmCampaign || o.attribution?.campaignId || "", o.metaPurchaseSentAt ? new Date(o.metaPurchaseSentAt).toISOString() : "",
     o.orderId, new Date(o.createdAt).toISOString(), o.paidAt ? new Date(o.paidAt).toISOString() : "", o.status, o.mode, o.gateway, o.paymentId,
     (o.amountPaise / 100).toFixed(2), ((o.discountPaise || 0) / 100).toFixed(2), itemsOf(o).map((i) => i.title).join(" + "),
     o.buyer?.name, o.buyer?.email, o.buyer?.phone, o.downloadCount, o.blocked ? "yes" : "no", o.emailSentAt ? new Date(o.emailSentAt).toISOString() : "", o.emailError,

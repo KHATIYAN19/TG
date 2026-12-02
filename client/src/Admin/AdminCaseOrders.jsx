@@ -175,6 +175,14 @@ function DetailsModal({ order, onClose }) {
     ["Order ID", order.orderId], ["Created", when(order.createdAt)], ["Paid", when(order.paidAt)],
     ["Gateway", order.gateway === "manual" ? "Gift (no payment)" : `${order.gateway}${order.mode ? ` (${order.mode})` : ""}`], ["Payment ID", order.paymentId || "—"], ["Method", order.method || "—"],
     ["Amount", rupees(order.amountPaise)], ["Offer saved", order.discountPaise ? rupees(order.discountPaise) : "—"],
+    ["Ad source", order.source?.platform === "meta" ? "Meta ad" : order.source?.platform === "google" ? "Google ad" : "Organic / direct"],
+    ...(order.source?.aff ? [["aff", order.source.aff]] : []),
+    ...(order.source?.utmCampaign ? [["Campaign", order.source.utmCampaign]] : []),
+    ...(order.source?.campaignId ? [["Campaign ID", order.source.campaignId]] : []),
+    ...(order.source?.adsetId ? [["Ad set ID", order.source.adsetId]] : []),
+    ...(order.source?.adId ? [["Ad ID", order.source.adId]] : []),
+    ...(order.source?.landingPath ? [["Landed on", order.source.landingPath]] : []),
+    ...(order.source?.platform === "meta" ? [["Sent to Meta", order.metaPurchaseSentAt ? when(order.metaPurchaseSentAt) : order.source.adConsent === false ? "No (buyer opted out)" : order.status === "PAID" ? "Not yet" : "—"]] : []),
     ["Downloads", `${order.downloadCount}${order.lastDownloadAt ? `, last ${when(order.lastDownloadAt)}` : ""}`], ["Failure reason", order.failureReason || "—"],
   ];
   return (
@@ -220,13 +228,13 @@ function DetailsModal({ order, onClose }) {
 }
 
 /* ------------------------------------------------------------------ the page */
-const EMPTY = { q: "", status: "", kind: "", mail: "", from: "", to: "", page: 1 };
+const EMPTY = { q: "", status: "", kind: "", mail: "", source: "", from: "", to: "", page: 1 };
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== "" && k !== "page"));
 
-export default function AdminCaseOrders({ initialQuery = "", initialStatus = "" }) {
+export default function AdminCaseOrders({ initialQuery = "", initialStatus = "", initialSource = "" }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
-  const [query, setQuery] = useState({ ...EMPTY, q: initialQuery, status: initialStatus });
+  const [query, setQuery] = useState({ ...EMPTY, q: initialQuery, status: initialStatus, source: initialSource });
   const [search, setSearch] = useState(initialQuery);
   const [busy, setBusy] = useState("");
   const [sending, setSending] = useState(null);
@@ -365,6 +373,11 @@ export default function AdminCaseOrders({ initialQuery = "", initialStatus = "" 
               <option value="">All</option><option value="sent">Sent</option><option value="unsent">Not sent yet</option><option value="failed">Failing</option>
             </select>
           </label>
+          <label className="text-xs font-medium text-stone-600">Ad source
+            <select className={cx(inputClass(false), "mt-1 !min-h-[2.25rem] w-32 !py-1.5")} value={query.source} onChange={(e) => patch({ source: e.target.value })}>
+              <option value="">All</option><option value="meta">Meta ads</option><option value="google">Google ads</option><option value="organic">Organic</option>
+            </select>
+          </label>
           <label className="text-xs font-medium text-stone-600">From
             <input type="date" className={cx(inputClass(false), "mt-1 !min-h-[2.25rem] w-36 !py-1.5")} value={query.from} onChange={(e) => patch({ from: e.target.value })} />
           </label>
@@ -416,6 +429,8 @@ export default function AdminCaseOrders({ initialQuery = "", initialStatus = "" 
                         <Badge tone={STATUS_TONE[o.status]}>{o.status}</Badge>
                         {o.gateway === "manual" ? <Badge tone="brand">gift</Badge> : o.mode === "test" && <Badge>test</Badge>}
                         {o.blocked && <Badge tone="rose">downloads off</Badge>}
+                        {o.source?.platform === "meta" && <Badge tone="brand">Meta ad{o.source.aff ? ` · aff=${o.source.aff}` : ""}</Badge>}
+                        {o.source?.platform === "google" && <Badge tone="brand">Google ad</Badge>}
                         {mail && <Badge tone={mail.tone}><mail.Icon className="h-3.5 w-3.5" aria-hidden /> {mail.label}</Badge>}
                       </div>
                     </div>

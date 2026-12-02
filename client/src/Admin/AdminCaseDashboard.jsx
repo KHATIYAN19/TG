@@ -86,6 +86,24 @@ export default function AdminCaseDashboard({ go }) {
         </Card>
       </div>
 
+      <Card className="p-5">
+        <div className="flex items-center justify-between"><h2 className="text-base font-semibold text-stone-900">Where orders come from</h2><button type="button" className="text-sm font-semibold text-teal-800" onClick={() => go("orders", { source: "meta" })}>See Meta orders</button></div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          {[["meta", "Meta ads (?aff=meta)"], ["google", "Google ads"], ["organic", "Organic / direct"]].map(([k, label]) => {
+            const x = data.sources?.[k] || { started: 0, sales: 0, paise: 0, sentToMeta: 0 };
+            return (
+              <div key={k} className="rounded-xl bg-stone-50 p-3 text-sm">
+                <p className={cx("text-xs font-medium", MUTED)}>{label}</p>
+                <b className="block text-lg tabular-nums">{rupees(x.paise)}</b>
+                <span className={MUTED}>{plural(x.sales, "sale")} of {plural(x.started, "checkout")}{x.started ? ` · ${Math.round((x.sales / x.started) * 100)}%` : ""}</span>
+                {k === "meta" && <span className={cx("mt-0.5 block text-xs", MUTED)}>{x.sentToMeta} reported to Meta by the server</span>}
+              </div>
+            );
+          })}
+        </div>
+        <p className={cx("mt-2 text-xs", MUTED)}>Live money only. Add <code>?aff=meta</code> to your Meta ad link to mark a visit as a Meta ad.</p>
+      </Card>
+
       <div className="grid gap-5 lg:grid-cols-2">
         <Card className="p-5">
           <h2 className="text-base font-semibold text-stone-900">Best sellers</h2>

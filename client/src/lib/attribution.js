@@ -14,6 +14,8 @@ import { hasConsent } from "./consent";
  *   &utm_content={{ad.name}}&utm_term={{adset.name}}
  *   &campaign_id={{campaign.id}}&adset_id={{adset.id}}&ad_id={{ad.id}}
  *
+ * Simplest Meta link: append ?aff=meta to the destination URL (also stored as `aff` on the order).
+ *
  * Google Ads: turn on auto-tagging (adds gclid) and/or use
  *   utm_source=google&utm_medium=cpc&utm_campaign={campaignid}
  *
@@ -92,6 +94,14 @@ export const detectPlatform = (a = {}) => {
     if (cfg.clickIds.some((k) => a[k])) return name;
   }
 
+  // ?aff=meta on the ad URL marks a Meta ad visit on its own.
+  const aff = (a.aff || "").toLowerCase();
+  if (aff) {
+    for (const [name, cfg] of Object.entries(PLATFORMS)) {
+      if (name === aff || cfg.sources.includes(aff)) return name;
+    }
+  }
+
   const source = (a.utmSource || "").toLowerCase();
   const medium = (a.utmMedium || "").toLowerCase();
 
@@ -121,6 +131,7 @@ export const captureAttribution = () => {
     gclid: val(p.get("gclid")),
     gbraid: val(p.get("gbraid")),
     wbraid: val(p.get("wbraid")),
+    aff: val(p.get("aff")),
     utmSource: val(p.get("utm_source")),
     utmMedium: val(p.get("utm_medium")),
     utmCampaign: val(p.get("utm_campaign")),

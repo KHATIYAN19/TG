@@ -262,7 +262,7 @@ export default function AdminCaseFiles() {
           ))}
         </nav>
         <div className="mt-6">
-          {tab === "orders" ? <AdminCaseOrders key={`${params.get("q") || ""}|${params.get("status") || ""}`} initialQuery={params.get("q") || ""} initialStatus={params.get("status") || ""} />
+          {tab === "orders" ? <AdminCaseOrders key={`${params.get("q") || ""}|${params.get("status") || ""}|${params.get("source") || ""}`} initialQuery={params.get("q") || ""} initialStatus={params.get("status") || ""} initialSource={params.get("source") || ""} />
             : tab === "customers" ? <AdminCaseCustomers go={go} />
             : tab === "mail" ? <AdminCaseMail go={go} />
             : tab === "pricing" ? <AdminCaseOffer />

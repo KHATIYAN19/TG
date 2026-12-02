@@ -5,6 +5,7 @@ import { FRONTEND_URL, getPublicSiteUrl } from "../../config/urls.js";
 import { verifyPayment, paymentStatus } from "../payments/index.js";
 import { sendCaseOrderMail } from "./orderMail.js";
 import { PRODUCT } from "./gateway.js";
+import { sendCasePurchase } from "./metaPurchase.js";
 
 /* ---------- the buyer's private link: derived, so it can be re-sent but is never stored ---------- */
 export const accessToken = (order) =>
@@ -90,6 +91,7 @@ const markPaid = async (order, result) => {
   );
   if (!paid) return CaseOrder.findById(order._id);
   await CaseFile.updateMany({ _id: { $in: itemsOf(paid).map((i) => i.caseId) } }, { $inc: { salesCount: 1 } });
+  void sendCasePurchase(paid); // Meta Conversions API (Meta-ad sales only); never awaited, never throws
   await sendWithoutHoldingUp(paid._id);
   return paid;
 };
