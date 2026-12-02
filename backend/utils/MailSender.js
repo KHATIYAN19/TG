@@ -777,7 +777,12 @@ const assertSendingEnabled = (args) => {
   }
 };
 
+/* Replies to any email land in the support inbox, unless the sender chose another address (e.g. the kids store). */
+export const DEFAULT_REPLY_TO = process.env.MAIL_REPLY_TO || "supporttargettrek@gmail.com";
+
 export const deliverMail = async (...args) => {
+  args[4] = { replyTo: DEFAULT_REPLY_TO, ...(args[4] || {}) };
+  if (!args[4].replyTo) args[4].replyTo = DEFAULT_REPLY_TO;
   const recorded = assertSendingEnabled(args);
   if (recorded) return recorded;
 

@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowUp, ImagePlus, Plus, Trash2, UploadCloud } from "lucide
 import { caseFilesAdminHttp as api, errMsg } from "../arena/api";
 import { Button, Card, Field, cx, inputClass } from "../arena/ui";
 import { DEFAULT_CONTENTS } from "../caseFiles/content";
+import { useConfirm } from "./caseAdmin/ui.jsx";
 
 const LEVELS = ["Very easy", "Beginner", "Intermediate", "Advanced", "Expert"];
 const MUTED = "text-stone-500";
@@ -109,6 +110,7 @@ function RemoveButton({ onClick, label }) {
 export default function AdminCaseEditor({ item, defaultPricePaise, onClose, onSaved }) {
   const [form, setForm] = useState(() => toForm(item, defaultPricePaise));
   const [dirty, setDirty] = useState(false);
+  const ask = useConfirm();
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
   const [progress, setProgress] = useState({}); // rowKey -> percent
@@ -126,8 +128,8 @@ export default function AdminCaseEditor({ item, defaultPricePaise, onClose, onSa
 
   const uploading = Object.keys(progress).length > 0 || imageBusy;
 
-  const close = () => {
-    if (!dirty || window.confirm("Leave without saving your changes?")) onClose();
+  const close = async () => {
+    if (!dirty || (await ask({ title: "Leave without saving?", confirmLabel: "Leave", body: <p>Your changes to this case will be lost.</p> }))) onClose();
   };
 
   const save = async (event) => {
@@ -187,6 +189,7 @@ export default function AdminCaseEditor({ item, defaultPricePaise, onClose, onSa
 
   return (
     <form onSubmit={save} className="space-y-5">
+      {ask.dialog}
       <button type="button" onClick={close} className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-800">
         <ArrowLeft className="h-4 w-4" aria-hidden /> All cases
       </button>

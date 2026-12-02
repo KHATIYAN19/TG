@@ -14,8 +14,8 @@ const caseOrderSchema = new mongoose.Schema(
     amountPaise: { type: Number, required: true },
     currency: { type: String, default: "INR" },
 
-    gateway: { type: String, required: true }, // fixed at creation: always checked on this gateway
-    mode: { type: String, default: "" }, // "test" | "live"
+    gateway: { type: String, required: true }, // fixed at creation: always checked on this gateway ("manual" = given free by an admin)
+    mode: { type: String, default: "" }, // "test" | "live" | "manual"
     gatewayOrderId: { type: String, default: "", index: true },
     // What the browser needs to reopen THIS gateway order for a retry (public key / session id, never a secret).
     checkout: mongoose.Schema.Types.Mixed,
@@ -39,6 +39,8 @@ const caseOrderSchema = new mongoose.Schema(
     emailAttempts: { type: Number, default: 0 },
     emailClaimedAt: Date,
     emailError: { type: String, default: "" },
+    // Every send, newest last, so an admin can see what was mailed, to whom, with what, and why a try failed. Kept to the last 25.
+    emailLog: [{ _id: false, at: Date, kind: { type: String, default: "auto" }, ok: Boolean, to: String, provider: String, messageId: String, error: String, cases: [String], attached: [String], by: String }],
 
     attribution: mongoose.Schema.Types.Mixed,
   },

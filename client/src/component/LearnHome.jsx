@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 
 import {
@@ -410,7 +410,27 @@ function SmartLink({ to, className, children, ...rest }) {
 // =====================================================
 
 // Router links that can take part in staggered entrance animations
-const MotionLink = motion.create(Link);
+// A router link that animates itself into view. Built on motion.a (not motion.create(Link),
+// which never left its hidden state), so it stays visible and still navigates client-side.
+function MotionLink({ to, onClick, ...props }) {
+  const navigate = useNavigate();
+  const handleClick = (event) => {
+    onClick?.(event);
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigate(to);
+  };
+  return (
+    <motion.a
+      href={to}
+      onClick={handleClick}
+      initial="hidden"
+      whileInView="show"
+      viewport={{ once: true, margin: "-40px" }}
+      {...props}
+    />
+  );
+}
 
 const rise = {
   hidden: { opacity: 0, y: 26 },
@@ -1037,6 +1057,37 @@ export default function LearnHome() {
               </Link>
             </motion.aside>
           </div>
+
+          <motion.div
+            className="lx-shell"
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.8, delay: 0.5, ease: EASE }}
+          >
+            <Link to="/cases" className="lx-cases" aria-label="Target Trek Cases: printable mystery games">
+              <span className="lx-cases-logo">
+                <img src="/brand/target-trek-cases-mark.png" alt="" width="96" height="96" />
+                <span className="lx-cases-stamp" aria-hidden="true">Case open</span>
+              </span>
+
+              <span className="lx-cases-copy">
+                <i>New · Target Trek Cases</i>
+                <b>Think you can crack the case?</b>
+                <small>Printable mystery games to solve with friends and family.</small>
+                <ul className="lx-cases-points">
+                  <li>Print it at home</li>
+                  <li>Real evidence to study</li>
+                  <li>Everyone has an alibi</li>
+                  <li>Someone is lying</li>
+                </ul>
+              </span>
+
+              <span className="lx-cases-cta">
+                Open the case files
+                <ArrowRight size={18} weight="bold" />
+              </span>
+            </Link>
+          </motion.div>
         </section>
 
         {/* ===================================== */}

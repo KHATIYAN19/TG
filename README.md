@@ -651,6 +651,14 @@ webhooks. For Memories you can set `MEMORY_ALLOW_MOCK_PAYMENTS=true` locally.
   payment and amount. A job in the backend re-checks open orders and retries unsent emails every 5 minutes.
 - Case emails are sent **directly**, not through the SQS mail queue: an order shows "sent" only when a provider accepted it.
   Failures keep the provider's error on the order (Admin → Orders) and are retried up to 8 times over about four hours.
+- Case emails go through **Amazon SES** (`CASES_MAIL_PROVIDER`, default `ses`; set it empty to follow the admin's mail page
+  with failover). A temporary failure is retried at once (`CASES_MAIL_RETRY_MS`, default `1000,3500`) and then by the order's
+  own timer. Links inside emails always use the live site (`CASES_PUBLIC_URL`, else `FRONTEND_URL`; a localhost value is
+  replaced by `https://www.targettrek.in`). Sender `CASES_MAIL_FROM`, replies `CASES_REPLY_TO`.
+- Admin tabs: **Overview** (sales, chart, best sellers, what needs attention), **Orders** (filters, CSV, bulk select,
+  send mail per case with PDFs attached and a preview, give a case away, delete a payment permanently by typing its ID,
+  email history), **Buyers**, **Cases**, **Mail** (SES status, test email, retry every stuck email), price & offer, gateway.
+  Every destructive action asks in a pop-up first (`client/src/Admin/caseAdmin/ui.jsx`, `useConfirm`).
 - Refunds are made in the gateway dashboard; then use **Turn downloads off** on the order.
 - Tests: `npm run test:casefiles` (in-memory MongoDB, fake gateways, storage and mail).
 

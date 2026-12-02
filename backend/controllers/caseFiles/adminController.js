@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import mongoose from "mongoose";
 import { z } from "zod";
 import CaseFile, { FILE_KINDS } from "../../models/caseFiles/CaseFile.js";
@@ -7,7 +8,11 @@ import { BACKEND_URL } from "../../config/urls.js";
 import { StorageError, isS3Configured } from "../../services/storage/s3.js";
 import { CASE_GATEWAYS, gatewaySettings } from "../../services/caseFiles/gateway.js";
 import { createPdfUploadTarget, uploadedPdfSize, uploadCaseImage } from "../../services/caseFiles/files.js";
-import { reconcileOrder, deliverOrderEmail, orderLink } from "../../services/caseFiles/orders.js";
+import { reconcileOrder, deliverOrderEmail, orderLink, orderEmailLink } from "../../services/caseFiles/orders.js";
+import { buildCaseOrderMail, casesMailProvider, CASES_FROM, CASES_REPLY_TO } from "../../services/caseFiles/orderMail.js";
+import sendMail, { getMailProviderStatus } from "../../utils/MailSender.js";
+import { newOrderRef } from "../../services/payments/index.js";
+import { getPublicSiteUrl } from "../../config/urls.js";
 import { SAMPLE_CASES } from "../../services/caseFiles/samples.js";
 import { shopSettings } from "../../services/caseFiles/settings.js";
 
@@ -240,23 +245,47 @@ export const savePrice = async (req, res) => {
 };
 
 /* ---------- orders ---------- */
+const DAY = 24 * 60 * 60 * 1000;
+const IST = "Asia/Kolkata";
+const IST_OFFSET = 5.5 * 60 * 60 * 1000; // India has no daylight saving
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const adminOrder = (o) => {
   const { accessNonce, attribution, checkout, ...rest } = o.toObject ? o.toObject() : o;
   return { ...rest, items: itemsOf(rest) };
 };
 
+/* The search box and filters of the orders page; the spreadsheet download uses the same ones. */
+const ordersFilter = (query = {}) => {
+  const filter = {};
+  const status = String(query.status || "");
+  if (["PENDING", "PAID", "FAILED"].includes(status)) filter.status = status;
+  const kind = String(query.kind || "");
+  if (kind === "live" || kind === "test") filter.mode = kind;
+  if (kind === "gift") filter.gateway = "manual";
+  const mail = String(query.mail || "");
+  if (mail === "unsent") Object.assign(filter, { status: "PAID", emailSentAt: null });
+  if (mail === "failed") Object.assign(filter, { status: "PAID", emailSentAt: null, emailError: { $ne: "" } });
+  if (mail === "sent") filter.emailSentAt = { $ne: null };
+  if (query.blocked === "1") filter.blocked = true;
+  const from = new Date(String(query.from || ""));
+  const to = new Date(String(query.to || ""));
+  if (!Number.isNaN(from.getTime()) || !Number.isNaN(to.getTime())) {
+    filter.createdAt = {};
+    if (!Number.isNaN(from.getTime())) filter.createdAt.$gte = from;
+    if (!Number.isNaN(to.getTime())) filter.createdAt.$lt = new Date(to.getTime() + DAY);
+  }
+  const q = String(query.q || "").trim().slice(0, 80);
+  if (q) {
+    const match = new RegExp(escapeRegex(q), "i");
+    filter.$or = [{ orderId: match }, { "buyer.email": match }, { "buyer.phone": match }, { "buyer.name": match }, { "items.title": match }, { "caseSnapshot.title": match }, { paymentId: match }];
+  }
+  return filter;
+};
+
 export const listOrders = async (req, res) => {
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
   const limit = 25;
-  const filter = {};
-  const status = String(req.query.status || "");
-  if (["PENDING", "PAID", "FAILED"].includes(status)) filter.status = status;
-  const q = String(req.query.q || "").trim().slice(0, 80);
-  if (q) {
-    const match = new RegExp(escapeRegex(q), "i");
-    filter.$or = [{ orderId: match }, { "buyer.email": match }, { "buyer.phone": match }, { "buyer.name": match }, { "items.title": match }, { "caseSnapshot.title": match }];
-  }
+  const filter = ordersFilter(req.query);
   const [rows, total, totals] = await Promise.all([
     CaseOrder.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     CaseOrder.countDocuments(filter),
@@ -283,15 +312,44 @@ export const recheckOrder = async (req, res) => {
   }
 };
 
+const sendInput = z.object({
+  caseIds: z.array(z.string().regex(/^[a-f\d]{24}$/i)).max(20).default([]),
+  attachFiles: z.boolean().default(false),
+  note: z.string().trim().max(600).default(""),
+  to: z.string().trim().toLowerCase().email("Enter a valid email address").max(200).optional().or(z.literal("")),
+});
+
+const readSend = (req, order) => {
+  const parsed = sendInput.safeParse(req.body || {});
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message || "Check the email details." };
+  const have = new Set(itemsOf(order).map((i) => String(i.caseId)));
+  if (parsed.data.caseIds.some((id) => !have.has(id))) return { error: "One of those cases isn't part of this order." };
+  return { data: { ...parsed.data, to: parsed.data.to || undefined } };
+};
+
+const adminName = (req) => String(req.user?.email || req.user?.name || req.user?._id || "admin").slice(0, 80);
+
+/* The mail an admin is about to send, drawn exactly as the buyer would see it (nothing is sent and nothing is attached). */
+export const previewEmail = async (req, res) => {
+  const order = await findOrder(req);
+  if (!order) return fail(res, 404, "Order not found.");
+  const { data, error } = readSend(req, order);
+  if (error) return fail(res, 400, error);
+  const mail = await buildCaseOrderMail({ order, link: orderEmailLink(order), caseIds: data.caseIds, note: data.note, resend: true });
+  return res.json({ success: true, data: { subject: mail.subject, html: mail.html, to: data.to || order.buyer.email } });
+};
+
+/* Send the buyer their case mail again. One order, one case or several, with or without the PDFs attached, to the buyer or to another address. */
 export const resendEmail = async (req, res) => {
   const order = await findOrder(req);
   if (!order) return fail(res, 404, "Order not found.");
   if (order.status !== "PAID" || order.blocked) return fail(res, 400, "Only a paid order with downloads on can be emailed.");
-  const sent = await deliverOrderEmail(order._id, { force: true });
-  const after = await CaseOrder.findById(order._id).select("emailError emailProvider").lean();
-  if (sent) return res.json({ success: true, data: { provider: after.emailProvider } });
+  const { data, error } = readSend(req, order);
+  if (error) return fail(res, 400, error);
+  const sent = await deliverOrderEmail(order._id, { force: true, ...data, by: adminName(req) });
+  if (sent?.ok) return res.json({ success: true, data: { provider: sent.provider, to: sent.to, attached: sent.attached, skipped: sent.skipped } });
   // the admin gets the provider's own words: it is how a setup problem is found
-  return fail(res, 502, after.emailError ? `The email didn't go out: ${after.emailError}` : "An email for this order is being sent right now. Try again in a few minutes.");
+  return fail(res, 502, sent?.error ? `The email didn't go out: ${sent.error}` : "An email for this order is being sent right now. Try again in a few minutes.");
 };
 
 export const getOrderLink = async (req, res) => {
@@ -305,4 +363,245 @@ export const setBlocked = async (req, res) => {
   const order = await CaseOrder.findOneAndUpdate({ orderId: String(req.params.orderId || "") }, { $set: { blocked: req.body.blocked } }, { new: true });
   if (!order) return fail(res, 404, "Order not found.");
   return res.json({ success: true, data: adminOrder(order) });
+};
+
+/* ---------- delete payments for good ---------- */
+const ORDER_ID = /^[A-Za-z0-9_-]{6,60}$/;
+
+/* A paid order counted towards each case's "sold"; taking it away takes that back. */
+const forget = async (orders) => {
+  const paid = orders.filter((o) => o.status === "PAID" && o.gateway !== "manual");
+  const per = new Map();
+  for (const o of paid) for (const i of itemsOf(o)) if (i.caseId) per.set(String(i.caseId), (per.get(String(i.caseId)) || 0) + 1);
+  for (const [id, n] of per) await CaseFile.updateOne({ _id: id, salesCount: { $gte: n } }, { $inc: { salesCount: -n } });
+};
+
+/* The admin must type the order id: a stray click can never remove a payment record. */
+export const deleteOrder = async (req, res) => {
+  const order = await findOrder(req);
+  if (!order) return fail(res, 404, "Order not found.");
+  if (String(req.body?.confirm || "") !== order.orderId) return fail(res, 400, "Type the order ID to confirm.");
+  await forget([order]);
+  await order.deleteOne();
+  console.warn(`[case-files] ADMIN ${adminName(req)} permanently deleted order ${order.orderId} (${order.status}, ${order.amountPaise} paise, ${order.buyer?.email})`);
+  return res.json({ success: true });
+};
+
+export const deleteOrders = async (req, res) => {
+  const ids = [...new Set((Array.isArray(req.body?.orderIds) ? req.body.orderIds : []).map(String))].filter((id) => ORDER_ID.test(id)).slice(0, 200);
+  if (!ids.length) return fail(res, 400, "Choose at least one order.");
+  if (String(req.body?.confirm || "") !== "DELETE") return fail(res, 400, "Type DELETE to confirm.");
+  const found = await CaseOrder.find({ orderId: { $in: ids } });
+  await forget(found);
+  const { deletedCount } = await CaseOrder.deleteMany({ _id: { $in: found.map((o) => o._id) } });
+  console.warn(`[case-files] ADMIN ${adminName(req)} permanently deleted ${deletedCount} orders: ${found.map((o) => o.orderId).join(", ")}`);
+  return res.json({ success: true, data: { deleted: deletedCount } });
+};
+
+/* ---------- give a case away ---------- */
+const giftInput = z.object({
+  name: z.string().trim().min(2, "Enter the person's name").max(80),
+  email: z.string().trim().toLowerCase().email("Enter a valid email address").max(200),
+  phone: z.string().trim().max(20).default(""),
+  caseIds: z.array(z.string().regex(/^[a-f\d]{24}$/i)).min(1, "Choose at least one case").max(20),
+  sendEmail: z.boolean().default(true),
+  attachFiles: z.boolean().default(false),
+  note: z.string().trim().max(600).default(""),
+});
+
+/* A free order made by hand (press, a friend, a replacement for a lost file). It is "manual": it is never counted as revenue or as a sale. */
+export const giftCase = async (req, res) => {
+  const parsed = giftInput.safeParse(req.body || {});
+  if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message || "Check the details.");
+  const input = parsed.data;
+  const cases = await CaseFile.find({ _id: { $in: [...new Set(input.caseIds)] }, "files.0": { $exists: true } }).lean();
+  if (!cases.length || cases.length !== new Set(input.caseIds).size) return fail(res, 400, "Choose cases that have files.");
+  const order = await CaseOrder.create({
+    orderId: newOrderRef("GIFT"),
+    items: cases.map((c) => ({ caseId: c._id, title: c.title, slug: c.slug, caseNumber: c.caseNumber, pricePaise: c.pricePaise })),
+    subtotalPaise: cases.reduce((n, c) => n + c.pricePaise, 0),
+    discountPaise: cases.reduce((n, c) => n + c.pricePaise, 0),
+    buyer: { name: input.name, email: input.email, phone: input.phone },
+    amountPaise: 0,
+    gateway: "manual",
+    mode: "manual",
+    status: "PAID",
+    paidAt: new Date(),
+    method: "gift",
+    accessNonce: crypto.randomBytes(16).toString("hex"),
+  });
+  let mail = null;
+  if (input.sendEmail) {
+    const sent = await deliverOrderEmail(order._id, { force: true, attachFiles: input.attachFiles, note: input.note, by: adminName(req) });
+    mail = sent?.ok ? { ok: true, to: sent.to, skipped: sent.skipped } : { ok: false, error: sent?.error || "Another send is under way." };
+  }
+  return res.status(201).json({ success: true, data: { order: adminOrder(await CaseOrder.findById(order._id)), mail } });
+};
+
+/* ---------- the numbers ---------- */
+const REAL = { status: "PAID", mode: "live", blocked: false }; // real money: paid on live keys and not switched off
+
+export const overview = async (req, res) => {
+  const now = Date.now();
+  const todayStart = new Date(Math.floor((now + IST_OFFSET) / DAY) * DAY - IST_OFFSET); // midnight in India
+  const since = (days) => new Date(todayStart.getTime() - (days - 1) * DAY);
+  const sum = (from) => CaseOrder.aggregate([{ $match: { ...REAL, paidAt: { $gte: from } } }, { $group: { _id: null, n: { $sum: 1 }, paise: { $sum: "$amountPaise" } } }]);
+  const [today, week, month, all, byStatus, daily, top, recent, mailBad, mailWaiting, downloads, repeat, unpaidOld, testCount, gifts] = await Promise.all([
+    sum(todayStart), sum(since(7)), sum(since(30)),
+    CaseOrder.aggregate([{ $match: REAL }, { $group: { _id: null, n: { $sum: 1 }, paise: { $sum: "$amountPaise" }, buyers: { $addToSet: "$buyer.email" } } }]),
+    CaseOrder.aggregate([{ $group: { _id: "$status", n: { $sum: 1 } } }]),
+    CaseOrder.aggregate([
+      { $match: { ...REAL, paidAt: { $gte: since(30) } } },
+      { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$paidAt", timezone: IST } }, n: { $sum: 1 }, paise: { $sum: "$amountPaise" } } },
+    ]),
+    CaseOrder.aggregate([
+      { $match: REAL }, { $addFields: { list: { $cond: [{ $gt: [{ $size: { $ifNull: ["$items", []] } }, 0] }, "$items", [{ title: "$caseSnapshot.title", pricePaise: "$amountPaise" }]] } } },
+      { $unwind: "$list" }, { $group: { _id: "$list.title", sold: { $sum: 1 }, paise: { $sum: "$list.pricePaise" } } }, { $sort: { sold: -1, paise: -1 } }, { $limit: 5 },
+    ]),
+    CaseOrder.find({ status: "PAID" }).sort({ createdAt: -1 }).limit(5).select("orderId buyer items caseSnapshot amountPaise gateway mode createdAt").lean(),
+    CaseOrder.countDocuments({ status: "PAID", blocked: false, emailSentAt: null, emailError: { $ne: "" } }),
+    CaseOrder.countDocuments({ status: "PAID", blocked: false, emailSentAt: null, emailError: "" }),
+    CaseOrder.aggregate([{ $match: { status: "PAID" } }, { $group: { _id: null, n: { $sum: "$downloadCount" } } }]),
+    CaseOrder.aggregate([{ $match: REAL }, { $group: { _id: "$buyer.email", n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }, { $count: "n" }]),
+    CaseOrder.countDocuments({ status: { $ne: "PAID" }, createdAt: { $lt: new Date(now - 2 * DAY) } }),
+    CaseOrder.countDocuments({ status: "PAID", mode: "test" }),
+    CaseOrder.countDocuments({ gateway: "manual" }),
+  ]);
+  const byDay = new Map(daily.map((d) => [d._id, d]));
+  const series = Array.from({ length: 30 }, (_, i) => {
+    const day = new Date(since(30).getTime() + i * DAY);
+    const key = day.toLocaleDateString("en-CA", { timeZone: IST });
+    return { day: key, orders: byDay.get(key)?.n || 0, paise: byDay.get(key)?.paise || 0 };
+  });
+  const status = Object.fromEntries(byStatus.map((s) => [s._id, s.n]));
+  const sales = all[0]?.n || 0;
+  return res.json({
+    success: true,
+    data: {
+      today: { orders: today[0]?.n || 0, paise: today[0]?.paise || 0 },
+      week: { orders: week[0]?.n || 0, paise: week[0]?.paise || 0 },
+      month: { orders: month[0]?.n || 0, paise: month[0]?.paise || 0 },
+      all: { orders: sales, paise: all[0]?.paise || 0, buyers: all[0]?.buyers?.length || 0, average: sales ? Math.round((all[0].paise || 0) / sales) : 0 },
+      status: { PAID: status.PAID || 0, PENDING: status.PENDING || 0, FAILED: status.FAILED || 0 },
+      series,
+      top: top.map((t) => ({ title: t._id, sold: t.sold, paise: t.paise })),
+      recent: recent.map(adminOrder),
+      mail: { failing: mailBad, waiting: mailWaiting },
+      downloads: downloads[0]?.n || 0,
+      repeatBuyers: repeat[0]?.n || 0,
+      staleUnpaid: unpaidOld,
+      testOrders: testCount,
+      gifts,
+    },
+  });
+};
+
+/* ---------- people who bought ---------- */
+export const listCustomers = async (req, res) => {
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = 25;
+  const q = String(req.query.q || "").trim().slice(0, 80);
+  const match = { status: "PAID", ...(q ? { $or: ["buyer.email", "buyer.name", "buyer.phone"].map((f) => ({ [f]: new RegExp(escapeRegex(q), "i") })) } : {}) };
+  const pipeline = [
+    { $match: match },
+    { $addFields: { list: { $cond: [{ $gt: [{ $size: { $ifNull: ["$items", []] } }, 0] }, "$items.title", ["$caseSnapshot.title"]] } } },
+    { $sort: { createdAt: -1 } },
+    { $group: { _id: { $toLower: "$buyer.email" }, name: { $first: "$buyer.name" }, phone: { $first: "$buyer.phone" }, orders: { $sum: 1 }, spentPaise: { $sum: { $cond: [{ $and: [{ $eq: ["$mode", "live"] }, { $eq: ["$blocked", false] }] }, "$amountPaise", 0] } }, lists: { $push: "$list" }, last: { $max: "$createdAt" }, first: { $min: "$createdAt" }, orderIds: { $push: "$orderId" } } },
+    { $sort: { last: -1 } },
+  ];
+  const [rows, count] = await Promise.all([
+    CaseOrder.aggregate([...pipeline, { $skip: (page - 1) * limit }, { $limit: limit }]),
+    CaseOrder.aggregate([...pipeline, { $count: "n" }]),
+  ]);
+  const total = count[0]?.n || 0;
+  return res.json({
+    success: true,
+    data: {
+      total, page, pages: Math.max(1, Math.ceil(total / limit)),
+      customers: rows.map((r) => ({ email: r._id, name: r.name, phone: r.phone, orders: r.orders, spentPaise: r.spentPaise, cases: [...new Set(r.lists.flat().filter(Boolean))], first: r.first, last: r.last, latestOrderId: r.orderIds[0] })),
+    },
+  });
+};
+
+/* ---------- download the orders as a spreadsheet ---------- */
+const csvCell = (v) => {
+  let t = String(v ?? "");
+  if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; // a buyer's name must not run as a formula in Excel
+  return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
+
+export const exportOrders = async (req, res) => {
+  const filter = ordersFilter(req.query);
+  const rows = await CaseOrder.find(filter).sort({ createdAt: -1 }).limit(20000).lean();
+  const head = ["Order ID", "Created", "Paid at", "Status", "Mode", "Gateway", "Payment ID", "Amount (INR)", "Discount (INR)", "Cases", "Name", "Email", "Phone", "Downloads", "Downloads off", "Email sent", "Email error"];
+  const lines = [head, ...rows.map((o) => [
+    o.orderId, new Date(o.createdAt).toISOString(), o.paidAt ? new Date(o.paidAt).toISOString() : "", o.status, o.mode, o.gateway, o.paymentId,
+    (o.amountPaise / 100).toFixed(2), ((o.discountPaise || 0) / 100).toFixed(2), itemsOf(o).map((i) => i.title).join(" + "),
+    o.buyer?.name, o.buyer?.email, o.buyer?.phone, o.downloadCount, o.blocked ? "yes" : "no", o.emailSentAt ? new Date(o.emailSentAt).toISOString() : "", o.emailError,
+  ])];
+  res.set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="case-orders-${new Date().toISOString().slice(0, 10)}.csv"`, "Cache-Control": "no-store" });
+  return res.send(`﻿${lines.map((l) => l.map(csvCell).join(",")).join("\r\n")}`);
+};
+
+/* ---------- mail: is it set up, does it work, what is stuck ---------- */
+const mailBase = () => {
+  const status = getMailProviderStatus();
+  return { providers: status.providers, stats: status.stats };
+};
+
+export const mailOverview = async (req, res) => {
+  const [stuck, sentToday, failedLogs] = await Promise.all([
+    CaseOrder.find({ status: "PAID", blocked: false, emailSentAt: null }).sort({ createdAt: -1 }).limit(50).select("orderId buyer items caseSnapshot emailError emailAttempts emailNextTryAt createdAt").lean(),
+    CaseOrder.countDocuments({ emailSentAt: { $gte: new Date(Date.now() - DAY) } }),
+    CaseOrder.countDocuments({ status: "PAID", emailSentAt: null, emailError: { $ne: "" } }),
+  ]);
+  const forced = casesMailProvider();
+  return res.json({
+    success: true,
+    data: {
+      ...mailBase(),
+      // case mail is sent with this provider; blank means "whatever the main mail page says, with failover"
+      provider: forced || "auto",
+      from: `${CASES_FROM.name} <${CASES_FROM.address}>`,
+      replyTo: CASES_REPLY_TO,
+      siteUrl: getPublicSiteUrl(),
+      sentToday, failing: failedLogs,
+      stuck: stuck.map((o) => ({ orderId: o.orderId, buyer: o.buyer, titles: itemsOf(o).map((i) => i.title), error: o.emailError, attempts: o.emailAttempts, nextTryAt: o.emailNextTryAt, createdAt: o.createdAt })),
+    },
+  });
+};
+
+/* A real case email, sent to any address, so the admin can see exactly what buyers get and prove SES works. */
+export const testMail = async (req, res) => {
+  const to = z.string().trim().toLowerCase().email().safeParse(req.body?.to);
+  if (!to.success) return fail(res, 400, "Enter a valid email address.");
+  const cases = await CaseFile.find({ status: "published" }).sort({ salesCount: -1 }).limit(2).lean();
+  const order = {
+    orderId: "TEST-ORDER", gateway: "razorpay", method: "upi", amountPaise: cases.reduce((n, c) => n + c.pricePaise, 0), paidAt: new Date(),
+    buyer: { name: "Test Detective", email: to.data },
+    items: cases.length ? cases.map((c) => ({ caseId: c._id, title: c.title, slug: c.slug, caseNumber: c.caseNumber, pricePaise: c.pricePaise })) : [{ caseId: null, title: "The Quiet House", slug: "", caseNumber: "CASE 001", pricePaise: 39900 }],
+  };
+  const link = `${getPublicSiteUrl()}/cases`;
+  const mail = await buildCaseOrderMail({ order, link, attachFiles: false });
+  const provider = casesMailProvider();
+  try {
+    const info = await sendMail(to.data, `[TEST] ${mail.subject}`, mail.text, mail.html, { sync: true, from: CASES_FROM, replyTo: CASES_REPLY_TO, ...(provider ? { provider } : {}) });
+    return res.json({ success: true, data: { provider: info?.provider || provider, messageId: String(info?.messageId || ""), to: to.data } });
+  } catch (error) {
+    return fail(res, 502, `The test email didn't go out: ${error.message}`);
+  }
+};
+
+/* Try every paid order whose email never arrived, now (without waiting for the timer). */
+export const retryStuckMail = async (req, res) => {
+  const stuck = await CaseOrder.find({ status: "PAID", blocked: false, emailSentAt: null }).sort({ createdAt: 1 }).limit(25).select("_id").lean();
+  let sent = 0;
+  let failed = 0;
+  let firstError = "";
+  for (const { _id } of stuck) {
+    const out = await deliverOrderEmail(_id, { force: true, by: adminName(req) });
+    if (out?.ok) sent += 1;
+    else { failed += 1; firstError ||= out?.error || ""; }
+  }
+  return res.json({ success: true, data: { tried: stuck.length, sent, failed, error: firstError } });
 };

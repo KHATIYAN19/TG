@@ -53,7 +53,9 @@
 .co-field small { display: block; margin-top: 5px; color: var(--muted); font-size: 13px; }
 .co-field--bad .co-input { border-color: var(--red); background: #fff6f5; }
 .co-field--bad small { color: var(--red); font-weight: 700; }
-.co-field input { scroll-margin-block: 120px; }
+.co-field input { scroll-margin-top: 84px; scroll-margin-bottom: 24px; }
+/* keyboard open on a phone: spare room under the form so the field can really reach the top */
+@media (max-width: 899px) { .co--typing { padding-bottom: 70vh; } }
 
 /* summary */
 .co-summary { border-top: 4px solid var(--red); }

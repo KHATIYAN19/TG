@@ -5,6 +5,7 @@ import { caseFilesAdminHttp as api, errMsg } from "../arena/api";
 import { Button, Card, Field, Spinner, Toggle, cx, inputClass } from "../arena/ui";
 import { rupees } from "../caseFiles/content";
 import { offerTitle, quote } from "../caseFiles/pricing";
+import { useConfirm } from "./caseAdmin/ui.jsx";
 
 const MUTED = "text-stone-500";
 const toPaise = (value) => Math.round((Number(value) || 0) * 100);
@@ -14,6 +15,7 @@ export default function AdminCaseOffer() {
   const [form, setForm] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const ask = useConfirm();
 
   const fill = (s) =>
     setForm({
@@ -59,8 +61,8 @@ export default function AdminCaseOffer() {
     setBusy("");
   };
 
-  const savePrice = (applyToAll) => {
-    if (applyToAll && !window.confirm(`Set EVERY case to ${rupees(pricePaise)}? Published cases change on the site straight away, and any struck-through regular price is removed.`)) return;
+  const savePrice = async (applyToAll) => {
+    if (applyToAll && !(await ask({ title: `Set every case to ${rupees(pricePaise)}?`, danger: true, confirmLabel: "Change every price", body: <p>Published cases change on the site straight away, and any struck-through regular price is removed.</p> }))) return;
     send(applyToAll ? "all" : "price", "/settings/price", { defaultPricePaise: pricePaise, applyToAll }, (d) =>
       applyToAll ? `Saved. ${d.updated} ${d.updated === 1 ? "case" : "cases"} changed.` : "Saved"
     );
@@ -70,6 +72,7 @@ export default function AdminCaseOffer() {
 
   return (
     <div className="space-y-4">
+      {ask.dialog}
       <Card className="space-y-4 p-5">
         <div>
           <h2 className="text-base font-semibold text-stone-900">Price per case</h2>

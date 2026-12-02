@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import CaseFile from "../../models/caseFiles/CaseFile.js";
 import CaseOrder, { itemsOf } from "../../models/caseFiles/CaseOrder.js";
-import { FRONTEND_URL } from "../../config/urls.js";
+import { FRONTEND_URL, getPublicSiteUrl } from "../../config/urls.js";
 import { verifyPayment, paymentStatus } from "../payments/index.js";
 import { sendCaseOrderMail } from "./orderMail.js";
 import { PRODUCT } from "./gateway.js";
@@ -18,6 +18,9 @@ export const tokenMatches = (order, token) => {
 
 export const orderLink = (order) => `${FRONTEND_URL}/cases/order/${encodeURIComponent(order.orderId)}?token=${accessToken(order)}`;
 
+/* The link inside an email always uses the live website, even when this server runs on a developer's machine. */
+export const orderEmailLink = (order) => `${getPublicSiteUrl()}/cases/order/${encodeURIComponent(order.orderId)}?token=${accessToken(order)}`;
+
 /* ---------- email ---------- */
 const EMAIL_MAX_ATTEMPTS = 8;
 const EMAIL_CLAIM_MS = 3 * 60 * 1000; // longer than a send can take, including trying other providers
@@ -25,8 +28,15 @@ const EMAIL_WAIT_MS = 8000;
 /* 2, 4, 8 ... minutes between automatic tries: about four hours in all, enough to ride out an outage. */
 const retryDelayMs = (attempt) => Math.min(6 * 60, 2 ** attempt) * 60 * 1000;
 
-/** Sends the download email once. `force` is the admin's "send again". Never throws. */
-export const deliverOrderEmail = async (orderDocId, { force = false } = {}) => {
+const logEntry = (order, kind, by, extra) => ({ at: new Date(), kind, to: order.buyer.email, by: by || "", cases: [], attached: [], provider: "", messageId: "", error: "", ...extra });
+const pushLog = (id, entry) => ({ updateOne: { filter: { _id: id }, update: { $push: { emailLog: { $each: [entry], $slice: -25 } } } } });
+
+/**
+ * Sends the download email once. Never throws.
+ * `force` is the admin's "send again". With force an admin can also choose the cases, attach the PDFs, add a note or change who gets it.
+ * @returns {Promise<false|{ok:true,provider:string,messageId:string,attached:string[],skipped:string,to:string}|{ok:false,error:string}>} false: another send is already under way, or the order can not be mailed
+ */
+export const deliverOrderEmail = async (orderDocId, { force = false, caseIds, attachFiles = false, note = "", to, by = "" } = {}) => {
   const now = new Date();
   // The claim stops the webhook, the browser and the sweeper from each sending one.
   const filter = { _id: orderDocId, status: "PAID", blocked: false, $and: [{ $or: [{ emailClaimedAt: null }, { emailClaimedAt: { $lt: new Date(now - EMAIL_CLAIM_MS) } }] }] };
@@ -34,17 +44,27 @@ export const deliverOrderEmail = async (orderDocId, { force = false } = {}) => {
     Object.assign(filter, { emailSentAt: null, emailAttempts: { $lt: EMAIL_MAX_ATTEMPTS } });
     filter.$and.push({ $or: [{ emailNextTryAt: null }, { emailNextTryAt: { $lte: now } }] });
   }
-  const order = await CaseOrder.findOneAndUpdate(filter, { $set: { emailClaimedAt: now }, $inc: { emailAttempts: 1 } }, { new: true });
+  const order = await CaseOrder.findOneAndUpdate(filter, { $set: { emailClaimedAt: now }, $inc: { emailAttempts: force ? 0 : 1 } }, { new: true });
   if (!order) return false;
+  const kind = force ? "admin" : "auto";
   try {
-    const sent = await sendCaseOrderMail({ order, link: orderLink(order) });
-    await CaseOrder.updateOne({ _id: order._id }, { $set: { emailSentAt: new Date(), emailProvider: sent.provider, emailMessageId: sent.messageId, emailError: "", emailClaimedAt: null, emailNextTryAt: null } });
-    console.log(`[case-files] email for ${order.orderId} accepted${sent.provider ? ` by ${sent.provider}` : ""}${sent.messageId ? ` (${sent.messageId})` : ""}`);
-    return true;
+    const sent = await sendCaseOrderMail({ order, link: orderEmailLink(order), to, caseIds, attachFiles, note, resend: force });
+    await CaseOrder.bulkWrite([
+      { updateOne: { filter: { _id: order._id }, update: { $set: { emailSentAt: new Date(), emailProvider: sent.provider, emailMessageId: sent.messageId, emailError: "", emailClaimedAt: null, emailNextTryAt: null } } } },
+      pushLog(order._id, logEntry(order, kind, by, { ok: true, to: sent.to, provider: sent.provider, messageId: sent.messageId, cases: sent.titles, attached: sent.attached })),
+    ]);
+    console.log(`[case-files] email for ${order.orderId} accepted${sent.provider ? ` by ${sent.provider}` : ""}${sent.messageId ? ` (${sent.messageId})` : ""}${sent.tries > 1 ? ` after ${sent.tries} tries` : ""}`);
+    return { ok: true, ...sent };
   } catch (error) {
     console.error(`[case-files] email for ${order.orderId} FAILED (attempt ${order.emailAttempts} of ${EMAIL_MAX_ATTEMPTS}):`, error.message);
-    await CaseOrder.updateOne({ _id: order._id }, { $set: { emailError: String(error.message).slice(0, 300), emailClaimedAt: null, emailNextTryAt: new Date(Date.now() + retryDelayMs(order.emailAttempts)) } });
-    return false;
+    const reason = String(error.message).slice(0, 300);
+    // An admin's extra send must not make an order that was already delivered look broken, or restart its automatic tries.
+    const state = force && order.emailSentAt ? { emailClaimedAt: null } : { emailError: reason, emailClaimedAt: null, emailNextTryAt: new Date(Date.now() + retryDelayMs(order.emailAttempts)) };
+    await CaseOrder.bulkWrite([
+      { updateOne: { filter: { _id: order._id }, update: { $set: state } } },
+      pushLog(order._id, logEntry(order, kind, by, { ok: false, to: to || order.buyer.email, error: reason })),
+    ]).catch(() => {});
+    return { ok: false, error: reason };
   }
 };
 

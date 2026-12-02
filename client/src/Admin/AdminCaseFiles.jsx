@@ -2,28 +2,29 @@ import { useCallback, useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Copy, ExternalLink, FolderSearch, Plus } from "lucide-react";
+import { CreditCard, ExternalLink, FolderSearch, LayoutDashboard, Library, Mail, Plus, Receipt, Tag, Trash2, Users } from "lucide-react";
 
 import { caseFilesAdminHttp as api, errMsg } from "../arena/api";
-import { Badge, Button, Card, EmptyState, Spinner, cx, inputClass } from "../arena/ui";
+import { Badge, Button, Card, EmptyState, Spinner, cx } from "../arena/ui";
 import { useArenaChrome } from "../arena/chrome";
 import { rupees } from "../caseFiles/content";
 import AdminCaseEditor from "./AdminCaseEditor.jsx";
 import AdminCaseOffer from "./AdminCaseOffer.jsx";
+import AdminCaseOrders from "./AdminCaseOrders.jsx";
+import AdminCaseDashboard from "./AdminCaseDashboard.jsx";
+import AdminCaseCustomers from "./AdminCaseCustomers.jsx";
+import AdminCaseMail from "./AdminCaseMail.jsx";
+import { LoadError, MUTED, STATUS_TONE, plural, useConfirm } from "./caseAdmin/ui.jsx";
 
-const TABS = [["cases", "Cases"], ["orders", "Orders"], ["pricing", "Price & offer"], ["payments", "Payment gateway"]];
-const MUTED = "text-stone-500";
-const STATUS_TONE = { published: "emerald", draft: "amber", archived: "slate", PAID: "emerald", PENDING: "amber", FAILED: "rose" };
-const when = (d) => (d ? new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—");
-
-function LoadError({ message, retry }) {
-  return (
-    <Card className="p-6 text-center">
-      <p className="mb-3 text-sm text-rose-700">{message}</p>
-      <Button variant="outline" onClick={retry}>Try again</Button>
-    </Card>
-  );
-}
+const TABS = [
+  ["dashboard", "Overview", LayoutDashboard],
+  ["orders", "Orders", Receipt],
+  ["customers", "Buyers", Users],
+  ["cases", "Cases", Library],
+  ["mail", "Mail", Mail],
+  ["pricing", "Price & offer", Tag],
+  ["payments", "Payment gateway", CreditCard],
+];
 
 /* ------------------------------------------------------------------ cases */
 function Cases() {
@@ -32,6 +33,7 @@ function Cases() {
   const [editing, setEditing] = useState(undefined); // undefined = list, null = new case, object = edit
   const [busy, setBusy] = useState(false);
   const [defaultPrice, setDefaultPrice] = useState(0); // pre-filled on new cases
+  const ask = useConfirm();
 
   useEffect(() => {
     api.get("/settings").then(({ data }) => setDefaultPrice(data.data.defaultPricePaise)).catch(() => {});
@@ -70,7 +72,13 @@ function Cases() {
   };
 
   const remove = async (item) => {
-    if (!window.confirm(`Delete "${item.title}"? This can't be undone.`)) return;
+    const yes = await ask({
+      title: `Delete "${item.title}"?`,
+      danger: true,
+      confirmLabel: "Delete case",
+      body: <p>The case page and its files are removed. A case people have bought can&apos;t be deleted: set it to Archived instead.</p>,
+    });
+    if (!yes) return;
     try {
       await api.delete(`/${item._id}`);
       toast.success("Deleted");
@@ -99,7 +107,9 @@ function Cases() {
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
+      {ask.dialog}
+      <div className="flex items-center justify-between">
+        <p className={cx("text-sm", MUTED)}>{plural(cases.length, "case")} · {cases.filter((c) => c.status === "published").length} live in the shop</p>
         <Button onClick={() => setEditing(null)}><Plus className="h-4 w-4" aria-hidden /> New case</Button>
       </div>
       {cases.map((item) => (
@@ -125,122 +135,10 @@ function Cases() {
               </Link>
             )}
             <Button variant="outline" size="sm" onClick={() => setEditing(item)}>Edit</Button>
-            <Button variant="ghost" size="sm" onClick={() => remove(item)}>Delete</Button>
+            <Button variant="ghost" size="sm" className="!text-rose-700 hover:!bg-rose-50" onClick={() => remove(item)}><Trash2 className="h-4 w-4" aria-hidden /> Delete</Button>
           </div>
         </Card>
       ))}
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ orders */
-function Orders() {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState("");
-  const [query, setQuery] = useState({ q: "", status: "", page: 1 });
-  const [search, setSearch] = useState("");
-  const [busy, setBusy] = useState("");
-
-  const load = useCallback(() => {
-    setError("");
-    return api.get("/orders", { params: query }).then(({ data: r }) => setData(r.data)).catch((e) => setError(errMsg(e)));
-  }, [query]);
-  useEffect(() => { load(); }, [load]);
-
-  const act = async (id, fn) => {
-    setBusy(id);
-    try {
-      await fn();
-      await load();
-    } catch (e) {
-      toast.error(e.response ? errMsg(e) : e.message);
-    }
-    setBusy("");
-  };
-
-  const copyLink = (o) => act(o.orderId, async () => {
-    const { data: r } = await api.get(`/orders/${o.orderId}/link`);
-    try {
-      await navigator.clipboard.writeText(r.data.url);
-      toast.success("Buyer's private link copied");
-    } catch {
-      window.prompt("Copy the buyer's private link:", r.data.url);
-    }
-  });
-
-  return (
-    <div className="space-y-4">
-      {data && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Card className="p-4"><p className={cx("text-sm", MUTED)}>Live sales</p><p className="text-2xl font-bold text-stone-900">{data.sales}</p></Card>
-          <Card className="p-4"><p className={cx("text-sm", MUTED)}>Live revenue (before gateway fees)</p><p className="text-2xl font-bold text-stone-900">{rupees(data.revenuePaise)}</p></Card>
-        </div>
-      )}
-      <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); setQuery((s) => ({ ...s, q: search, page: 1 })); }}>
-        <div className="min-w-[12rem] flex-1">
-          <input className={inputClass(false)} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, email, phone, order ID or case" aria-label="Search orders" />
-        </div>
-        <div className="w-36">
-        <select className={inputClass(false)} aria-label="Payment status" value={query.status} onChange={(e) => setQuery((s) => ({ ...s, status: e.target.value, page: 1 }))}>
-          <option value="">All</option><option value="PAID">Paid</option><option value="PENDING">Pending</option><option value="FAILED">Failed</option>
-        </select>
-        </div>
-        <Button type="submit" variant="outline">Search</Button>
-      </form>
-
-      {error ? <LoadError message={error} retry={load} /> : !data ? <Spinner /> : !data.orders.length ? (
-        <EmptyState icon={FolderSearch} title="No orders found" />
-      ) : (
-        <>
-          {data.orders.map((o) => (
-            <Card key={o.orderId} className="space-y-3 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-semibold text-stone-900">{o.items.map((i) => i.title).join(" + ")} · {rupees(o.amountPaise)}</p>
-                  {o.discountPaise > 0 && <p className="text-xs font-medium text-emerald-700">{o.items.length} cases, offer saved {rupees(o.discountPaise)}</p>}
-                  <p className="break-words text-sm text-stone-700">{o.buyer?.name} · {o.buyer?.email} · {o.buyer?.phone}</p>
-                  <p className={cx("break-all text-xs", MUTED)}>{o.orderId} · {o.gateway}{o.paymentId ? ` · ${o.paymentId}` : ""} · {when(o.createdAt)}</p>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <Badge tone={STATUS_TONE[o.status]}>{o.status}</Badge>
-                  {o.mode === "test" && <Badge>test</Badge>}
-                  {o.blocked && <Badge tone="rose">downloads off</Badge>}
-                </div>
-              </div>
-              {o.status === "PAID" ? (
-                <p className={cx("text-xs", MUTED)}>
-                  {o.downloadCount} downloads{o.lastDownloadAt ? `, last ${when(o.lastDownloadAt)}` : ""} · {o.emailError ? `Email failed (try ${o.emailAttempts}): ${o.emailError}` : o.emailSentAt ? `Email accepted${o.emailProvider ? ` by ${o.emailProvider}` : ""} ${when(o.emailSentAt)}` : "Email waiting"}
-                </p>
-              ) : o.failureReason && <p className="text-xs text-rose-700">Reason: {o.failureReason}</p>}
-              <div className="flex flex-wrap gap-2">
-                {o.status !== "PAID" && (
-                  <Button size="sm" variant="outline" disabled={busy === o.orderId} onClick={() => act(o.orderId, async () => {
-                    const { data: r } = await api.post(`/orders/${o.orderId}/check`);
-                    toast(r.data.status === "PAID" ? "Payment found. Marked as paid." : "No successful payment at the gateway.");
-                  })}>Check with gateway</Button>
-                )}
-                {o.status === "PAID" && !o.blocked && (
-                  <>
-                    <Button size="sm" variant="outline" disabled={busy === o.orderId} onClick={() => act(o.orderId, async () => { const { data: r } = await api.post(`/orders/${o.orderId}/resend`); toast.success(`Email accepted${r.data?.provider ? ` by ${r.data.provider}` : ""}. Check the inbox and spam folder.`); })}>Send email again</Button>
-                    <Button size="sm" variant="outline" disabled={busy === o.orderId} onClick={() => copyLink(o)}><Copy className="h-4 w-4" aria-hidden /> Copy buyer link</Button>
-                  </>
-                )}
-                {o.status === "PAID" && (
-                  <Button size="sm" variant="ghost" disabled={busy === o.orderId} onClick={() => {
-                    if (!o.blocked && !window.confirm("Turn off downloads for this order? This does not refund the money: do refunds in the gateway dashboard.")) return;
-                    act(o.orderId, () => api.patch(`/orders/${o.orderId}/access`, { blocked: !o.blocked }));
-                  }}>{o.blocked ? "Turn downloads on" : "Turn downloads off"}</Button>
-                )}
-              </div>
-            </Card>
-          ))}
-          <div className="flex items-center justify-between text-sm">
-            <Button variant="outline" size="sm" disabled={data.page <= 1} onClick={() => setQuery((s) => ({ ...s, page: s.page - 1 }))}>Previous</Button>
-            <span className={MUTED}>Page {data.page} of {data.pages} · {data.total} orders</span>
-            <Button variant="outline" size="sm" disabled={data.page >= data.pages} onClick={() => setQuery((s) => ({ ...s, page: s.page + 1 }))}>Next</Button>
-          </div>
-        </>
-      )}
     </div>
   );
 }
@@ -323,7 +221,10 @@ function Payments() {
 export default function AdminCaseFiles() {
   useArenaChrome();
   const [params, setParams] = useSearchParams();
-  const tab = TABS.some(([id]) => id === params.get("tab")) ? params.get("tab") : "cases";
+  const tab = TABS.some(([id]) => id === params.get("tab")) ? params.get("tab") : "dashboard";
+
+  /* go("orders", { q: "asha@example.com" }) from any page opens that tab with a search already filled in */
+  const go = (id, extra = {}) => setParams({ tab: id, ...extra });
 
   return (
     <main className="min-h-screen-safe bg-[#f5f8f7] pt-[calc(var(--arena-nav-h,5rem)+0.5rem)]">
@@ -331,24 +232,44 @@ export default function AdminCaseFiles() {
         <title>Target Trek Cases | Admin</title>
         <meta name="robots" content="noindex" />
       </Helmet>
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold text-stone-900">Target Trek Cases</h1>
-            <p className={cx("text-sm", MUTED)}>Printable murder mysteries: cases, prices, files and orders.</p>
+          <div className="flex items-center gap-3">
+            <img src="/brand/target-trek-cases-mark.png" alt="" className="h-11 w-11 rounded-xl" />
+            <div>
+              <h1 className="text-2xl font-bold leading-tight text-stone-900">Target Trek Cases</h1>
+              <p className={cx("text-sm", MUTED)}>Admin: sales, orders, buyers, mail, cases and payments.</p>
+            </div>
           </div>
-          <Link to="/cases" className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-800">
+          <Link to="/cases" className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-teal-800 ring-1 ring-inset ring-stone-200 hover:bg-teal-50">
             Open the shop <ExternalLink className="h-4 w-4" aria-hidden />
           </Link>
         </div>
-        <nav className="my-5 flex flex-wrap gap-2" aria-label="Target Trek Cases sections">
-          {TABS.map(([id, label]) => (
-            <Button key={id} size="sm" variant={tab === id ? "primary" : "outline"} aria-current={tab === id ? "page" : undefined} onClick={() => setParams(id === "cases" ? {} : { tab: id })}>
-              {label}
-            </Button>
+        <nav className="-mx-1 mt-5 flex gap-1 overflow-x-auto border-b border-stone-200 px-1" aria-label="Target Trek Cases sections">
+          {TABS.map(([id, label, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={tab === id ? "page" : undefined}
+              onClick={() => go(id)}
+              className={cx(
+                "-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-sm font-semibold transition-colors",
+                tab === id ? "border-teal-700 text-teal-800" : "border-transparent text-stone-500 hover:border-stone-300 hover:text-stone-800"
+              )}
+            >
+              <Icon className="h-4 w-4" aria-hidden /> {label}
+            </button>
           ))}
         </nav>
-        {tab === "orders" ? <Orders /> : tab === "pricing" ? <AdminCaseOffer /> : tab === "payments" ? <Payments /> : <Cases />}
+        <div className="mt-6">
+          {tab === "orders" ? <AdminCaseOrders key={`${params.get("q") || ""}|${params.get("status") || ""}`} initialQuery={params.get("q") || ""} initialStatus={params.get("status") || ""} />
+            : tab === "customers" ? <AdminCaseCustomers go={go} />
+            : tab === "mail" ? <AdminCaseMail go={go} />
+            : tab === "pricing" ? <AdminCaseOffer />
+            : tab === "payments" ? <Payments />
+            : tab === "cases" ? <Cases />
+            : <AdminCaseDashboard go={go} />}
+        </div>
       </div>
     </main>
   );

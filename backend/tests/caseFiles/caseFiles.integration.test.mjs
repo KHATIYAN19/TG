@@ -18,7 +18,7 @@ Object.assign(process.env, {
   RAZORPAY_KEY_ID: "rzp_test_abc", RAZORPAY_KEY_SECRET: "rzp_secret", RAZORPAY_WEBHOOK_SECRET: "rzp_hook",
   CASEFILES_RAZORPAY_KEY_ID: "", CASEFILES_RAZORPAY_KEY_SECRET: "", CASEFILES_RAZORPAY_WEBHOOK_SECRET: "",
   CASHFREE_APP_ID: "cf_app", CASHFREE_SECRET_KEY: "cf_secret", CASHFREE_ENV: "sandbox", CASHFREE_API_VERSION: "2025-01-01",
-  SQS_EMAIL_QUEUE_NAME: "", SQS_EMAIL_QUEUE_URL: "", MAIL_DISABLE_SEND: "false", RESEND_API_KEY: "re_test", MAILTRAP_TOKEN: "", MAIL_PROVIDER: "resend", NODE_ENV: "test",
+  SQS_EMAIL_QUEUE_NAME: "", SQS_EMAIL_QUEUE_URL: "", MAIL_DISABLE_SEND: "false", RESEND_API_KEY: "re_test", MAILTRAP_TOKEN: "", MAIL_PROVIDER: "resend", CASES_MAIL_PROVIDER: "resend", CASES_MAIL_RETRY_MS: "1,1", CASES_PUBLIC_URL: "", NODE_ENV: "test",
 });
 
 /* ---------- fake gateways ---------- */
@@ -66,12 +66,14 @@ const rzpPay = (orderId, { amount, status = "captured" } = {}) => {
 /* ---------- fake mail provider ---------- */
 const mails = [];
 let mailDown = false;
+let mailFlaky = 0; // this many answers will be 503, then it works
 let queueCalls = 0;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init = {}) => {
   if (String(url).startsWith("https://sqs.")) queueCalls += 1;
   if (String(url).includes("amazonaws.com")) return new Response(JSON.stringify({ message: "provider down" }), { status: 500 });
   if (String(url).startsWith("https://api.resend.com")) {
+    if (mailFlaky > 0) { mailFlaky -= 1; return new Response(JSON.stringify({ message: "try later" }), { status: 503 }); }
     if (mailDown) return new Response(JSON.stringify({ message: "provider down" }), { status: 500 });
     mails.push(JSON.parse(init.body));
     return new Response(JSON.stringify({ id: `r${mails.length}` }), { status: 200 });
@@ -87,6 +89,11 @@ S3Client.prototype.send = async (command) => {
     const size = bucket.get(command.input.Key);
     if (!size) throw Object.assign(new Error("NotFound"), { name: "NotFound" });
     return { ContentLength: size, ContentType: "application/pdf" };
+  }
+  if (command.constructor.name === "GetObjectCommand") {
+    const size = bucket.get(command.input.Key);
+    if (!size) throw Object.assign(new Error("NoSuchKey"), { name: "NoSuchKey" });
+    return { ContentLength: size, Body: (async function* () { yield Buffer.alloc(size, 0x25); })() };
   }
   throw new Error(`unexpected S3 ${command.constructor.name}`);
 };
@@ -516,6 +523,7 @@ await test("PAYMENT_GATEWAY decides who takes the payment, and checkout is told 
   const slug = (await request("GET", "/api/case-files")).body.data[0].slug;
   for (const name of ["cashfree", "razorpay"]) {
     process.env.PAYMENT_GATEWAY = name;
+    await asAdmin("PUT", "/settings", { gateway: "" }); // any admin save empties the shop's cache, so the change shows
     const list = await request("GET", "/api/case-files");
     assert.deepEqual(list.body.payment, { gateway: name });
     assert.ok(!/rzp_|cf_app|secret/i.test(list.text), "no keys in the public answer");
@@ -585,6 +593,187 @@ await test("sample cases arrive as drafts, once", async () => {
   const sample = (await asAdmin("GET", "")).body.data.find((c) => c.slug === "death-before-demo-day");
   const again = await asAdmin("PUT", `/${sample._id}`, sample); // a sample can be edited and saved as it is
   assert.equal(again.status, 200, again.text);
+});
+
+const startOn = async (slug = "cart-case-1") => {
+  const out = await request("POST", "/api/case-files/orders", { body: { ...buyer, slugs: [slug] } });
+  assert.equal(out.status, 201, out.text);
+  return out.body.data;
+};
+
+await test("email always links to the live site, never to localhost, and has the details", async () => {
+  const o = await startOn();
+  await status(o, { payload: rzpPay((await row(o)).gatewayOrderId) });
+  assert.ok(await waitFor(async () => (await row(o)).emailSentAt));
+  const mail = mails.at(-1);
+  assert.ok(!mail.html.includes("localhost"), "no localhost in the email");
+  assert.ok(mail.html.includes(`https://www.targettrek.in/cases/order/${o.orderId}?token=${o.token}`));
+  assert.ok(mail.html.includes("How it works") && mail.html.includes("Receipt") && mail.html.includes(o.orderId));
+  assert.ok(mail.text.includes("https://www.targettrek.in/cases/order/"));
+  const log = (await row(o)).emailLog;
+  assert.equal(log.length, 1);
+  assert.equal(log[0].ok, true);
+  assert.equal(log[0].kind, "auto");
+});
+
+await test("a flaky provider is retried straight away, in the same send", async () => {
+  const o = await startOn();
+  mailFlaky = 2;
+  const before = mails.length;
+  await status(o, { payload: rzpPay((await row(o)).gatewayOrderId) });
+  assert.ok(await waitFor(async () => (await row(o)).emailSentAt));
+  assert.equal(mails.length, before + 1, "one email in the end");
+  assert.equal(mailFlaky, 0);
+  assert.equal((await row(o)).emailAttempts, 1, "still counts as one try");
+});
+
+await test("admin: send ONE case of an order, with the PDFs attached, to another address", async () => {
+  const made = [];
+  for (const n of [1, 2]) {
+    const key = `case-files/pdf/mail-${n}.pdf`;
+    bucket.set(key, 2048);
+    const out = await asAdmin("POST", "", { title: `Mail Case ${n}`, story: ["x"], pricePaise: 39900, status: "published", files: [{ kind: "case", source: "upload", key, fileName: `m${n}.pdf` }, { kind: "solution", source: "link", url: "https://files.example.com/mail-solution.pdf" }] });
+    assert.equal(out.status, 201, out.text);
+    made.push(out.body.data);
+  }
+  const o = (await request("POST", "/api/case-files/orders", { body: { ...buyer, slugs: made.map((c) => c.slug) } })).body.data;
+  await status(o, { payload: rzpPay((await row(o)).gatewayOrderId) });
+  assert.ok(await waitFor(async () => (await row(o)).emailSentAt));
+
+  const pdfFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (String(url) === "https://files.example.com/mail-solution.pdf" ? new Response(Buffer.alloc(100, 0x25), { status: 200 }) : pdfFetch(url, init));
+  try {
+    const before = mails.length;
+    assert.equal((await asAdmin("POST", `/orders/${o.orderId}/send`, { caseIds: ["nope"] })).status, 400);
+    assert.equal((await asAdmin("POST", `/orders/${o.orderId}/send`, { caseIds: [made[0]._id], to: "not-an-email" })).status, 400);
+    assert.equal((await asAdmin("POST", `/orders/${o.orderId}/send`, { caseIds: [String(new mongoose.Types.ObjectId())] })).status, 400, "a case that isn't in the order");
+    const sent = await asAdmin("POST", `/orders/${o.orderId}/send`, { caseIds: [made[0]._id], attachFiles: true, note: "Here is your replacement file", to: "friend@example.com" });
+    assert.equal(sent.status, 200, sent.text);
+    assert.equal(mails.length, before + 1);
+    const mail = mails.at(-1);
+    assert.deepEqual(mail.to, ["friend@example.com"]);
+    assert.match(mail.subject, /Your case is ready: Mail Case 1/);
+    assert.ok(mail.html.includes("Mail Case 1") && !mail.html.includes("Mail Case 2"), "only the chosen case");
+    assert.ok(mail.html.includes("Here is your replacement file"));
+    assert.equal(mail.attachments.length, 2, "the case file and the hints & solution");
+    assert.ok(mail.attachments.every((a) => a.filename.endsWith(".pdf") && a.content));
+    assert.deepEqual(sent.body.data.attached.length, 2);
+    const log = (await row(o)).emailLog.at(-1);
+    assert.deepEqual([log.kind, log.ok, log.to, log.cases, log.attached.length], ["admin", true, "friend@example.com", ["Mail Case 1"], 2]);
+
+    // too big to attach: the link still goes out, and the admin is told
+    await CaseFile.updateOne({ slug: "mail-case-2", "files.kind": "case" }, { $set: { "files.$.size": 25 * 1024 * 1024 } });
+    const big = await asAdmin("POST", `/orders/${o.orderId}/send`, { caseIds: [made[1]._id], attachFiles: true });
+    assert.equal(big.status, 200, big.text);
+    assert.match(big.body.data.skipped, /more than the 18 MB/);
+    assert.ok(!mails.at(-1).attachments);
+
+    const preview = await asAdmin("POST", `/orders/${o.orderId}/preview`, { caseIds: [made[0]._id] });
+    assert.equal(preview.status, 200);
+    assert.ok(preview.body.data.html.includes("Mail Case 1") && preview.body.data.html.includes("https://www.targettrek.in"));
+    assert.equal(mails.length, before + 2, "a preview sends nothing");
+
+    // a failed extra send must not make a delivered order look broken
+    mailDown = true;
+    assert.equal((await asAdmin("POST", `/orders/${o.orderId}/send`, {})).status, 502);
+    mailDown = false;
+    const after = await row(o);
+    assert.equal(after.emailError, "");
+    assert.equal(after.emailLog.at(-1).ok, false);
+  } finally {
+    globalThis.fetch = pdfFetch;
+  }
+});
+
+await test("admin: delete a payment for good (typed confirmation), sold counts follow", async () => {
+  const slugs = ["mail-case-1"];
+  const o = (await request("POST", "/api/case-files/orders", { body: { ...buyer, slugs } })).body.data;
+  await status(o, { payload: rzpPay((await row(o)).gatewayOrderId) });
+  const before = (await CaseFile.findOne({ slug: slugs[0] }).lean()).salesCount;
+  assert.equal((await request("DELETE", `/api/admin/case-files/orders/${o.orderId}`, { token: memberToken, body: { confirm: o.orderId } })).status, 403);
+  assert.equal((await asAdmin("DELETE", `/orders/${o.orderId}`, {})).status, 400, "no confirmation");
+  assert.equal((await asAdmin("DELETE", `/orders/${o.orderId}`, { confirm: "wrong" })).status, 400);
+  assert.ok(await row(o));
+  assert.equal((await asAdmin("DELETE", `/orders/${o.orderId}`, { confirm: o.orderId })).status, 200);
+  assert.equal(await row(o), null, "gone from the database");
+  assert.equal((await CaseFile.findOne({ slug: slugs[0] }).lean()).salesCount, before - 1);
+  assert.equal((await asAdmin("DELETE", `/orders/${o.orderId}`, { confirm: o.orderId })).status, 404);
+
+  const a = await startOn();
+  const b = await startOn();
+  assert.equal((await asAdmin("POST", "/orders/bulk-delete", { orderIds: [a.orderId, b.orderId] })).status, 400, "needs DELETE typed");
+  const out = await asAdmin("POST", "/orders/bulk-delete", { orderIds: [a.orderId, b.orderId, "../x"], confirm: "DELETE" });
+  assert.equal(out.body.data.deleted, 2);
+  assert.equal(await row(a), null);
+});
+
+await test("admin: give a case away, free, and it is not counted as money", async () => {
+  const c = await CaseFile.findOne({ slug: "mail-case-2" }).lean();
+  const sold = c.salesCount;
+  const before = mails.length;
+  assert.equal((await asAdmin("POST", "/orders/gift", { name: "X", email: "bad", caseIds: [String(c._id)] })).status, 400);
+  assert.equal((await asAdmin("POST", "/orders/gift", { name: "Priya Shah", email: "priya@example.com", caseIds: [] })).status, 400);
+  const out = await asAdmin("POST", "/orders/gift", { name: "Priya Shah", email: "Priya@Example.com", caseIds: [String(c._id)], note: "Enjoy!" });
+  assert.equal(out.status, 201, out.text);
+  assert.equal(out.body.data.mail.ok, true);
+  assert.equal(mails.length, before + 1);
+  assert.ok(mails.at(-1).html.includes("Gift from Target Trek"));
+  const order = await CaseOrder.findOne({ orderId: out.body.data.order.orderId }).lean();
+  assert.deepEqual([order.status, order.amountPaise, order.gateway, order.mode, order.buyer.email], ["PAID", 0, "manual", "manual", "priya@example.com"]);
+  assert.equal((await CaseFile.findById(c._id).lean()).salesCount, sold, "a gift is not a sale");
+  const link = new URL((await asAdmin("GET", `/orders/${order.orderId}/link`)).body.data.url);
+  const mine = { orderId: order.orderId, token: link.searchParams.get("token") };
+  assert.equal((await status(mine)).body.data.status, "PAID");
+  assert.equal((await asAdmin("GET", "/orders?kind=gift")).body.data.total, 1);
+  assert.equal((await asAdmin("DELETE", `/orders/${order.orderId}`, { confirm: order.orderId })).status, 200);
+  assert.equal((await CaseFile.findById(c._id).lean()).salesCount, sold, "deleting a gift changes no counts");
+});
+
+await test("admin: overview, customers, filters, CSV and mail health", async () => {
+  const overview = await asAdmin("GET", "/overview");
+  assert.equal(overview.status, 200, overview.text);
+  assert.equal(overview.body.data.series.length, 30);
+  assert.ok(overview.body.data.status.PAID >= 3);
+  assert.ok(!overview.text.includes("accessNonce"));
+
+  const people = await asAdmin("GET", "/customers?q=asha");
+  assert.equal(people.status, 200, people.text);
+  assert.equal(people.body.data.customers[0].email, "asha@example.com");
+  assert.ok(people.body.data.customers[0].orders >= 3);
+
+  assert.ok((await asAdmin("GET", "/orders?mail=sent")).body.data.total >= 3);
+  assert.equal((await asAdmin("GET", "/orders?kind=live")).body.data.total, 0, "all test orders");
+  const csv = await realFetch(`${BASE}/api/admin/case-files/orders/export.csv?status=PAID`, { headers: { authorization: `Bearer ${adminToken}` } });
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get("content-type"), /text\/csv/);
+  const text = await csv.text();
+  assert.ok(text.includes("Order ID") && text.includes("asha@example.com"));
+  assert.equal((await realFetch(`${BASE}/api/admin/case-files/orders/export.csv`)).status, 401);
+
+  const mail = await asAdmin("GET", "/mail");
+  assert.equal(mail.status, 200, mail.text);
+  assert.equal(mail.body.data.provider, "resend");
+  assert.equal(mail.body.data.siteUrl, "https://www.targettrek.in");
+
+  const count = mails.length;
+  assert.equal((await asAdmin("POST", "/mail/test", { to: "nope" })).status, 400);
+  assert.equal((await asAdmin("POST", "/mail/test", { to: "me@example.com" })).status, 200);
+  assert.match(mails.at(-1).subject, /^\[TEST\]/);
+  assert.equal(mails.length, count + 1);
+});
+
+await test("admin: retry every stuck email at once", async () => {
+  const o = await startOn();
+  mailDown = true;
+  await status(o, { payload: rzpPay((await row(o)).gatewayOrderId) });
+  await settle();
+  assert.ok(!(await row(o)).emailSentAt);
+  assert.ok((await asAdmin("GET", "/mail")).body.data.stuck.some((s) => s.orderId === o.orderId));
+  mailDown = false;
+  const out = await asAdmin("POST", "/mail/retry-stuck");
+  assert.equal(out.status, 200);
+  assert.ok(out.body.data.sent >= 1);
+  assert.ok((await row(o)).emailSentAt);
 });
 
 server.close();

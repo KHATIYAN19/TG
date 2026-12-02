@@ -46,12 +46,29 @@ export default function CaseCheckoutPage() {
   const [started, setStarted] = useState(null); // { orderId, token } of the last attempt
   const paying = useRef(false); // stops a double tap from making two orders
   const [errors, setErrors] = useState({});
+  const [typing, setTyping] = useState(false); // a field is focused: the phone's keyboard is (about to be) open
+  const typingTimer = useRef(0);
 
   /* Paying from the bar at the bottom must not leave the explanation somewhere off screen. */
   const problemBox = useRef(null);
   useEffect(() => {
     if (problem) problemBox.current?.scrollIntoView({ block: "center" });
   }, [problem]);
+
+  /* With the keyboard open, bring the field being typed in to the top of the screen, and hide the fixed pay bar (it would sit on the form). */
+  const onFormFocus = (event) => {
+    if (!event.target.matches?.("input")) return;
+    clearTimeout(typingTimer.current);
+    setTyping(true);
+    const field = event.target;
+    // wait for the keyboard to finish opening, then scroll again as the screen has shrunk
+    [60, 350].forEach((ms) => setTimeout(() => field.isConnected && field.scrollIntoView({ block: "start", behavior: "smooth" }), ms));
+  };
+  const onFormBlur = () => {
+    clearTimeout(typingTimer.current);
+    typingTimer.current = setTimeout(() => setTyping(false), 150); // the next field's focus cancels this
+  };
+  useEffect(() => () => clearTimeout(typingTimer.current), []);
 
   /* `fresh` skips the browser's one-minute copy, after the server says prices moved. */
   const load = useCallback((fresh = false) => {
@@ -130,7 +147,7 @@ export default function CaseCheckoutPage() {
     if (first) {
       // Take the buyer to what needs fixing (the bar at the bottom can be far from it).
       const field = document.getElementById(`co-${first}`);
-      field?.scrollIntoView({ block: "center" });
+      field?.scrollIntoView({ block: "start", behavior: "smooth" });
       field?.focus({ preventScroll: true });
       return;
     }
@@ -181,7 +198,7 @@ export default function CaseCheckoutPage() {
 
   return (
     <CaseShell title="Checkout | Target Trek Cases" noindex barSpace={count > 0}>
-      <div className="cf-wrap co">
+      <div className={`cf-wrap co${typing ? " co--typing" : ""}`}>
         <header className="co-head">
           <Link to="/cases" className="co-back">
             ← All cases
@@ -254,7 +271,7 @@ export default function CaseCheckoutPage() {
               <section className="co-card" aria-labelledby="co-details-h">
                 <h2 id="co-details-h">Your details</h2>
                 <p className="co-muted">No account or password needed.</p>
-                <form id="co-form" onSubmit={pay} noValidate>
+                <form id="co-form" onSubmit={pay} onFocus={onFormFocus} onBlur={onFormBlur} noValidate>
                   {FIELDS.map((f) => (
                     <div key={f.name} className={`co-field${errors[f.name] ? " co-field--bad" : ""}`}>
                       <label htmlFor={`co-${f.name}`}>{f.label}</label>
@@ -344,7 +361,7 @@ export default function CaseCheckoutPage() {
       </div>
 
       {/* Phones: always on screen, however far the page is scrolled. Submitting runs the same checks. */}
-      {count > 0 && (
+      {count > 0 && !typing && (
         <div className="co-bar">
           <p aria-live="polite">
             <strong>{rupees(price.totalPaise)}</strong>
