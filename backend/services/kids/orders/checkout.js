@@ -14,6 +14,7 @@ import { envInt } from "../../../utils/limits.js";
 import { gatewayPhone } from "../../../utils/phone.js";
 import { createPayment, newOrderRef, paymentStatus, pickGateway, verifyPayment, PaymentError } from "../../payments/index.js";
 import { KidsError } from "../errors.js";
+import { errorFields, klog } from "../logger.js";
 import { mailIsOurs, requestOrderEmail } from "./orderMail.js";
 import { takeStock } from "./stock.js";
 import { cartItems, couponRule, downloadOf, plainRules, priceCart, returnPolicyOf, returnRulesFor } from "./cart.js";
@@ -161,6 +162,7 @@ export const settleOrder = async (order, result, confirmedBy) => {
     late = Boolean(paid);
     if (late) {
       console.warn(`[kids orders] ${paid.orderId} was paid after the buyer cancelled it: refund it.`);
+      klog.error("payment_after_cancel", { orderId: paid.orderId, amountPaise: paid.amountPaise, action: "refund it" });
     }
   }
   if (!paid) return KidsOrder.findById(order._id); // someone else settled it first: nothing more to do
@@ -171,6 +173,7 @@ export const settleOrder = async (order, result, confirmedBy) => {
   // A free order took its coupon use before it was made.
   if (paid.coupon?.code && paid.amountPaise > 0) await countUse(paid.coupon.code);
   if (!late) void sendKidsPurchase(paid); // Meta Conversions API (Meta-ad sales only); never awaited, never throws
+  if (paid.duplicateOf) klog.error("payment_duplicate", { orderId: paid.orderId, duplicateOf: paid.duplicateOf, action: "refund one" });
   if (paid.duplicateOf) console.warn(`[kids orders] ${paid.orderId} paid twice for the same book as ${paid.duplicateOf}: refund one.`);
 
   try {
@@ -183,6 +186,7 @@ export const settleOrder = async (order, result, confirmedBy) => {
     else if (settings.email.sendAfterPurchase || paid.guest) await requestOrderEmail(paid, { attachFiles });
   } catch (error) {
     console.error("[kids orders] could not start the purchase email:", paid.orderId, error.message);
+    klog.error("order_mail_not_started", { orderId: paid.orderId, ...errorFields(error) });
   }
   return KidsOrder.findById(paid._id);
 };
@@ -343,6 +347,7 @@ const startPayment = async (base, { user, contact, preferred, coupon, title, not
   if (base.amountPaise === 0) {
     if (coupon) await reserveUse(coupon);
     const order = await KidsOrder.create({ ...base, payment: { gateway: "free" } });
+    klog.info("checkout_free_order", { orderId: order.orderId, kind: base.kind, email: contact.email });
     return { order: await settleOrder(order, {}, "free"), checkout: null };
   }
 
@@ -375,9 +380,11 @@ const startPayment = async (base, { user, contact, preferred, coupon, title, not
     order.payment.gatewayOrderId = started.gatewayOrderId;
     if (physical) order.checkout = started.checkout;
     await order.save();
+    klog.info("payment_created", { orderId: order.orderId, gateway, mode: started.mode, gatewayOrderId: started.gatewayOrderId, amountPaise: order.amountPaise, kind: base.kind, email: contact.email, userId: user?._id ? String(user._id) : undefined });
     return { order, checkout: started.checkout };
   } catch (error) {
     await KidsOrder.updateOne({ _id: order._id, status: "created" }, { $set: { status: "failed", "payment.failureReason": error.code || "CREATE_FAILED" } });
+    klog.error("payment_create_failed", { orderId: order.orderId, gateway, amountPaise: order.amountPaise, email: contact.email, ...errorFields(error) });
     if (error instanceof PaymentError) throw new KidsError(error.status, error.code, error.message);
     throw error;
   }
@@ -426,6 +433,7 @@ export const confirmOrder = async (order, { proof, confirmedBy }) => {
   try {
     result = await askGateway(order, proof);
   } catch (error) {
+    klog.error("payment_check_failed", { orderId: order.orderId, gateway: order.payment.gateway, confirmedBy, ...errorFields(error) });
     if (error instanceof PaymentError) throw new KidsError(error.status, error.code, error.message);
     throw error;
   }
@@ -434,9 +442,11 @@ export const confirmOrder = async (order, { proof, confirmedBy }) => {
   if (result.status === "paid") {
     if (result.currency && result.currency !== order.currency) {
       console.error(`[kids orders] ${order.orderId}: paid in ${result.currency}, expected ${order.currency}`);
+      klog.error("payment_currency_mismatch", { orderId: order.orderId, paid: result.currency, expected: order.currency });
       return { order, state: "failed" };
     }
     const settled = await settleOrder(order, result, confirmedBy);
+    klog.info("payment_paid", { orderId: order.orderId, gateway: order.payment.gateway, confirmedBy, paymentId: result.paymentId, method: result.method, amountPaise: order.amountPaise, email: order.customer?.email });
     return { order: settled, state: "paid" };
   }
 
@@ -445,6 +455,7 @@ export const confirmOrder = async (order, { proof, confirmedBy }) => {
     if (!proof) {
       await KidsOrder.updateOne({ _id: order._id, status: "created" }, { $set: { status: "failed", "payment.failureReason": result.reason } });
     }
+    klog.warn("payment_failed", { orderId: order.orderId, gateway: order.payment.gateway, confirmedBy, reason: result.reason, fromBrowserProof: Boolean(proof), amountPaise: order.amountPaise, email: order.customer?.email });
     return { order: await KidsOrder.findById(order._id), state: "failed" };
   }
   return { order, state: "pending", progress: result.progress || null };
@@ -546,6 +557,7 @@ export const checkBuyerPayments = async (userId, { includeFailed = false, limit 
   const answers = await Promise.all(due.map((order) =>
     confirmOrder(order, { confirmedBy: "background" }).catch((error) => {
       console.error("[kids orders] payment check:", order.orderId, error.message);
+      klog.error("payment_check_failed", { orderId: order.orderId, where: "buyer_orders", ...errorFields(error) });
       return { state: "error" };
     })));
   const count = (test) => answers.filter(test).length;
@@ -580,6 +592,7 @@ export const checkOpenOrders = async ({ limit = 15 } = {}) => {
       if ((await confirmOrder(order, { confirmedBy: "background" })).state === "paid") paid += 1;
     } catch (error) {
       console.error("[kids orders] background check:", order.orderId, error.message);
+      klog.error("payment_check_failed", { orderId: order.orderId, where: "background", ...errorFields(error) });
     }
   }
   return paid;

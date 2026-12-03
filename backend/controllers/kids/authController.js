@@ -4,6 +4,7 @@ import KidsUser from "../../models/kids/KidsUser.js";
 import { OTP_PURPOSES } from "../../models/kids/KidsOtp.js";
 import { hashPassword, randomToken, verifyPassword } from "../../utils/authUtils.js";
 import { KidsError, handle } from "../../services/kids/errors.js";
+import { klog } from "../../services/kids/logger.js";
 import { startChallenge, resendChallenge, verifyChallenge } from "../../services/kids/otpService.js";
 import { takeAttempt, failedAttempt, clearAttempts } from "../../services/kids/loginAttempts.js";
 import {
@@ -20,6 +21,8 @@ export const signup = handle(async (req, res) => {
   // Hashed before the lookup, so new and existing emails take the same time.
   const passwordHash = await hashPassword(body.password);
   const exists = Boolean(await KidsUser.exists({ email: body.email }));
+  // The start of the sign-up funnel: later steps carry the same `who`, so a person who stops half way can be found.
+  klog.info("signup_started", { email: body.email, countryCode: body.countryCode, hasMobile: Boolean(body.mobile), existingAccount: exists });
 
   const challenge = await startChallenge({
     purpose: OTP_PURPOSES.SIGNUP,
@@ -46,12 +49,14 @@ export const verifySignup = handle(async (req, res) => {
     });
   } catch (error) {
     if (error?.code === 11000) {
+      klog.warn("signup_duplicate", { email: challenge.email });
       throw new KidsError(409, "EMAIL_TAKEN", "An account with this email already exists. Please log in.");
     }
     throw error;
   }
 
   const session = await startSession({ req, res, user });
+  klog.info("signup_completed", { email: user.email, userId: String(user._id), hasMobile: Boolean(user.mobile) });
   sendWelcome(user);
   res.status(201).json({ success: true, message: `Welcome to ${KIDS.name}!`, ...session });
 });
@@ -72,21 +77,28 @@ export const login = handle(async (req, res) => {
 
   const user = await KidsUser.findOne({ email }).select("+passwordHash");
   const matched = await verifyPassword(password, user?.passwordHash || (await getDummyHash()));
-  if (!user || !matched) throw await failedAttempt(email, count);
+  if (!user || !matched) {
+    klog.warn("login_failed", { email, reason: user ? "wrong_password" : "unknown_email", attempt: count });
+    throw await failedAttempt(email, count);
+  }
 
   await clearAttempts(email);
 
   // Said only to someone who knows the password.
   if (user.status !== "active") {
+    klog.warn("login_blocked_account", { email, userId: String(user._id), status: user.status });
     throw new KidsError(403, "ACCOUNT_BLOCKED", "This account is blocked. Please contact support.");
   }
 
   if (kidsNeedsLoginOtp(user.role) && !(await isTrustedDevice(req, user._id))) {
+    klog.info("login_code_required", { email, userId: String(user._id), role: user.role });
     const challenge = await startChallenge({ purpose: OTP_PURPOSES.LOGIN, email, user, name: user.name });
     return res.json({ success: true, requiresOtp: true, message: "We emailed you a login code.", ...challenge });
   }
 
-  res.json({ success: true, requiresOtp: false, ...(await startSession({ req, res, user })) });
+  const session = await startSession({ req, res, user });
+  klog.info("login_ok", { email, userId: String(user._id), method: "password" });
+  res.json({ success: true, requiresOtp: false, ...session });
 });
 
 export const verifyLogin = handle(async (req, res) => {
@@ -100,7 +112,9 @@ export const verifyLogin = handle(async (req, res) => {
   }
 
   if (rememberDevice) await trustDevice(res, user._id);
-  res.json({ success: true, ...(await startSession({ req, res, user })) });
+  const session = await startSession({ req, res, user });
+  klog.info("login_ok", { email: user.email, userId: String(user._id), method: "password+code", rememberDevice: Boolean(rememberDevice) });
+  res.json({ success: true, ...session });
 });
 
 export const resendLogin = handle(async (req, res) => {

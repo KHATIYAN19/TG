@@ -1,3 +1,5 @@
+import { errorFields, klog } from "./logger.js";
+
 export class KidsError extends Error {
   constructor(status, code, message, extra = {}) {
     super(message);
@@ -10,6 +12,9 @@ export class KidsError extends Error {
 
 export const sendError = (res, error) => {
   if (error instanceof KidsError) {
+    // 5xx are our fault or a service's: errors. The rest are the person's mistake: kept so a support question can be traced.
+    if (error.status >= 500) klog.error("request_failed", { code: error.code, status: error.status, message: error.message, path: res.req?.originalUrl?.split("?")[0] });
+    else if (error.status !== 401 && error.status !== 404) klog.warn("request_refused", { code: error.code, status: error.status, message: error.message, path: res.req?.originalUrl?.split("?")[0] });
     if (error.extra.retryAfter) res.set("Retry-After", String(error.extra.retryAfter));
     return res.status(error.status).json({ success: false, code: error.code, message: error.message, ...error.extra });
   }
@@ -49,6 +54,7 @@ export const sendError = (res, error) => {
   }
 
   console.error("[kids]", error);
+  klog.error("request_crashed", { ...errorFields(error), path: res.req?.originalUrl?.split("?")[0], method: res.req?.method });
   return res.status(500).json({ success: false, code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
 };
 

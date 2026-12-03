@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { CreditCard, ExternalLink, FolderSearch, LayoutDashboard, Library, Mail, Plus, Receipt, Tag, Trash2, Users } from "lucide-react";
+import { CreditCard, ExternalLink, FolderSearch, HardDrive, LayoutDashboard, Library, Mail, Plus, Receipt, Tag, Trash2, Users } from "lucide-react";
 
 import { caseFilesAdminHttp as api, errMsg } from "../arena/api";
 import { Badge, Button, Card, EmptyState, Spinner, cx } from "../arena/ui";
@@ -14,6 +14,7 @@ import AdminCaseOrders from "./AdminCaseOrders.jsx";
 import AdminCaseDashboard from "./AdminCaseDashboard.jsx";
 import AdminCaseCustomers from "./AdminCaseCustomers.jsx";
 import AdminCaseMail from "./AdminCaseMail.jsx";
+import AdminCaseStorage from "./AdminCaseStorage.jsx";
 import { LoadError, MUTED, STATUS_TONE, plural, useConfirm } from "./caseAdmin/ui.jsx";
 
 const TABS = [
@@ -22,6 +23,7 @@ const TABS = [
   ["customers", "Buyers", Users],
   ["cases", "Cases", Library],
   ["mail", "Mail", Mail],
+  ["storage", "Storage", HardDrive],
   ["pricing", "Price & offer", Tag],
   ["payments", "Payment gateway", CreditCard],
 ];
@@ -238,7 +240,7 @@ export default function AdminCaseFiles() {
             <img src="/brand/target-trek-cases-mark.png" alt="" className="h-11 w-11 rounded-xl" />
             <div>
               <h1 className="text-2xl font-bold leading-tight text-stone-900">Target Trek Cases</h1>
-              <p className={cx("text-sm", MUTED)}>Admin: sales, orders, buyers, mail, cases and payments.</p>
+              <p className={cx("text-sm", MUTED)}>Admin: sales, orders, buyers, mail, files, cases and payments.</p>
             </div>
           </div>
           <Link to="/cases" className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-teal-800 ring-1 ring-inset ring-stone-200 hover:bg-teal-50">
@@ -265,6 +267,7 @@ export default function AdminCaseFiles() {
           {tab === "orders" ? <AdminCaseOrders key={`${params.get("q") || ""}|${params.get("status") || ""}|${params.get("source") || ""}`} initialQuery={params.get("q") || ""} initialStatus={params.get("status") || ""} initialSource={params.get("source") || ""} />
             : tab === "customers" ? <AdminCaseCustomers go={go} />
             : tab === "mail" ? <AdminCaseMail go={go} />
+            : tab === "storage" ? <AdminCaseStorage />
             : tab === "pricing" ? <AdminCaseOffer />
             : tab === "payments" ? <Payments />
             : tab === "cases" ? <Cases />

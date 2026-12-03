@@ -1,9 +1,12 @@
-import { KIDS_GATEWAYS } from "../../../config/kids.js";
+import { KIDS, KIDS_GATEWAYS, kidsMailFrom, kidsMailProvider, kidsSupportEmail } from "../../../config/kids.js";
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import { publicAsset } from "../../../services/kids/catalog/media.js";
 import { checkProvider, storageOptions } from "../../../services/kids/storage/index.js";
 import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { KidsError, handle } from "../../../services/kids/errors.js";
+import { errorFields, klog, lokiStatus } from "../../../services/kids/logger.js";
+import { forgetMailChoice, mailServiceOptions } from "../../../services/kids/mail.js";
+import { sendMailWith } from "../../../utils/MailSender.js";
 import { adminParcels } from "../../../services/kids/fulfilment/adminView.js";
 import { hasLiveParcels } from "../../../services/kids/fulfilment/rules.js";
 import { escapeRegex } from "../../../services/kids/catalog/common.js";
@@ -20,7 +23,7 @@ import { activeQuantity, itemDocs, itemId, itemsTitle, kindOf } from "../../../s
 import { NEXT_STEPS, updateDelivery } from "../../../services/kids/orders/delivery.js";
 import { EDITABLE_STAGES, canReopen, deleteOrder, editOrder } from "../../../services/kids/orders/adminEdit.js";
 import KidsDeletionLog from "../../../models/kids/KidsDeletionLog.js";
-import { adminReturnSchema, listReturnsSchema, returnParams, adminCancelItemsSchema, listOrdersSchema, listPaymentsSchema, accessSchema, adminEditSchema, bulkDeleteSchema, deleteOrderSchema, deliveryUpdateSchema, settingsSchema } from "./schemas.js";
+import { adminReturnSchema, listReturnsSchema, returnParams, adminCancelItemsSchema, listOrdersSchema, listPaymentsSchema, accessSchema, adminEditSchema, bulkDeleteSchema, deleteOrderSchema, deliveryUpdateSchema, settingsSchema, mailTestSchema } from "./schemas.js";
 
 /* What staff can do next with a request. */
 const returnActions = (r) => {
@@ -402,11 +405,14 @@ const settingsView = (s) => {
     email: {
       sendAfterPurchase: s.email.sendAfterPurchase, attachFiles: s.email.attachFiles,
       maxAttachmentMb: s.email.maxAttachmentMb, supportEmail: s.email.supportEmail,
+      provider: s.email.provider || "default", fallback: Boolean(s.email.fallback),
     },
     // Read-only facts from the server's .env (never the keys).
     server: {
       emailQueue: isMailQueueEnabled(),
       storage: storageOptions(),
+      mail: { services: mailServiceOptions(), serverChoice: kidsMailProvider() || "platform" },
+      logging: { ...lokiStatus(), level: String(process.env.KIDS_LOG_LEVEL || "info").toLowerCase() },
       gateway: payments.gateway,
       gateways: payments.gateways.filter((g) => KIDS_GATEWAYS.includes(g.id)),
     },
@@ -420,10 +426,17 @@ export const getSettings = handle(async (req, res) => {
 export const updateSettings = handle(async (req, res) => {
   const body = settingsSchema.parse(req.body);
   const settings = await getStoreSettings();
+  const saved = { storage: settings.storage?.provider || "aws", mail: settings.email.provider || "default", fallback: Boolean(settings.email.fallback) };
   const provider = body.storage?.provider;
   // Only switch to storage that can really take a file now.
   if (provider && provider !== (settings.storage?.provider || "aws")) await checkProvider(provider);
   if (provider) settings.storage.provider = provider;
+  const mail = body.email?.provider;
+  // Only a service whose keys are on the server can be chosen: a store that can't send codes can't sign anyone up.
+  if (mail && !["default", "platform"].includes(mail) && mail !== (settings.email.provider || "default")) {
+    const service = mailServiceOptions().find((o) => o.id === mail);
+    if (!service?.configured) throw new KidsError(400, "MAIL_NOT_CONFIGURED", `${service?.label || mail} is not set up on this server. Add ${(service?.missing || []).join(", ") || "its keys"} to the server's environment first.`, { issues: [{ path: "email.provider", message: "Not set up on the server" }] });
+  }
   if (body.digitalSalesEnabled !== undefined) settings.digitalSalesEnabled = body.digitalSalesEnabled;
   if (body.physicalSalesEnabled !== undefined) settings.physicalSalesEnabled = body.physicalSalesEnabled;
   for (const name of ["email", "shop", "delivery", "cancellation", "returns", "fulfilment"]) {
@@ -433,6 +446,29 @@ export const updateSettings = handle(async (req, res) => {
     throw new KidsError(400, "VALIDATION_ERROR", "A percentage fee can't be more than 100.", { issues: [{ path: "cancellation.feeValue", message: "100 at most" }] });
   }
   settings.updatedBy = req.kidsUser._id;
+  const before = saved;
   await settings.save();
+  forgetMailChoice();
+  const after = { storage: settings.storage?.provider || "aws", mail: settings.email.provider || "default" };
+  if (before.storage !== after.storage || before.mail !== after.mail || saved.fallback !== Boolean(settings.email.fallback)) {
+    klog.info("settings_changed", { admin: req.kidsUser._id ? String(req.kidsUser._id) : undefined, storageFrom: before.storage, storageTo: after.storage, mailFrom: before.mail, mailTo: after.mail, mailFallback: Boolean(settings.email.fallback) });
+  }
   res.json({ success: true, message: "Settings saved.", settings: settingsView(settings) });
+});
+
+/* Settings > Email > "Send a test": one real email through one service, to see its keys work. Nothing is saved. */
+export const sendTestEmail = handle(async (req, res) => {
+  const { service, to } = mailTestSchema.parse(req.body);
+  const option = mailServiceOptions().find((o) => o.id === service);
+  if (!option?.configured) throw new KidsError(400, "MAIL_NOT_CONFIGURED", `${option?.label || service} is not set up on this server. Add ${(option?.missing || []).join(", ") || "its keys"} first.`);
+  const started = Date.now();
+  try {
+    const info = await sendMailWith(service, to, `Test email | ${KIDS.name}`, `This is a test from the ${KIDS.name} admin. ${option.label} is working.`,
+      `<p>This is a test from the <b>${KIDS.name}</b> admin.</p><p>${option.label} is working.</p>`, { from: kidsMailFrom(), ...(kidsSupportEmail() ? { replyTo: kidsSupportEmail() } : {}) });
+    klog.info("mail_test_sent", { provider: service, to, ms: Date.now() - started, messageId: info?.messageId, admin: String(req.kidsUser._id) });
+    res.json({ success: true, message: `Test email sent through ${option.label} to ${to}.` });
+  } catch (error) {
+    klog.error("mail_test_failed", { provider: service, to, ms: Date.now() - started, admin: String(req.kidsUser._id), ...errorFields(error) });
+    throw new KidsError(502, "MAIL_TEST_FAILED", `${option.label} could not send it: ${String(error.message).slice(0, 200)}`);
+  }
 });

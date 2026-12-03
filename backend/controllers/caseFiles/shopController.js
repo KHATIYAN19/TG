@@ -6,7 +6,9 @@ import { BACKEND_URL, FRONTEND_URL } from "../../config/urls.js";
 import { buildAttribution, publicAttribution } from "../../utils/attribution.js";
 import { createPayment, parseWebhook, parseCallback, newOrderRef, PaymentError } from "../../services/payments/index.js";
 import { PRODUCT, CASE_GATEWAYS, gatewaySettings } from "../../services/caseFiles/gateway.js";
-import { pdfDownloadLink } from "../../services/caseFiles/files.js";
+import { pdfDownloadLink, imageContentType } from "../../services/caseFiles/files.js";
+import { MEDIA_FOLDER, getObjectStream } from "../../services/caseFiles/storage.js";
+import { clog, errorFields } from "../../services/caseFiles/logger.js";
 import { quote, MAX_CART } from "../../services/caseFiles/pricing.js";
 import { shopSettings, publicOffer } from "../../services/caseFiles/settings.js";
 import { accessToken, tokenMatches, reconcileOrder, orderLink } from "../../services/caseFiles/orders.js";
@@ -174,9 +176,11 @@ export const createOrder = async (req, res) => {
     order.checkout = payment.checkout;
     await order.save();
 
+    clog.info("order_created", { orderId: order.orderId, gateway, mode: payment.mode, amountPaise: order.amountPaise, cases: chosen.length, email: input.email });
     return res.status(201).json({ success: true, data: { orderId: order.orderId, token, gateway, checkout: payment.checkout } });
   } catch (error) {
     console.error("[case-files] create failed:", error?.detail || error?.message || error);
+    clog.error("order_create_failed", { orderId: order?.orderId, ...errorFields(error), code: error?.code });
     if (order) await CaseOrder.updateOne({ _id: order._id, status: "PENDING" }, { $set: { status: "FAILED", failureReason: "CREATE_FAILED" } }).catch(() => {});
     const known = error instanceof PaymentError;
     return res.status(known ? error.status : 502).json({ success: false, code: known ? error.code : undefined, message: known ? error.message : "We couldn't start the payment. Please try again." });
@@ -294,10 +298,12 @@ export const downloadFile = async (req, res) => {
   try {
     const url = file.source === "link" ? file.url : await pdfDownloadLink(file);
     await CaseOrder.updateOne({ _id: order._id }, { $inc: { downloadCount: 1 }, $set: { lastDownloadAt: new Date() } });
+    clog.info("download_link_created", { orderId: order.orderId, kind: file.kind, source: file.source, key: file.key || undefined });
     res.set("Cache-Control", "no-store");
     return res.json({ success: true, data: { url, external: file.source === "link" } });
   } catch (error) {
     console.error("[case-files] download link failed:", error.message);
+    clog.error("download_failed", { orderId: order.orderId, kind: file.kind, key: file.key || undefined, ...errorFields(error) });
     return res.status(502).json({ success: false, message: "We couldn't prepare the download. Please try again." });
   }
 };
@@ -324,14 +330,36 @@ export const paymentWebhook = async (req, res) => {
   if (!CASE_GATEWAYS.includes(gateway) || !Buffer.isBuffer(req.body)) return res.status(404).json({ success: false });
   try {
     const parsed = parseWebhook({ product: PRODUCT, gateway, rawBody: req.body.toString("utf8"), headers: req.headers });
-    if (parsed.reason === "WEBHOOK_SECRET_MISSING") return res.status(503).json({ success: false, message: "Webhook configuration unavailable" });
-    if (!parsed.valid) return res.status(400).json({ success: false, message: "Invalid signature" });
+    clog.info("webhook_received", { gateway, valid: Boolean(parsed.valid), ignored: Boolean(parsed.ignore) });
+    if (parsed.reason === "WEBHOOK_SECRET_MISSING") { clog.error("webhook_secret_missing", { gateway }); return res.status(503).json({ success: false, message: "Webhook configuration unavailable" }); }
+    if (!parsed.valid) { clog.warn("webhook_bad_signature", { gateway }); return res.status(400).json({ success: false, message: "Invalid signature" }); }
     if (parsed.ignore) return res.json({ success: true });
     const order = await CaseOrder.findOne({ gateway, gatewayOrderId: parsed.gatewayOrderId });
     if (order) await reconcileOrder(order); // re-checked with the gateway, not taken from the webhook body
     return res.json({ success: true });
   } catch (error) {
     console.error("[case-files] webhook failed:", error?.detail || error?.message || error);
+    clog.error("webhook_failed", { gateway, ...errorFields(error) });
     return res.status(500).json({ success: false }); // the gateway will retry
+  }
+};
+
+/*
+  A picture of a case stored in one of our buckets (AWS or Google). Public and cached for a year: the file name is random and
+  never reused. The bucket stays private; this server reads it from wherever the picture is stored now.
+*/
+export const mediaFile = async (req, res) => {
+  const name = String(req.params.name || "");
+  const type = imageContentType(name);
+  if (!/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(name) || !type) return res.status(404).end();
+  try {
+    const body = await getObjectStream(`${MEDIA_FOLDER()}${name}`);
+    res.set({ "Content-Type": type, "Cache-Control": "public, max-age=31536000, immutable", "Cross-Origin-Resource-Policy": "cross-origin", "X-Content-Type-Options": "nosniff" });
+    body.on("error", () => res.destroy());
+    return body.pipe(res);
+  } catch (error) {
+    if (error?.status === 404 || error?.name === "NoSuchKey" || error?.$metadata?.httpStatusCode === 404) return res.status(404).end();
+    clog.error("media_failed", { name, ...errorFields(error) });
+    return res.status(502).end();
   }
 };

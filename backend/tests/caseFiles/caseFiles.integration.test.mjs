@@ -114,6 +114,7 @@ const { shopRouter, adminRouter } = await import("../../routes/caseFiles/caseFil
 const { paymentWebhook } = await import("../../controllers/caseFiles/shopController.js");
 const { default: CaseFile } = await import("../../models/caseFiles/CaseFile.js");
 const { default: CaseOrder } = await import("../../models/caseFiles/CaseOrder.js");
+const { default: CaseFileSettings } = await import("../../models/caseFiles/CaseFileSettings.js");
 const { sweepCaseOrders } = await import("../../services/caseFiles/orders.js");
 await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
 
@@ -774,6 +775,223 @@ await test("admin: retry every stuck email at once", async () => {
   assert.equal(out.status, 200);
   assert.ok(out.body.data.sent >= 1);
   assert.ok((await row(o)).emailSentAt);
+});
+
+
+/* ====================================================================== storage, migration, mail log */
+const fs = await import("node:fs");
+const { Readable } = await import("node:stream");
+const { PROVIDERS } = await import("../../services/kids/storage/index.js");
+const { default: CaseFileLocation } = await import("../../models/caseFiles/CaseFileLocation.js");
+const { default: CaseMailLog } = await import("../../models/caseFiles/CaseMailLog.js");
+
+/* Google Cloud Storage, in memory. */
+const gcsFiles = new Map();
+PROVIDERS.gcs.config = () => ({ configured: true, missing: [], bucket: "fake-gcs" });
+PROVIDERS.gcs.store = {
+  headObject: async (k) => (gcsFiles.has(k) ? { key: k, size: gcsFiles.get(k).length } : null),
+  uploadBuffer: async (k, b) => { gcsFiles.set(k, Buffer.from(b)); return b.length; },
+  uploadFile: async (k, p) => { gcsFiles.set(k, await fs.promises.readFile(p)); },
+  downloadToFile: async (k, p) => fs.promises.writeFile(p, gcsFiles.get(k)),
+  getObjectBuffer: async (k) => { if (!gcsFiles.has(k)) throw new Error("NoSuchKey"); return gcsFiles.get(k); },
+  getObjectStream: async (k) => { if (!gcsFiles.has(k)) throw Object.assign(new Error("NoSuchKey"), { name: "NoSuchKey" }); return Readable.from([gcsFiles.get(k)]); },
+  createDownloadUrl: async (k) => ({ url: `https://gcs.fake/${k}`, expiresIn: 300 }),
+  deleteObject: async (k) => { gcsFiles.delete(k); },
+  createPostTarget: async ({ key }) => ({ key, url: "https://gcs.fake/upload", fields: { key }, method: "POST" }),
+};
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 7)]);
+const withFakeFiles = async (fn) => {
+  const before = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).startsWith("https://res.cloudinary.com/")) return new Response(PNG, { status: 200 });
+    if (String(url) === "https://files.example.com/s.pdf") return new Response(Buffer.alloc(100, 0x25), { status: 200 });
+    return before(url, init);
+  };
+  try { return await fn(); } finally { globalThis.fetch = before; }
+};
+
+await test("the mail after payment carries the PDFs, and the mail log records it", async () => {
+  await withFakeFiles(async () => {
+    const key = "case-files/pdf/auto-1.pdf";
+    bucket.set(key, 2048);
+    const made = await asAdmin("POST", "", { title: "Auto Attach", story: ["x"], pricePaise: 39900, status: "published", files: [{ kind: "case", source: "upload", key, fileName: "a.pdf" }, { kind: "solution", source: "link", url: "https://files.example.com/s.pdf" }] });
+    assert.equal(made.status, 201, made.text);
+    const o = (await request("POST", "/api/case-files/orders", { body: { ...buyer, slugs: [made.body.data.slug] } })).body.data;
+    await status(o, { payload: rzpPay((await row(o)).gatewayOrderId) });
+    assert.ok(await waitFor(async () => (await row(o)).emailSentAt));
+    const mail = mails.at(-1);
+    assert.equal(mail.attachments?.length, 2, "the case file and the hints & solution are attached with no admin action");
+    const log = await CaseMailLog.findOne({ orderId: o.orderId }).lean();
+    assert.equal(log.status, "sent");
+    assert.equal(log.kind, "auto");
+    assert.equal(log.attached.length, 2);
+    assert.equal(log.attempts.at(-1).ok, true);
+  });
+});
+
+await test("mail log: a failed email shows why, and can be retried through another service", async () => {
+  const o = await (async () => {
+    const out = (await request("POST", "/api/case-files/orders", { body: { ...buyer, slugs: ["auto-attach"] } })).body.data;
+    return out;
+  })();
+  // the admin picks Amazon SES (which is down in this test) with no failover
+  assert.equal((await asAdmin("PUT", "/mail/settings", { provider: "mailtrap" })).status, 400, "a service without keys can't be chosen");
+  assert.equal((await asAdmin("PUT", "/mail/settings", { provider: "ses", fallback: false })).status, 200);
+  assert.equal((await asAdmin("GET", "/mail/settings")).body.data.effective.provider, "ses");
+  await withFakeFiles(async () => {
+    await status(o, { payload: rzpPay((await row(o)).gatewayOrderId) });
+    assert.ok(await waitFor(async () => (await CaseMailLog.findOne({ orderId: o.orderId, status: { $in: ["retrying", "failed"] } }))));
+  });
+  const failedMail = await CaseMailLog.findOne({ orderId: o.orderId }).lean();
+  assert.equal(failedMail.status, "retrying", "an automatic mail will be tried again by itself");
+  assert.ok(failedMail.nextTryAt);
+  assert.equal(failedMail.attempts[0].provider, "ses");
+  assert.ok(failedMail.error);
+  assert.ok(!(await row(o)).emailSentAt);
+
+  const list = (await asAdmin("GET", "/mail/log?status=retrying")).body.data;
+  assert.ok(list.mails.some((m) => m.orderId === o.orderId));
+  assert.ok(list.counts.retrying >= 1);
+
+  // retry through Resend
+  assert.equal((await asAdmin("POST", `/mail/log/${failedMail._id}/retry`, { provider: "mailtrap" })).status, 400);
+  await withFakeFiles(async () => {
+    const before = mails.length;
+    const retried = await asAdmin("POST", `/mail/log/${failedMail._id}/retry`, { provider: "resend", attachFiles: true });
+    assert.equal(retried.status, 200, retried.text);
+    assert.equal(retried.body.data.provider, "resend");
+    assert.equal(mails.length, before + 1);
+    assert.equal(mails.at(-1).attachments.length, 2);
+  });
+  assert.ok((await row(o)).emailSentAt);
+  const newest = await CaseMailLog.findOne({ orderId: o.orderId, kind: "retry" }).lean();
+  assert.equal(newest.status, "sent");
+  assert.equal(newest.provider, "resend");
+
+  // with failover on, SES failing means Resend sends it
+  await asAdmin("PUT", "/mail/settings", { provider: "ses", fallback: true });
+  const before = mails.length;
+  assert.equal((await asAdmin("POST", "/mail/test", { to: "me@example.com" })).status, 200);
+  assert.equal(mails.length, before + 1);
+  assert.equal((await CaseMailLog.findOne({ kind: "test" }).sort({ createdAt: -1 }).lean()).attempts.map((a) => a.provider).join(), "ses,ses,ses,resend");
+  await asAdmin("PUT", "/mail/settings", { provider: "" });
+  assert.equal((await asAdmin("GET", "/mail/settings")).body.data.effective.source, "server");
+});
+
+await test("mail log: delete hides an email, restore brings it back, delete permanently needs typing DELETE", async () => {
+  const one = await CaseMailLog.findOne({ kind: "test" }).sort({ createdAt: -1 });
+  assert.equal((await asAdmin("DELETE", `/mail/log/${one._id}`)).status, 200);
+  assert.ok(!(await asAdmin("GET", "/mail/log")).body.data.mails.some((m) => m.id === String(one._id)));
+  const bin = (await asAdmin("GET", "/mail/log?trash=1")).body.data;
+  assert.ok(bin.mails.some((m) => m.id === String(one._id)) && bin.trashed >= 1);
+  assert.equal((await asAdmin("POST", `/mail/log/${one._id}/restore`)).status, 200);
+  assert.ok((await asAdmin("GET", "/mail/log")).body.data.mails.some((m) => m.id === String(one._id)));
+  assert.equal((await asAdmin("DELETE", `/mail/log/${one._id}?permanent=1`, {})).status, 400, "no confirmation");
+  assert.ok(await CaseMailLog.exists({ _id: one._id }));
+  assert.equal((await asAdmin("DELETE", `/mail/log/${one._id}?permanent=1`, { confirm: "DELETE" })).status, 200);
+  assert.ok(!(await CaseMailLog.exists({ _id: one._id })), "gone for good");
+  const others = (await CaseMailLog.find().limit(2).lean()).map((m) => String(m._id));
+  assert.equal((await asAdmin("POST", "/mail/log/bulk", { action: "purge", ids: others })).status, 400);
+  assert.equal((await asAdmin("POST", "/mail/log/bulk", { action: "purge", ids: others, confirm: "DELETE" })).body.data.purge, 2);
+});
+
+await test("storage: new uploads follow the admin's choice (after a test file works)", async () => {
+  const overview = (await asAdmin("GET", "/storage")).body.data;
+  assert.equal(overview.picturesGoTo, "cloudinary");
+  assert.equal(overview.pdfsGoTo, "aws");
+  assert.equal(overview.options.find((o) => o.id === "gcs").configured, true);
+  assert.equal((await asAdmin("PUT", "/storage", { provider: "nonsense" })).status, 400);
+  assert.equal((await asAdmin("PUT", "/storage", { provider: "gcs" })).status, 200);
+  const target = await asAdmin("POST", "/uploads/pdf", { filename: "G Case.pdf", size: 5000, contentType: "application/pdf" });
+  assert.equal(target.status, 201, target.text);
+  assert.equal(target.body.data.url, "https://gcs.fake/upload");
+  assert.equal((await CaseFileLocation.findById(target.body.data.key).lean()).provider, "gcs", "the file's place is recorded");
+  const form = new FormData();
+  form.append("image", new Blob([PNG], { type: "image/png" }), "a.png");
+  const sent = await realFetch(`${BASE}/api/admin/case-files/uploads/image`, { method: "POST", headers: { authorization: `Bearer ${adminToken}` }, body: form });
+  const url = (await sent.json()).data.url;
+  assert.match(url, /\/api\/case-files\/media\/[a-f0-9-]{36}\.png$/, "a picture in a bucket is served by this server");
+  const served = await realFetch(`${BASE}/api/case-files/media/${url.split("/").pop()}`);
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get("content-type"), "image/png");
+  assert.match(served.headers.get("cache-control"), /immutable/);
+  assert.equal((await realFetch(`${BASE}/api/case-files/media/not-a-picture.png`)).status, 404);
+  await asAdmin("PUT", "/storage", { provider: "aws" }).catch(() => {});
+  await CaseFileSettings.updateOne({ key: "main" }, { $unset: { "storage.provider": "" } });
+});
+
+await test("storage: move a case's files AWS -> Google, then undo; downloads, emails and pictures follow", async () => {
+  await withFakeFiles(async () => {
+    const key = "case-files/pdf/move-1.pdf";
+    bucket.set(key, 3000);
+    const made = await asAdmin("POST", "", { title: "Move Me", story: ["x"], pricePaise: 39900, status: "published", images: [{ url: "https://res.cloudinary.com/test/image/upload/v1/case-files/pic.png", alt: "" }], files: [{ kind: "case", source: "upload", key, fileName: "m.pdf" }, { kind: "solution", source: "link", url: "https://files.example.com/s.pdf" }] });
+    assert.equal(made.status, 201, made.text);
+    const c = made.body.data;
+    const o = (await request("POST", "/api/case-files/orders", { body: { ...buyer, slugs: [c.slug] } })).body.data;
+    await status(o, { payload: rzpPay((await row(o)).gatewayOrderId) });
+    const fileId = c.files.find((f) => f.kind === "case")._id;
+    assert.doesNotMatch((await download(o, fileId)).body.data.url, /gcs\.fake/);
+
+    // a plan changes nothing
+    assert.equal((await asAdmin("POST", "/storage/moves/plan", { from: "gcs", to: "gcs" })).status, 400, "same place");
+    const plan = await asAdmin("POST", "/storage/moves/plan", { from: "any", to: "gcs", caseIds: [c._id] });
+    assert.equal(plan.status, 201, plan.text);
+    assert.deepEqual(plan.body.data.items.map((i) => `${i.asset}:${i.from}`).sort(), ["image:cloudinary", "pdf:aws"]);
+    assert.equal(await CaseFileLocation.findById(key), null, "planning moved nothing");
+
+    assert.equal((await asAdmin("POST", `/storage/moves/${plan.body.data.id}/start`)).status, 200);
+    assert.ok(await waitFor(async () => (await asAdmin("GET", `/storage/moves/${plan.body.data.id}`)).body.data.state !== "running"));
+    const done = (await asAdmin("GET", `/storage/moves/${plan.body.data.id}`)).body.data;
+    assert.equal(done.state, "done", JSON.stringify(done.items));
+    assert.equal(done.done, 2);
+
+    assert.equal((await CaseFileLocation.findById(key).lean()).provider, "gcs");
+    assert.equal(gcsFiles.get(key).length, 3000, "an exact copy");
+    assert.ok(bucket.has(key), "the original stays, so older servers keep working");
+    const after = await CaseFile.findById(c._id).lean();
+    assert.equal(after.files[0].key, key, "the key never changes");
+    assert.match(after.images[0].url, /\/api\/case-files\/media\//, "the picture now points at this server");
+    assert.equal((await realFetch(after.images[0].url.replace(/^https:\/\/[^/]+/, BASE))).status, 200);
+
+    assert.equal((await download(o, fileId)).body.data.url, `https://gcs.fake/${key}`, "the download button follows the file");
+    const before = mails.length;
+    assert.equal((await asAdmin("POST", `/orders/${o.orderId}/send`, { attachFiles: true })).status, 200);
+    assert.equal(mails.at(-1).attachments.length, 2, "the email reads the PDF from Google");
+    assert.equal(mails.length, before + 1);
+
+    // run again: nothing is left to move
+    assert.equal((await asAdmin("POST", "/storage/moves/plan", { from: "any", to: "gcs", caseIds: [c._id] })).body.data.items.length, 0);
+
+    const undone = await asAdmin("POST", `/storage/moves/${plan.body.data.id}/undo`);
+    assert.equal(undone.status, 200, undone.text);
+    assert.equal(undone.body.data.state, "rolled_back");
+    assert.equal(await CaseFileLocation.findById(key), null, "back in AWS");
+    assert.doesNotMatch((await download(o, fileId)).body.data.url, /gcs\.fake/);
+    assert.match((await CaseFile.findById(c._id).lean()).images[0].url, /^https:\/\/res\.cloudinary\.com\//, "the picture's old address is back");
+  });
+});
+
+await test("storage: a file that can't be copied is reported, nothing is re-pointed, and a re-run finishes the job", async () => {
+  await withFakeFiles(async () => {
+    const key = "case-files/pdf/move-2.pdf";
+    const made = await asAdmin("POST", "", { title: "Move Two", story: ["x"], files: [{ kind: "case", source: "link", url: "https://files.example.com/s.pdf" }] });
+    bucket.set(key, 500);
+    const c = (await asAdmin("PUT", `/${made.body.data._id}`, { title: "Move Two", story: ["x"], files: [{ kind: "case", source: "upload", key, fileName: "x.pdf" }] })).body.data;
+    const plan = (await asAdmin("POST", "/storage/moves/plan", { from: "aws", to: "gcs", caseIds: [c._id] })).body.data;
+    bucket.delete(key); // vanishes before the move
+    await asAdmin("POST", `/storage/moves/${plan.id}/start`);
+    assert.ok(await waitFor(async () => (await asAdmin("GET", `/storage/moves/${plan.id}`)).body.data.state !== "running"));
+    const failedJob = (await asAdmin("GET", `/storage/moves/${plan.id}`)).body.data;
+    assert.equal(failedJob.state, "failed");
+    assert.match(failedJob.items[0].error, /missing/);
+    assert.equal(await CaseFileLocation.findById(key), null, "still read from where it was");
+    bucket.set(key, 500);
+    await asAdmin("POST", `/storage/moves/${plan.id}/start`);
+    assert.ok(await waitFor(async () => (await asAdmin("GET", `/storage/moves/${plan.id}`)).body.data.state === "done"));
+    assert.equal((await CaseFileLocation.findById(key).lean()).provider, "gcs");
+    await CaseFileLocation.deleteMany({});
+  });
 });
 
 server.close();

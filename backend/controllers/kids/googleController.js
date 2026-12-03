@@ -5,6 +5,7 @@ import { KIDS, KIDS_ROLES, kidsAuthConfig, kidsGoogleClientId } from "../../conf
 import KidsUser from "../../models/kids/KidsUser.js";
 import KidsOtp, { OTP_PURPOSES } from "../../models/kids/KidsOtp.js";
 import { hashPassword, randomToken } from "../../utils/authUtils.js";
+import { klog } from "../../services/kids/logger.js";
 import { KidsError, handle } from "../../services/kids/errors.js";
 import { startSession } from "../../services/kids/sessionService.js";
 import { googleSchema, googleCompleteSchema } from "./schemas.js";
@@ -31,7 +32,8 @@ const verifyCredential = async (credential) => {
   let payload;
   try {
     payload = (await client.verifyIdToken({ idToken: credential, audience: clientId })).getPayload();
-  } catch {
+  } catch (error) {
+    klog.warn("google_token_invalid", { reason: String(error.message).slice(0, 120) });
     throw new KidsError(401, "GOOGLE_TOKEN_INVALID", "Google sign-in failed. Please try again.");
   }
 
@@ -88,6 +90,7 @@ export const googleAuth = handle(async (req, res) => {
 
   if (user) {
     // Google has just proved who this is, so no emailed login code.
+    klog.info("login_ok", { email: user.email, userId: String(user._id), method: "google" });
     return res.json({ success: true, needsDetails: false, ...(await startSession({ req, res, user })) });
   }
 
@@ -101,6 +104,7 @@ export const googleAuth = handle(async (req, res) => {
     expiresAt,
   });
 
+  klog.info("signup_started", { email: google.email, method: "google", needsDetails: true });
   res.json({ success: true, needsDetails: true, challengeId, email: google.email, name: google.name, expiresAt });
 });
 
@@ -140,6 +144,7 @@ export const googleComplete = handle(async (req, res) => {
     throw error;
   }
 
+  klog.info("signup_completed", { email: user.email, userId: String(user._id), method: "google", hasMobile: Boolean(user.mobile) });
   sendWelcome(user);
   res.status(201).json({ success: true, message: `Welcome to ${KIDS.name}!`, ...(await startSession({ req, res, user })) });
 });

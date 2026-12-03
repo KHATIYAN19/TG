@@ -3,6 +3,9 @@ import mongoose from "mongoose";
 import { KIDS } from "../../config/kids.js";
 import { STORAGE_PROVIDERS } from "./KidsFileLocation.js";
 
+/* Which service sends the store's emails. "default" = what the server's KIDS_MAIL_PROVIDER says (Amazon SES if unset). */
+export const MAIL_CHOICES = ["default", "ses", "resend", "mailtrap", "platform"];
+
 const schema = new mongoose.Schema(
   {
     _id: { type: String, default: "store" }, // there is only ever this one document
@@ -66,6 +69,10 @@ const schema = new mongoose.Schema(
       attachFiles: { type: Boolean, default: true }, // send a copy of the book in the email
       maxAttachmentMb: { type: Number, default: 15, min: 1, max: 20 }, // all attachments together; the rest are download buttons
       supportEmail: { type: String, default: "", trim: true },
+      /* Which mail service sends them. Its keys are in the server's environment, never here. */
+      provider: { type: String, enum: MAIL_CHOICES, default: "default" },
+      // When that service refuses an email, try the other services that are set up before giving up.
+      fallback: { type: Boolean, default: false },
     },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "KidsUser" },
   },

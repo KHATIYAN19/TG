@@ -4,6 +4,7 @@ import { auth, isAdmin } from "../../Middleware/auth.js";
 import * as PB from "../../Middleware/publicBudgets.js";
 import * as shop from "../../controllers/caseFiles/shopController.js";
 import * as admin from "../../controllers/caseFiles/adminController.js";
+import * as ops from "../../controllers/caseFiles/adminOpsController.js";
 import { MAX_IMAGE_BYTES } from "../../services/caseFiles/files.js";
 
 /* Mounted at /api/case-files. The webhook (raw body) is mounted separately in index.js, above express.json(). */
@@ -13,6 +14,7 @@ shopRouter.post("/orders", PB.payCreateHourly, PB.payCreateDaily, shop.createOrd
 shopRouter.post("/orders/:orderId/status", PB.payStatusTenMin, shop.orderStatus);
 shopRouter.post("/orders/:orderId/retry", PB.payVerifyHourly, shop.retryPayment);
 shopRouter.post("/orders/:orderId/download", PB.payStatusTenMin, shop.downloadFile);
+shopRouter.get("/media/:name", shop.mediaFile);
 shopRouter.get("/", shop.listCases);
 shopRouter.get("/:slug", shop.getCase);
 
@@ -47,6 +49,23 @@ adminRouter.post("/orders/bulk-delete", admin.deleteOrders);
 adminRouter.get("/mail", admin.mailOverview);
 adminRouter.post("/mail/test", admin.testMail);
 adminRouter.post("/mail/retry-stuck", admin.retryStuckMail);
+adminRouter.get("/storage", ops.storageOverview);
+adminRouter.put("/storage", ops.chooseStorage);
+adminRouter.post("/storage/check", ops.checkStorage);
+adminRouter.get("/storage/moves", ops.listMoves);
+adminRouter.post("/storage/moves/plan", ops.planMove);
+adminRouter.get("/storage/moves/:id", ops.getMove);
+adminRouter.post("/storage/moves/:id/start", ops.startMove);
+adminRouter.post("/storage/moves/:id/stop", ops.stopMove);
+adminRouter.post("/storage/moves/:id/undo", ops.undoMove);
+adminRouter.delete("/storage/moves/:id", ops.deleteMove);
+adminRouter.get("/mail/settings", ops.mailSettings);
+adminRouter.put("/mail/settings", ops.saveMailSettings);
+adminRouter.get("/mail/log", ops.listMailLog);
+adminRouter.post("/mail/log/bulk", ops.bulkMail);
+adminRouter.post("/mail/log/:id/retry", ops.retryMail);
+adminRouter.post("/mail/log/:id/restore", ops.restoreMail);
+adminRouter.delete("/mail/log/:id", ops.deleteMail);
 adminRouter.get("/orders/:orderId/link", admin.getOrderLink);
 adminRouter.post("/orders/:orderId/check", admin.recheckOrder);
 adminRouter.post("/orders/:orderId/resend", admin.resendEmail);

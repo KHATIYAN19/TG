@@ -18,6 +18,7 @@ import KidsFileLocation, { STORAGE_PROVIDERS } from "../../../models/kids/KidsFi
 import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { awsStore, createBucketStore, s3Config, StorageError } from "../../storage/s3.js";
 import { cloudinaryConfig, cloudinaryStore } from "./cloudinary.js";
+import { errorFields, klog } from "../logger.js";
 
 const env = (name) => String(process.env[name] || "").trim();
 
@@ -100,6 +101,7 @@ export const providerOf = async (key) => {
     if (!warned.has(provider)) {
       warned.add(provider);
       console.warn(`[kids storage] ${PROVIDERS[provider].label} is not configured on this server: using the original files.`);
+      klog.warn("storage_provider_missing", { provider, usingInstead: row.copiedFrom });
     }
     return row.copiedFrom;
   }
@@ -122,16 +124,30 @@ export const videoProviderFor = (provider) => (PROVIDERS[provider].videos ? prov
 
 /* ---------------- the operations ---------------- */
 
+/* Every operation is logged when it fails (with where the file is), and uploads when they work. */
+const traced = async (op, key, provider, work, extra = () => ({})) => {
+  const started = Date.now();
+  try {
+    const result = await work();
+    if (op.startsWith("upload") || op === "delete") klog.info(`storage_${op}`, { key, provider, ms: Date.now() - started, ...extra(result) });
+    return result;
+  } catch (error) {
+    klog.error("storage_failed", { op, key, provider, ms: Date.now() - started, ...errorFields(error) });
+    throw error;
+  }
+};
+
 export const createPostTarget = async (options) => {
   const provider = await chosenProvider();
-  const target = await PROVIDERS[provider].store.createPostTarget(options);
+  const target = await traced("upload_target", options.key, provider, () => PROVIDERS[provider].store.createPostTarget(options));
   await remember(options.key, provider);
+  klog.info("storage_upload_target", { key: options.key, provider, contentType: options.contentType });
   return target;
 };
 
 export const createMultipartUpload = async (key, contentType) => {
   const provider = videoProviderFor(await chosenProvider());
-  const uploadId = await PROVIDERS[provider].store.createMultipartUpload(key, contentType);
+  const uploadId = await traced("multipart_start", key, provider, () => PROVIDERS[provider].store.createMultipartUpload(key, contentType));
   await remember(key, provider);
   return uploadId;
 };
@@ -139,18 +155,23 @@ export const createMultipartUpload = async (key, contentType) => {
 /* A file the server makes. `like`: the file it was made from, so both are kept together. */
 const write = async (method, key, source, contentType, { like } = {}) => {
   const provider = like ? await providerOf(like) : await chosenProvider();
-  const size = await PROVIDERS[provider].store[method](key, source, contentType);
+  const size = await traced(method === "uploadFile" ? "upload_file" : "upload_buffer", key, provider, () => PROVIDERS[provider].store[method](key, source, contentType), (bytes) => ({ bytes, contentType }));
   await remember(key, provider);
   return size;
 };
 export const uploadBuffer = (key, buffer, contentType, options) => write("uploadBuffer", key, buffer, contentType, options);
 export const uploadFile = (key, filePath, contentType, options) => write("uploadFile", key, filePath, contentType, options);
 
-export const headObject = async (key) => (await storeOf(key)).headObject(key);
-export const createDownloadUrl = async (key, options) => (await storeOf(key)).createDownloadUrl(key, options);
-export const getObjectStream = async (key) => (await storeOf(key)).getObjectStream(key);
-export const getObjectBuffer = async (key, maxBytes) => (await storeOf(key)).getObjectBuffer(key, maxBytes);
-export const downloadToFile = async (key, filePath) => (await storeOf(key)).downloadToFile(key, filePath);
+/* Reads: only their failures are logged (there are very many of them). */
+const read = async (op, key, work) => {
+  const provider = await providerOf(key);
+  return traced(op, key, provider, () => work(PROVIDERS[provider].store));
+};
+export const headObject = (key) => read("head", key, (s) => s.headObject(key));
+export const createDownloadUrl = (key, options) => read("download_url", key, (s) => s.createDownloadUrl(key, options));
+export const getObjectStream = (key) => read("read_stream", key, (s) => s.getObjectStream(key));
+export const getObjectBuffer = (key, maxBytes) => read("read_buffer", key, (s) => s.getObjectBuffer(key, maxBytes));
+export const downloadToFile = (key, filePath) => read("read_file", key, (s) => s.downloadToFile(key, filePath));
 export const presignParts = async (key, ...rest) => (await storeOf(key)).presignParts(key, ...rest);
 export const listParts = async (key, uploadId) => (await storeOf(key)).listParts(key, uploadId);
 export const completeMultipartUpload = async (key, uploadId, parts) => (await storeOf(key)).completeMultipartUpload(key, uploadId, parts);
@@ -158,7 +179,8 @@ export const abortMultipartUpload = async (key, uploadId) => (await storeOf(key)
 
 /* Removes the file from where it is now. An original left behind by a copy is not touched. */
 export const deleteObject = async (key) => {
-  await (await storeOf(key)).deleteObject(key);
+  const provider = await providerOf(key);
+  await traced("delete", key, provider, () => PROVIDERS[provider].store.deleteObject(key));
   await KidsFileLocation.deleteOne({ _id: key });
   known.delete(key);
 };
@@ -187,6 +209,7 @@ export const checkProvider = async (id) => {
     await store.deleteObject(key);
   } catch (error) {
     console.error(`[kids storage] check of ${id} failed:`, error.name, error.message);
+    klog.error("storage_check_failed", { provider: id, ...errorFields(error) });
     throw new StorageError(`${label} refused a test file. Check its keys and permissions on the server.`, 400, "STORAGE_CHECK_FAILED");
   }
 };

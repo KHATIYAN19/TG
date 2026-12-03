@@ -1,4 +1,5 @@
 import { STORAGE_PROVIDERS } from "../../../models/kids/KidsFileLocation.js";
+import { MAIL_CHOICES } from "../../../models/kids/KidsSettings.js";
 import { z } from "zod";
 
 import { KIDS_GATEWAYS } from "../../../config/kids.js";
@@ -229,6 +230,8 @@ export const adminCancelItemsSchema = z.strictObject({
 
 const paiseAmount = z.number().int().min(0).max(LIMITS.maxPaise);
 
+export const mailTestSchema = z.strictObject({ service: z.enum(["ses", "resend", "mailtrap"]), to: z.email("Enter a valid email").transform((v) => v.toLowerCase()) });
+
 export const settingsSchema = z.strictObject({
   shop: z.strictObject({ cartEnabled: z.boolean(), minOrderPaise: paiseAmount }).partial().optional(),
   delivery: z.strictObject({ chargePaise: paiseAmount, freeAbovePaise: paiseAmount }).partial().optional(),
@@ -273,5 +276,7 @@ export const settingsSchema = z.strictObject({
     attachFiles: z.boolean(),
     maxAttachmentMb: z.number().int().min(1).max(20),
     supportEmail: z.union([z.literal(""), z.email("Enter a valid email")]),
+    provider: z.enum(MAIL_CHOICES),
+    fallback: z.boolean(),
   }).partial().optional(),
 });

@@ -109,6 +109,7 @@ export const adminApi = {
     body.hidden === undefined ? "Review saved." : body.hidden ? "Review hidden." : "Review shown."),
   settings: () => call("/settings"),
   saveSettings: (body) => change("/settings", "PATCH", body, said("Settings saved.")),
+  testEmail: (body) => change("/settings/email/test", "POST", body, said("Test email sent.")),
 
   financeReport: (params) => call(`/finance/report${query(params)}`),
   financeOptions: () => call("/finance/options"),

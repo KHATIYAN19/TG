@@ -3,6 +3,7 @@ import KidsOtp, { OTP_PURPOSES } from "../../models/kids/KidsOtp.js";
 import { hashPassword, verifyPassword } from "../../utils/authUtils.js";
 import { envInt } from "../../utils/limits.js";
 import { KidsError, handle } from "../../services/kids/errors.js";
+import { klog } from "../../services/kids/logger.js";
 import { startChallenge, resendChallenge, verifyChallenge } from "../../services/kids/otpService.js";
 import { takeAttempt, failedAttempt, clearAttempts } from "../../services/kids/loginAttempts.js";
 import { startSession, endAllSessions, clearRefreshCookie, clearDeviceCookie } from "../../services/kids/sessionService.js";
@@ -41,6 +42,7 @@ export const forgotPassword = handle(async (req, res) => {
 
   const challenge = await withMinimumTime(async () => {
     const user = await KidsUser.findOne({ email, status: "active" });
+    klog.info("password_reset_requested", { email, existingAccount: Boolean(user) });
     return startChallenge({
       purpose: OTP_PURPOSES.RESET, email, user, name: user?.name, decoy: !user, hideDelivery: true,
     });
@@ -66,6 +68,7 @@ export const resetPassword = handle(async (req, res) => {
   }
 
   await applyNewPassword(user._id, password, { emailVerifiedAt: user.emailVerifiedAt || new Date() });
+  klog.info("password_reset_done", { email: user.email, userId: String(user._id) });
   sendPasswordChanged(user);
   clearRefreshCookie(res);
   clearDeviceCookie(res);
@@ -83,6 +86,7 @@ export const changePassword = handle(async (req, res) => {
   const count = await takeAttempt(email);
   const { passwordHash } = await KidsUser.findById(_id).select("+passwordHash");
   if (!(await verifyPassword(currentPassword, passwordHash))) {
+    klog.warn("password_change_failed", { email, userId: String(_id), reason: "wrong_current_password" });
     throw await failedAttempt(email, count, "WRONG_PASSWORD", "Your current password is incorrect.");
   }
 
@@ -91,6 +95,7 @@ export const changePassword = handle(async (req, res) => {
 
   // Every other device is signed out; this one gets a fresh session.
   const session = await startSession({ req, res, user });
+  klog.info("password_changed", { email: user.email, userId: String(user._id) });
   sendPasswordChanged(user);
   res.json({ success: true, message: "Password changed. Other devices have been logged out.", ...session });
 });

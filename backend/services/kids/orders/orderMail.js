@@ -17,6 +17,7 @@ import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import { endTry, hidePrivate, openEmail, replaceUnsent, startTry, updateEmail } from "../emails/log.js";
 import { deliverKidsMail } from "../mail.js";
+import { klog } from "../logger.js";
 import { envInt } from "../../../utils/limits.js";
 import { isMailQueueEnabled } from "../../mail/mailQueue.js";
 import { sendMessage } from "../../mail/sqs.js";
@@ -141,6 +142,7 @@ export const sendOrderEmail = async (orderId) => {
         });
         const info = await deliverKidsMail(order.customer.email, message.subject, message.text, message.html, {
           from: sender,
+          log: { kind: "purchase", ref, orderId: order.orderId, category: "order", attempt: order.email.attempts },
           ...(supportEmail ? { replyTo: supportEmail } : {}),
           ...(attachments.length ? { attachments } : {}),
         });
@@ -156,12 +158,14 @@ export const sendOrderEmail = async (orderId) => {
         sentIds = await send(wanted);
       } catch (error) {
         if (!wanted.length || !isTooBig(error)) throw error;
+        klog.warn("order_mail_too_big", { orderId: order.orderId, error: error.message });
         console.warn("[kids mail] too big for the mail provider, sending links only:", order.orderId, error.message);
         note = "The mail provider refused the size, so this was sent without attachments.";
         sentIds = await send([]);
       }
       await KidsOrder.updateOne({ _id: order._id, ...thisRequest }, { $set: { "email.sentFileIds": sentIds, "email.mailsSent": 1, "email.note": note } });
       await endTry(ref, n, { ...went, note }, { status: "sent" });
+      klog.info("order_mail_done", { orderId: order.orderId, to: order.customer.email, attempt: order.email.attempts, files: files.length, attached: sentIds.length, took: took(), note: note || undefined });
       console.log(`[kids mail] ${order.orderId} sent in ${took()} on try ${order.email.attempts} with ${sentIds.length} of ${files.length} files attached.${note ? ` ${note}` : ""}`);
     }
 
@@ -172,6 +176,7 @@ export const sendOrderEmail = async (orderId) => {
   } catch (error) {
     const final = order.email.attempts >= MAX_MAIL_TRIES;
     const reason = String(error.message).slice(0, 300);
+    klog[final ? "error" : "warn"](final ? "order_mail_gave_up" : "order_mail_retry", { orderId: order.orderId, to: order.customer.email, attempt: order.email.attempts, of: MAX_MAIL_TRIES, took: took(), error: reason });
     console.error(`[kids mail] ${order.orderId} try ${order.email.attempts} of ${MAX_MAIL_TRIES} failed after ${took()}: ${reason}`);
     // lastFailure stays after a later try succeeds.
     await setEmail(order._id, { status: final ? "failed" : "pending", error: reason, lastFailure: `Try ${order.email.attempts}: ${reason}`, lockedUntil: null }, thisRequest);
@@ -192,6 +197,7 @@ export const dispatchOrderEmail = async (order) => {
   try {
     await sendMessage(JSON.stringify({ v: 1, kind: MAIL_JOB, orderId: order.orderId }));
   } catch (error) {
+    klog.error("mail_queue_unavailable", { orderId: order.orderId, error: error.message });
     console.error("[kids mail] queue unavailable, sending directly:", error.message);
     sendInBackground(order.orderId);
   }

@@ -660,6 +660,27 @@ webhooks. For Memories you can set `MEMORY_ALLOW_MOCK_PAYMENTS=true` locally.
   email history), **Buyers**, **Cases**, **Mail** (SES status, test email, retry every stuck email), price & offer, gateway.
   Every destructive action asks in a pop-up first (`client/src/Admin/caseAdmin/ui.jsx`, `useConfirm`).
 - Refunds are made in the gateway dashboard; then use **Turn downloads off** on the order.
+- **The mail after a payment carries the PDFs** (up to 18 MB together; more than that, or a dead external link, and the buyer
+  gets the download link alone). If one of *our own* stored PDFs can't be read at that moment (storage outage) the send is
+  retried later instead of going out without it; only the 8th and last automatic try sends the link alone.
+- **Storage tab** (`/admin/cases?tab=storage`, `services/caseFiles/storage.js`): PDFs and pictures can live on **Amazon S3, Google
+  Cloud Storage or Cloudinary** (same environment variables as the kids store: `S3_*`, `STORAGE_*`, `CLOUDINARY_*`). The admin
+  chooses where *new* uploads go (a test file is written first). With no choice made, PDFs go to S3 and pictures to Cloudinary,
+  exactly as before. A file's place is a row in `case_file_locations` (no row = S3); keys are never rewritten. Buyers' download
+  buttons, email attachments and pictures all follow that row. Pictures kept in a bucket are served by this server at
+  `/api/case-files/media/:name` (cached for a year), so no bucket is made public.
+- **Moving files between storages** (same tab, `services/caseFiles/migration.js`, collection `case_file_migrations`): choose from/to
+  and which cases, look at the plan, press Start. Each file is copied, checked for the same size, then the case is pointed at it
+  (PDFs: a location row; Cloudinary pictures: the case's picture address is replaced). Old copies are kept unless "delete the old
+  copies" is ticked, so a move can be **undone**, **stopped**, and re-run after a failure (finished files are skipped). A move
+  stopped by a restart is resumed by the 5-minute sweep. **Shared database:** every change is an added field or collection that
+  older code ignores; a PDF moved off S3 is still on S3 for an older server, but a Cloudinary picture that was moved gets a new
+  address that only a server with the media route can show, so deploy this version before moving pictures or choosing a non-S3 storage.
+- **Mail tab**: pick **Amazon SES, Resend or Mailtrap** (with or without the others as backup) for case mail. Until a choice is
+  saved, `CASES_MAIL_PROVIDER` decides, as before. The **mail log** (`case_file_mail_log`) lists every email with each attempt, the
+  service that tried, its error, and whether PDFs went with it; a failed email can be retried through another service, deleted
+  (to a bin, restorable) or deleted permanently (type DELETE). Earlier history kept on orders is copied into the log once.
+- **Logs for Grafana**: `service="cases"`, see `backend/CASES_LOGGING.md`.
 - Tests: `npm run test:casefiles` (in-memory MongoDB, fake gateways, storage and mail).
 
 ---

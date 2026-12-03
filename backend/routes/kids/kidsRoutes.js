@@ -14,7 +14,7 @@ import mediaRoutes from "./kidsMediaRoutes.js";
 import storeRoutes from "./kidsStoreRoutes.js";
 import orderRoutes from "./kidsOrderRoutes.js";
 import {
-  listOrders, recheckOrder, resendEmail, setAccess, resetDownloads, setDelivery, startRefund, refundStatus, getOrder, updateOrder, removeOrder, removeOrders, cancelItems, listReturns, returnAction, returnRefundPreview, listPayments, getSettings, updateSettings,
+  listOrders, recheckOrder, resendEmail, setAccess, resetDownloads, setDelivery, startRefund, refundStatus, getOrder, updateOrder, removeOrder, removeOrders, cancelItems, listReturns, returnAction, returnRefundPreview, listPayments, getSettings, updateSettings, sendTestEmail,
 } from "../../controllers/kids/orders/adminOrderController.js";
 import * as parcel from "../../controllers/kids/orders/fulfilmentController.js";
 import { createCoupon, deleteCoupon, listCoupons, updateCoupon } from "../../controllers/kids/orders/couponController.js";
@@ -124,6 +124,7 @@ adminRouter.get("/orders/:orderId/returns/:returnId/refund-preview", returnRefun
 adminRouter.post("/orders/:orderId/returns/:returnId/:action", returnAction);
 adminRouter.post("/orders/:orderId/refund/check", refundStatus);
 adminRouter.get("/settings", getSettings);
+adminRouter.post("/settings/email/test", sendTestEmail);
 adminRouter.patch("/settings", updateSettings);
 adminRouter.get("/coupons", listCoupons);
 adminRouter.post("/coupons", createCoupon);

@@ -5,12 +5,14 @@ import CaseFile, { FILE_KINDS } from "../../models/caseFiles/CaseFile.js";
 import CaseOrder, { itemsOf, containingCase } from "../../models/caseFiles/CaseOrder.js";
 import CaseFileSettings from "../../models/caseFiles/CaseFileSettings.js";
 import { BACKEND_URL } from "../../config/urls.js";
-import { StorageError, isS3Configured } from "../../services/storage/s3.js";
+import { StorageError } from "../../services/storage/s3.js";
 import { CASE_GATEWAYS, gatewaySettings } from "../../services/caseFiles/gateway.js";
 import { createPdfUploadTarget, uploadedPdfSize, uploadCaseImage } from "../../services/caseFiles/files.js";
 import { reconcileOrder, deliverOrderEmail, orderLink, orderEmailLink } from "../../services/caseFiles/orders.js";
-import { buildCaseOrderMail, casesMailProvider, CASES_FROM, CASES_REPLY_TO } from "../../services/caseFiles/orderMail.js";
-import sendMail, { getMailProviderStatus } from "../../utils/MailSender.js";
+import { buildCaseOrderMail, CASES_FROM, CASES_REPLY_TO } from "../../services/caseFiles/orderMail.js";
+import { deliverCaseMail, effectiveMail, mailServiceOptions, openMailLog, MAIL_NAMES } from "../../services/caseFiles/mailService.js";
+import { getMailProviderStatus } from "../../utils/MailSender.js";
+import { clog, errorFields } from "../../services/caseFiles/logger.js";
 import { newOrderRef } from "../../services/payments/index.js";
 import { getPublicSiteUrl } from "../../config/urls.js";
 import { SAMPLE_CASES } from "../../services/caseFiles/samples.js";
@@ -67,7 +69,7 @@ const caseInput = z.object({
 });
 
 const slugify = (value) => String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/, "");
-const RESERVED = new Set(["order", "orders", "payments", "checkout"]); // these are routes
+const RESERVED = new Set(["order", "orders", "payments", "checkout", "media"]); // these are routes
 
 const hasBothFiles = (c) => c.files.length === Object.keys(FILE_KINDS).length; // kinds are unique
 
@@ -178,10 +180,10 @@ export const addSamples = async (req, res) => {
 /* ---------- uploads ---------- */
 export const presignPdf = async (req, res) => {
   try {
-    if (!isS3Configured()) return fail(res, 503, "File storage isn't configured on the server. Use a link instead.");
     const target = await createPdfUploadTarget({ filename: req.body?.filename, size: Number(req.body?.size), contentType: String(req.body?.contentType || "") });
     return res.status(201).json({ success: true, data: target });
   } catch (error) {
+    if (error instanceof StorageError && error.code === "STORAGE_NOT_CONFIGURED") return fail(res, 503, `${error.message} Use a link instead, or choose another storage in the Storage tab.`);
     return saveError(res, error);
   }
 };
@@ -193,6 +195,7 @@ export const uploadImage = async (req, res) => {
   } catch (error) {
     if (error instanceof StorageError) return fail(res, error.status, error.message);
     console.error("[case-files] image upload failed:", error.message);
+    clog.error("image_upload_failed", errorFields(error));
     return fail(res, 502, "The picture couldn't be uploaded. Please try again.");
   }
 };
@@ -580,13 +583,16 @@ export const mailOverview = async (req, res) => {
     CaseOrder.countDocuments({ emailSentAt: { $gte: new Date(Date.now() - DAY) } }),
     CaseOrder.countDocuments({ status: "PAID", emailSentAt: null, emailError: { $ne: "" } }),
   ]);
-  const forced = casesMailProvider();
+  const effective = await effectiveMail();
   return res.json({
     success: true,
     data: {
       ...mailBase(),
-      // case mail is sent with this provider; blank means "whatever the main mail page says, with failover"
-      provider: forced || "auto",
+      // what case mail is sent with: the admin's choice, else the server's setting (blank = the main mail page, with failover)
+      provider: effective.provider || "auto",
+      source: effective.source,
+      fallback: effective.fallback,
+      services: mailServiceOptions(),
       from: `${CASES_FROM.name} <${CASES_FROM.address}>`,
       replyTo: CASES_REPLY_TO,
       siteUrl: getPublicSiteUrl(),
@@ -608,9 +614,15 @@ export const testMail = async (req, res) => {
   };
   const link = `${getPublicSiteUrl()}/cases`;
   const mail = await buildCaseOrderMail({ order, link, attachFiles: false });
-  const provider = casesMailProvider();
+  const provider = String(req.body?.provider || "");
+  if (provider && !MAIL_NAMES[provider]) return fail(res, 400, "Choose Amazon SES, Resend or Mailtrap.");
+  const subject = `[TEST] ${mail.subject}`;
+  const log = await openMailLog({ orderId: "TEST-ORDER", kind: "test", by: adminName(req), to: to.data, subject, cases: mail.titles });
   try {
-    const info = await sendMail(to.data, `[TEST] ${mail.subject}`, mail.text, mail.html, { sync: true, from: CASES_FROM, replyTo: CASES_REPLY_TO, ...(provider ? { provider } : {}) });
+    const info = await deliverCaseMail({
+      mail: { to: to.data, subject, text: mail.text, html: mail.html, options: { from: CASES_FROM, replyTo: CASES_REPLY_TO } },
+      log, provider: provider || undefined, context: { orderId: "TEST-ORDER", kind: "test" },
+    });
     return res.json({ success: true, data: { provider: info?.provider || provider, messageId: String(info?.messageId || ""), to: to.data } });
   } catch (error) {
     return fail(res, 502, `The test email didn't go out: ${error.message}`);
@@ -619,12 +631,14 @@ export const testMail = async (req, res) => {
 
 /* Try every paid order whose email never arrived, now (without waiting for the timer). */
 export const retryStuckMail = async (req, res) => {
+  const provider = String(req.body?.provider || "");
+  if (provider && !MAIL_NAMES[provider]) return fail(res, 400, "Choose Amazon SES, Resend or Mailtrap.");
   const stuck = await CaseOrder.find({ status: "PAID", blocked: false, emailSentAt: null }).sort({ createdAt: 1 }).limit(25).select("_id").lean();
   let sent = 0;
   let failed = 0;
   let firstError = "";
   for (const { _id } of stuck) {
-    const out = await deliverOrderEmail(_id, { force: true, by: adminName(req) });
+    const out = await deliverOrderEmail(_id, { force: true, attachFiles: true, by: adminName(req), provider: provider || undefined, kind: "retry" });
     if (out?.ok) sent += 1;
     else { failed += 1; firstError ||= out?.error || ""; }
   }

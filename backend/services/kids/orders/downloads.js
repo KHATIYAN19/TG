@@ -13,6 +13,7 @@ import { KIDS, kidsSecret } from "../../../config/kids.js";
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import { headObject } from "../storage/index.js";
 import { KidsError } from "../errors.js";
+import { klog } from "../logger.js";
 import { activeAccess } from "./checkout.js";
 import { itemsTitle, stillBought } from "./itemRef.js";
 
@@ -124,6 +125,7 @@ const withStoredSizes = (files) =>
     const stored = await headObject(file.key);
     if (!stored) {
       console.error("[kids downloads] file missing from storage:", file.key);
+      klog.error("download_file_missing", { key: file.key, name: file.name });
       throw new KidsError(503, "FILE_UNAVAILABLE", "One of your files isn't available right now. Download the others one by one, and write to us about the missing one.");
     }
     return { ...file, size: stored.size };

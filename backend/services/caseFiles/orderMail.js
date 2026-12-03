@@ -1,7 +1,8 @@
-import sendMail from "../../utils/MailSender.js";
 import { esc } from "../mail/templates.js";
 import { getPublicSiteUrl } from "../../config/urls.js";
-import { getObjectBuffer } from "../storage/s3.js";
+import { readPdf } from "./files.js";
+import { deliverCaseMail, envMailProvider, openMailLog } from "./mailService.js";
+import { clog, errorFields } from "./logger.js";
 import CaseFile, { FILE_KINDS } from "../../models/caseFiles/CaseFile.js";
 import CaseOrder, { itemsOf } from "../../models/caseFiles/CaseOrder.js";
 
@@ -10,10 +11,10 @@ export const CASES_FROM = { name: "Target Trek Cases", address: process.env.CASE
 export const CASES_REPLY_TO = process.env.CASES_REPLY_TO || "supporttargettrek@gmail.com";
 
 /*
-  Case mail goes through Amazon SES. CASES_MAIL_PROVIDER=mailtrap|resend picks another one; CASES_MAIL_PROVIDER= (empty) follows
-  whatever the admin chose on the mail page, failover included.
+  Which service sends case mail is the admin's choice (Admin > Cases > Mail). Until they choose, the server's CASES_MAIL_PROVIDER
+  decides: Amazon SES when it isn't set, and an empty value follows the main mail page, failover included. See mailService.js.
 */
-export const casesMailProvider = () => (process.env.CASES_MAIL_PROVIDER === undefined ? "ses" : process.env.CASES_MAIL_PROVIDER.trim().toLowerCase());
+export const casesMailProvider = envMailProvider;
 
 /* Same palette and type as the shop (client/src/caseFiles/caseFiles.css). Web fonts only load in some mail apps, so each has a safe fallback. */
 const C = { paper: "#f1e5cc", card: "#f8f0de", ink: "#1f1a14", muted: "#6b5b44", line: "#cdb88f", red: "#cf2f2a", redDark: "#a3261d", kraft: "#7a5a2b", green: "#1c6b34" };
@@ -269,12 +270,14 @@ export const collectAttachments = async (cases) => {
   if (!files.length) return { attachments: [], names: [], skipped: "These cases have no PDF files." };
   const declared = files.reduce((n, { f }) => n + (f.source === "upload" ? f.size || 0 : 0), 0);
   if (declared > MAX_ATTACH_BYTES) return { attachments: [], names: [], skipped: `The PDFs add up to ${(declared / 1048576).toFixed(1)} MB, more than the ${MAX_ATTACH_BYTES / 1048576} MB an email can carry, so only the download link was sent.` };
+  let reading = null;
   try {
     const attachments = [];
     const byCase = {};
     let total = 0;
     for (const { c, f } of files) {
-      const content = f.source === "link" ? await fetchPdf(f.url) : await getObjectBuffer(f.key, MAX_ATTACH_BYTES);
+      reading = f;
+      const content = f.source === "link" ? await fetchPdf(f.url) : await readPdf(f.key, MAX_ATTACH_BYTES);
       total += content.length;
       if (total > MAX_ATTACH_BYTES) throw new Error("together the PDFs are too large");
       const filename = fileLabel(c, f);
@@ -284,31 +287,12 @@ export const collectAttachments = async (cases) => {
     return { attachments, names: attachments.map((a) => a.filename), byCase, skipped: "" };
   } catch (e) {
     console.error("[case-files] could not attach the PDFs:", e.message);
-    return { attachments: [], names: [], skipped: `The PDFs couldn't be attached (${e.message}), so only the download link was sent.` };
+    clog.error("mail_attach_failed", { cases: cases.map((c) => c.slug), ...errorFields(e) });
+    return { attachments: [], names: [], failed: reading?.source === "upload", skipped: `The PDFs couldn't be attached (${e.message}), so only the download link was sent.` };
   }
 };
 
-/* ---------- sending, with a few quick tries of its own ---------- */
-const retryDelays = () => String(process.env.CASES_MAIL_RETRY_MS ?? "1000,3500").split(",").map((n) => Math.max(0, Number(n) || 0));
-/** Worth trying again at once: a timeout, a dropped connection, SES throttling or an SES outage. A refused message or bad keys are not. */
-export const isTransientMailError = (e) =>
-  [429, 500, 502, 503, 504].includes(Number(e?.statusCode)) ||
-  /ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|UND_ERR|fetch failed|timed out|socket hang up/i.test(`${e?.code || ""} ${e?.message || ""}`) ||
-  /Throttl|TooManyRequests|ServiceUnavailable|InternalFailure|SlowDown|RequestLimitExceeded|LimitExceeded/i.test(String(e?.code || ""));
-
-const withRetries = async (fn) => {
-  const delays = retryDelays();
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return { ...(await fn()), tries: attempt + 1 };
-    } catch (e) {
-      if (attempt >= delays.length || !isTransientMailError(e)) throw e;
-      console.warn(`[case-files] mail try ${attempt + 1} failed (${e.message}); trying again`);
-      await new Promise((r) => setTimeout(r, delays[attempt]));
-    }
-  }
-};
-
+/* ---------- building and sending ---------- */
 const loadCases = (order) => CaseFile.find({ _id: { $in: itemsOf(order).map((i) => i.caseId).filter(Boolean) } }).lean();
 
 /** Builds the email without sending it (the admin's preview, and the real thing). */
@@ -319,26 +303,25 @@ export const buildCaseOrderMail = async ({ order, link, caseIds = [], note = "",
   const chosen = cases.filter((c) => items.some((i) => String(i.caseId) === String(c._id)));
   const pack = attachFiles ? await collectAttachments(chosen) : { attachments: [], names: [], byCase: {}, skipped: "" };
   const mail = caseOrderEmail({ order, link, suggestions, cases, attached: pack.names, attachedByCase: pack.byCase || {}, note, resend, onlyTitles: wanted.size ? items.map((i) => i.title) : [] });
-  return { ...mail, attachments: pack.attachments, attached: pack.names, skipped: pack.skipped, titles: items.map((i) => i.title) };
+  return { ...mail, attachments: pack.attachments, attached: pack.names, skipped: pack.skipped, attachFailed: Boolean(pack.failed), titles: items.map((i) => i.title) };
 };
 
 /*
-  Sent straight to the email provider, NOT through the shared SQS queue (`sync`).
+  Sent straight to the email service, NOT through the shared SQS queue (`sync`).
   Queueing only proves the message was stored: the order was marked "sent" while a worker (possibly on another
   machine sharing the queue) could still fail and drop it. The order is already its own retry queue.
+  Every send is written to the mail log (mailService.js), including the services tried, the errors and the PDFs attached.
 */
-export const sendCaseOrderMail = async ({ order, link, to, caseIds, attachFiles = false, note = "", resend = false }) => {
+export const sendCaseOrderMail = async ({ order, link, to, caseIds, attachFiles = false, note = "", resend = false, kind = "auto", by = "", provider, mustAttach = false }) => {
+  const recipient = to || order.buyer.email;
   const mail = await buildCaseOrderMail({ order, link, caseIds, attachFiles, note, resend });
-  const provider = casesMailProvider();
-  const options = { sync: true, from: CASES_FROM, replyTo: CASES_REPLY_TO, ...(provider ? { provider } : {}), ...(mail.attachments.length ? { attachments: mail.attachments } : {}) };
-  const info = await withRetries(() => sendMail(to || order.buyer.email, mail.subject, mail.text, mail.html, options));
-  return {
-    provider: info?.provider || "",
-    messageId: String(info?.messageId || info?.message_ids?.[0] || ""),
-    tries: info.tries,
-    attached: mail.attached,
-    skipped: mail.skipped,
-    titles: mail.titles,
-    to: to || order.buyer.email,
-  };
+  // A PDF that can't be read right now (storage down) is worth trying again later: the buyer should get the files, not just a link.
+  if (mustAttach && mail.attachFailed) throw Object.assign(new Error(mail.skipped), { code: "ATTACH_FAILED" });
+  const log = await openMailLog({ orderId: order.orderId, kind, by, to: recipient, subject: mail.subject, cases: mail.titles, attached: mail.attached, skipped: mail.skipped });
+  if (mail.skipped) clog.warn("mail_sent_without_pdfs", { orderId: order.orderId, kind, reason: mail.skipped });
+  const info = await deliverCaseMail({
+    mail: { to: recipient, subject: mail.subject, text: mail.text, html: mail.html, options: { from: CASES_FROM, replyTo: CASES_REPLY_TO, ...(mail.attachments.length ? { attachments: mail.attachments } : {}) } },
+    log, provider, context: { orderId: order.orderId, kind },
+  });
+  return { provider: info?.provider || "", messageId: info.messageId, tries: info.tries, attached: mail.attached, skipped: mail.skipped, titles: mail.titles, to: recipient, logId: log?._id };
 };

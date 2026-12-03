@@ -118,6 +118,8 @@ import { attachReferralSocket } from "./services/referral/socket.js";
 import userRoutes from "./routes/userRoutes.js";
 import cspReportRoute from "./routes/cspReportRoute.js";
 import kidsRoutes from "./routes/kids/kidsRoutes.js";
+import { kidsRequestLog, flushKidsLogs } from "./services/kids/logger.js";
+import { casesRequestLog } from "./services/caseFiles/logger.js";
 import { kidsPaymentWebhook } from "./controllers/kids/orders/buyerController.js";
 import { startKidsOrderJobs } from "./services/kids/orders/jobs.js";
 import { courierWebhook } from "./controllers/kids/orders/courierWebhook.js";
@@ -617,7 +619,7 @@ app.use(
 );
 
 /* KIDS STORE (books, e-commerce and more): its own accounts, sessions and admin API. */
-app.use("/api/kids", kidsRoutes);
+app.use("/api/kids", kidsRequestLog, kidsRoutes);
 
 /* CA GUIDANCE SESSIONS: its own accounts, roles, sessions and admin API (see CA_AUTH.md). */
 app.use("/api/ca", caRoutes);
@@ -643,8 +645,8 @@ app.use("/api/admin/book-storage", bookStorageRoutes);
 app.use("/api/uploads", uploadRoutes);
 
 /* CASE FILES: printable murder-mystery cases, bought without an account. */
-app.use("/api/case-files", caseFileRoutes);
-app.use("/api/admin/case-files", caseFileAdminRoutes);
+app.use("/api/case-files", casesRequestLog, caseFileRoutes);
+app.use("/api/admin/case-files", casesRequestLog, caseFileAdminRoutes);
 
 /* MEMORY PAGES (birthday / proposal / sorry pages with photos + videos)
    public viewer is mounted first: it must not sit behind the login middleware. */
@@ -1025,5 +1027,5 @@ export default app;
 
 /* write any buffered book view counts before the container stops */
 process.once("SIGTERM", () => {
-  flushBookViews().finally(() => process.exit(0));
+  Promise.allSettled([flushBookViews(), flushKidsLogs()]).finally(() => process.exit(0));
 });

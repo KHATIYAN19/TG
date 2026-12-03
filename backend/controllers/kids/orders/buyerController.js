@@ -14,6 +14,7 @@ import { getStoreSettings } from "../../../models/kids/KidsSettings.js";
 import { publicAsset } from "../../../services/kids/catalog/media.js";
 import { buyerMobileProblem } from "../../../config/kidsDialCodes.js";
 import { KidsError, handle } from "../../../services/kids/errors.js";
+import { errorFields, klog } from "../../../services/kids/logger.js";
 import { checkBuyerPayments, confirmOrder, createCartOrder, createOrder, ownedOrder, priceCheckout, resumePayment } from "../../../services/kids/orders/checkout.js";
 import { priceCart } from "../../../services/kids/orders/cart.js";
 import { itemId, itemsTitle } from "../../../services/kids/orders/itemRef.js";
@@ -471,9 +472,16 @@ export const kidsPaymentWebhook = async (req, res) => {
   if (!KIDS_GATEWAYS.includes(gateway) || !Buffer.isBuffer(req.body)) return res.status(404).json({ success: false });
   try {
     const parsed = parseWebhook({ product: "KIDS", gateway, rawBody: req.body.toString("utf8"), headers: req.headers });
-    if (parsed.reason === "WEBHOOK_SECRET_MISSING") return res.status(503).json({ success: false });
-    if (!parsed.valid) return res.status(400).json({ success: false, message: "Invalid signature" });
+    if (parsed.reason === "WEBHOOK_SECRET_MISSING") {
+      klog.error("webhook_secret_missing", { gateway });
+      return res.status(503).json({ success: false });
+    }
+    if (!parsed.valid) {
+      klog.warn("webhook_bad_signature", { gateway, ip: req.ip });
+      return res.status(400).json({ success: false, message: "Invalid signature" });
+    }
     if (parsed.ignore) return res.json({ success: true });
+    klog.info("webhook_received", { gateway, gatewayOrderId: parsed.gatewayOrderId });
 
     // Payments of other products reach the same gateway account: simply not ours.
     const order = await KidsOrder.findOne({ "payment.gateway": gateway, "payment.gatewayOrderId": parsed.gatewayOrderId });
@@ -482,6 +490,7 @@ export const kidsPaymentWebhook = async (req, res) => {
     return res.json({ success: true });
   } catch (error) {
     console.error("[kids orders] webhook:", error.message);
+    klog.error("webhook_failed", { gateway, ...errorFields(error) });
     return res.status(500).json({ success: false }); // the gateway tries again
   }
 };

@@ -9,6 +9,7 @@ import { adminApi } from "../lib/api.js";
 import { CancellationSettings, CartSettings, ReturnSettings, cartForm, cartPayload, cartProblems } from "../settings/CartSettings.jsx";
 import { Group, Row } from "../settings/layout.jsx";
 import StorageSettings from "../settings/StorageSettings.jsx";
+import MailServiceSettings from "../settings/MailServiceSettings.jsx";
 import ParcelSettings, { parcelForm, parcelPayload, parcelProblems } from "../settings/ParcelSettings.jsx";
 import Button from "../ui/Button.jsx";
 import { Badge, PageHeader, Spinner } from "../ui/index.jsx";
@@ -99,6 +100,7 @@ export default function SettingsPage() {
             <Row title="Support address" text="Buyers' replies go here.">
               <TextField label="Support email" optional type="email" inputMode="email" autoCapitalize="none" value={e.supportEmail} onChange={(v) => email({ supportEmail: v })} error={errors["email.supportEmail"]} />
             </Row>
+            <MailServiceSettings email={e} setEmail={email} saved={saved} mail={server.mail} logging={server.logging} error={errors["email.provider"]} />
             <Row title="Delivery of email">
               <p>Email queue (Amazon SQS): <Badge tone={server.emailQueue ? "green" : "amber"}>{server.emailQueue ? "Set up" : "Not set up: sent directly"}</Badge></p>
             </Row>
