@@ -234,6 +234,10 @@
       "destination": "/shell.html"
     },
     {
+      "source": "/cases/reviews",
+      "destination": "/shell.html"
+    },
+    {
       "source": "/cases/:slug",
       "destination": "/api/cases?slug=:slug"
     },

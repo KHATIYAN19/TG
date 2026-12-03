@@ -46,7 +46,7 @@ export const readPdf = (key, maxBytes) => store.getObjectBuffer(key, maxBytes);
 /* ---------------- pictures ---------------- */
 
 const IMAGE_TYPES = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
-const imageKind = (b) =>
+export const imageKind = (b) =>
   b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? "jpg"
   : b[0] === 0x89 && b.toString("ascii", 1, 4) === "PNG" ? "png"
   : b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP" ? "webp"

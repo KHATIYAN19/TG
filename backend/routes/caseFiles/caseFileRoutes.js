@@ -5,6 +5,10 @@ import * as PB from "../../Middleware/publicBudgets.js";
 import * as shop from "../../controllers/caseFiles/shopController.js";
 import * as admin from "../../controllers/caseFiles/adminController.js";
 import * as ops from "../../controllers/caseFiles/adminOpsController.js";
+import * as reviews from "../../controllers/caseFiles/reviewController.js";
+import * as videos from "../../controllers/caseFiles/videoController.js";
+import os from "node:os";
+import { MAX_VIDEO_BYTES } from "../../services/caseFiles/video.js";
 import { MAX_IMAGE_BYTES } from "../../services/caseFiles/files.js";
 
 /* Mounted at /api/case-files. The webhook (raw body) is mounted separately in index.js, above express.json(). */
@@ -15,6 +19,11 @@ shopRouter.post("/orders/:orderId/status", PB.payStatusTenMin, shop.orderStatus)
 shopRouter.post("/orders/:orderId/retry", PB.payVerifyHourly, shop.retryPayment);
 shopRouter.post("/orders/:orderId/download", PB.payStatusTenMin, shop.downloadFile);
 shopRouter.get("/media/:name", shop.mediaFile);
+shopRouter.get("/reviews", reviews.listPublic);
+shopRouter.post("/reviews", reviews.submit);
+shopRouter.get("/videos", videos.listPublic);
+shopRouter.get("/videos/:id/file/:name", videos.videoFile);
+shopRouter.get("/videos/:id/file/:dir/:name", videos.videoFile);
 shopRouter.get("/", shop.listCases);
 shopRouter.get("/:slug", shop.getCase);
 
@@ -31,6 +40,19 @@ const image = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_
 const oneImage = (req, res, next) =>
   image(req, res, (error) => (error ? res.status(400).json({ success: false, message: error.code === "LIMIT_FILE_SIZE" ? "Pictures can be up to 8 MB." : "That upload couldn't be read." }) : next()));
 
+const videoUpload = multer({ storage: multer.diskStorage({ destination: os.tmpdir() }), limits: { fileSize: MAX_VIDEO_BYTES, files: 2 } }).fields([{ name: "video", maxCount: 1 }, { name: "cover", maxCount: 1 }]);
+const twoFiles = (req, res, next) =>
+  videoUpload(req, res, (error) => (error ? res.status(400).json({ success: false, message: error.code === "LIMIT_FILE_SIZE" ? "Videos can be up to 500 MB." : "That upload couldn't be read." }) : next()));
+adminRouter.get("/reviews", reviews.listAdmin);
+adminRouter.put("/reviews/reorder", reviews.reorderReviews);
+adminRouter.put("/reviews/settings", reviews.saveSettings);
+adminRouter.put("/reviews/:id", reviews.updateReview);
+adminRouter.delete("/reviews/:id", reviews.deleteReview);
+adminRouter.get("/videos", videos.listAdmin);
+adminRouter.post("/videos", twoFiles, videos.uploadVideo);
+adminRouter.put("/videos/reorder", videos.reorderVideos);
+adminRouter.put("/videos/:id", videos.updateVideo);
+adminRouter.delete("/videos/:id", videos.deleteVideo);
 adminRouter.get("/", admin.adminListCases);
 adminRouter.post("/", admin.createCase);
 adminRouter.post("/samples", admin.addSamples);

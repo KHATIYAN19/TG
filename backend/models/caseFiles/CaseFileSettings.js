@@ -9,6 +9,8 @@ const schema = new mongoose.Schema(
     storage: { provider: { type: String, enum: ["aws", "gcs", "cloudinary", ""], default: "" } },
     // Which service sends case emails; "" follows the server's CASES_MAIL_PROVIDER. fallback: try the other configured services when one fails.
     mail: { provider: { type: String, enum: ["ses", "resend", "mailtrap", ""], default: "" }, fallback: { type: Boolean, default: false } },
+    reviewLimit: { type: Number, default: 6, min: 1, max: 50 }, // how many published reviews /cases shows
+    reviewAutoPublish: { type: Boolean, default: false }, // true: a new review goes live at once; false: it waits for the admin
     mailLogImportedAt: Date, // set once the order histories were copied into the mail log
     offer: { enabled: Boolean, size: Number, type: { type: String, enum: ["free", "amount"] }, amountPaise: Number, repeat: Boolean },
   },

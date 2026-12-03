@@ -69,7 +69,7 @@ const caseInput = z.object({
 });
 
 const slugify = (value) => String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/, "");
-const RESERVED = new Set(["order", "orders", "payments", "checkout", "media"]); // these are routes
+const RESERVED = new Set(["order", "orders", "payments", "checkout", "media", "reviews"]); // these are routes
 
 const hasBothFiles = (c) => c.files.length === Object.keys(FILE_KINDS).length; // kinds are unique
 

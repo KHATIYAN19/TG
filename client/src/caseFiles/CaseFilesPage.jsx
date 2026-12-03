@@ -5,8 +5,10 @@ import { DEFAULT_CONTENTS, STEPS, PLAY_WAYS, EVIDENCE_TYPES, TRUST_POINTS, forma
 import { CaseShell, CaseCover, Difficulty, Price } from "./shared";
 import { listingSeo, SHOP_FAQ } from "./seo.js";
 import { SUPPORT_EMAIL } from "./CaseChrome.jsx";
+import VideoRow from "./VideoRow.jsx";
+import ReviewsWall, { ReviewsJump } from "./ReviewsWall.jsx";
 import OfferBanner from "./OfferBanner.jsx";
-import { Specs, Reviews } from "./storefront.jsx";
+import { Specs } from "./storefront.jsx";
 import { sized, Heading, RedactedExhibit, SuspectFiles, PinnedQuestions, Envelopes, ClueTags } from "./evidence.jsx";
 
 /*
@@ -96,6 +98,10 @@ export default function CaseFilesPage() {
         </div>
       </section>
 
+      <VideoRow />
+
+      <ReviewsWall />
+
       <section className="hm-sec hm-tint" aria-labelledby="hm-file-h">
         <div className="cf-wrap">
           <Heading id="hm-file-h" kicker="What's in the case file?" title="Real evidence. You just print it.">
@@ -142,8 +148,6 @@ export default function CaseFilesPage() {
           </ol>
         </div>
       </section>
-
-      <Reviews />
 
       {lead?.exhibit?.lines?.length > 0 && <Statement lead={lead} />}
       {lead?.suspects?.length > 0 && <Suspects lead={lead} />}
@@ -320,6 +324,7 @@ function Hero({ featured }) {
               </a>
             )}
           </div>
+          <ReviewsJump />
         </div>
         <SpotTheLie />
       </div>

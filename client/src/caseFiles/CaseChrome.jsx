@@ -2,6 +2,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { BUSINESS, GRIEVANCE_OFFICER, GRIEVANCE_SLA } from "../config/businessInfo";
 import { openConsentSettings } from "../lib/consent";
+import { useReviews } from "./ReviewsWall.jsx";
 
 export const SUPPORT_EMAIL = "supporttargettrek@gmail.com";
 const helpMail = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Help with Target Trek Cases")}`;
@@ -23,6 +24,7 @@ function Logo() {
 export function CaseHeader() {
   const { pathname } = useLocation();
   const onHome = pathname.replace(/\/+$/, "") === "/cases";
+  const hasReviews = useReviews().length > 0; // the link needs something to jump to
   return (
     <header className="cf-header">
       <div className="cf-wrap">
@@ -31,7 +33,11 @@ export function CaseHeader() {
           <Link className="cf-header-how" to="/cases#how">
             How it works
           </Link>
-          <a href="#cf-help">Help</a>
+          {hasReviews && (
+            <Link className="cf-header-snitch" to="/cases#reviews" aria-label="Witnesses talk: read the reviews">
+              🕵️<span> Snitch Board</span>
+            </Link>
+          )}
           {!onHome && (
             <Link className="cf-header-cta" to="/cases">
               All cases

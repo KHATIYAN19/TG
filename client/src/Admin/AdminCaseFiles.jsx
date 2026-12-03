@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { CreditCard, ExternalLink, FolderSearch, HardDrive, LayoutDashboard, Library, Mail, Plus, Receipt, Tag, Trash2, Users } from "lucide-react";
+import { CreditCard, ExternalLink, FolderSearch, HardDrive, Film, Star, LayoutDashboard, Library, Mail, Plus, Receipt, Tag, Trash2, Users } from "lucide-react";
 
 import { caseFilesAdminHttp as api, errMsg } from "../arena/api";
 import { Badge, Button, Card, EmptyState, Spinner, cx } from "../arena/ui";
@@ -14,6 +14,8 @@ import AdminCaseOrders from "./AdminCaseOrders.jsx";
 import AdminCaseDashboard from "./AdminCaseDashboard.jsx";
 import AdminCaseCustomers from "./AdminCaseCustomers.jsx";
 import AdminCaseMail from "./AdminCaseMail.jsx";
+import AdminCaseReviews from "./AdminCaseReviews.jsx";
+import AdminCaseVideos from "./AdminCaseVideos.jsx";
 import AdminCaseStorage from "./AdminCaseStorage.jsx";
 import { LoadError, MUTED, STATUS_TONE, plural, useConfirm } from "./caseAdmin/ui.jsx";
 
@@ -22,6 +24,8 @@ const TABS = [
   ["orders", "Orders", Receipt],
   ["customers", "Buyers", Users],
   ["cases", "Cases", Library],
+  ["videos", "Videos", Film],
+  ["reviews", "Reviews", Star],
   ["mail", "Mail", Mail],
   ["storage", "Storage", HardDrive],
   ["pricing", "Price & offer", Tag],
@@ -267,6 +271,8 @@ export default function AdminCaseFiles() {
           {tab === "orders" ? <AdminCaseOrders key={`${params.get("q") || ""}|${params.get("status") || ""}|${params.get("source") || ""}`} initialQuery={params.get("q") || ""} initialStatus={params.get("status") || ""} initialSource={params.get("source") || ""} />
             : tab === "customers" ? <AdminCaseCustomers go={go} />
             : tab === "mail" ? <AdminCaseMail go={go} />
+            : tab === "reviews" ? <AdminCaseReviews />
+            : tab === "videos" ? <AdminCaseVideos />
             : tab === "storage" ? <AdminCaseStorage />
             : tab === "pricing" ? <AdminCaseOffer />
             : tab === "payments" ? <Payments />

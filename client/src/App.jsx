@@ -144,6 +144,7 @@ const SetPassword = lazy(() =>
 /* Case Files: printable murder mysteries (shop, private order page, admin). */
 const CaseFilesPage = lazy(() => import("./caseFiles/CaseFilesPage.jsx"));
 const CaseDetailPage = lazy(() => import("./caseFiles/CaseDetailPage.jsx"));
+const CaseReviewPage = lazy(() => import("./caseFiles/CaseReviewPage.jsx"));
 const CaseCheckoutPage = lazy(() => import("./caseFiles/CaseCheckoutPage.jsx"));
 const CaseOrderPage = lazy(() => import("./caseFiles/CaseOrderPage.jsx"));
 const AdminCaseFiles = lazy(() => import("./Admin/AdminCaseFiles.jsx"));
@@ -1745,6 +1746,7 @@ function App() {
               404
           ======================================== */}
           <Route path="/cases" element={<CaseFilesPage />} />
+          <Route path="/cases/reviews" element={<CaseReviewPage />} />
           <Route path="/cases/checkout" element={<CaseCheckoutPage />} />
           <Route path="/cases/:slug" element={<CaseDetailPage />} />
           <Route path="/cases/order/:orderId" element={<CaseOrderPage />} />
