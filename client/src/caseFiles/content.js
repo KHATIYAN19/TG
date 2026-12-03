@@ -19,7 +19,15 @@ export const offPercent = (c) => (c.mrpPaise > c.pricePaise ? Math.round((1 - c.
 export const fileSize = (bytes) => (!bytes ? "" : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 /* Home page copy */
-export const ORDERS_SOLD = "5000+";
+/* One time format everywhere: "90–120 min" and "2–3 hours" both become "1.5–2 hrs" and "2–3 hrs". */
+export const formatDuration = (text) => {
+  const nums = String(text || "").match(/\d+(?:\.\d+)?/g);
+  if (!nums) return text || "";
+  const inMinutes = /min/i.test(text);
+  const fmt = (n) => String(Math.round((inMinutes ? n / 60 : n) * 10) / 10);
+  const [a, b] = nums.map(Number);
+  return `${b && b !== a ? `${fmt(a)}–${fmt(b)}` : fmt(a)} hrs`;
+};
 export const TRUST_POINTS = [
   ["🙅", "No account needed"],
   ["💳", "UPI, cards and net banking"],

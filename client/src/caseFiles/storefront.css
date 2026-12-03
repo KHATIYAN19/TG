@@ -242,3 +242,17 @@
 .sf-gal-main.is-busy::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, transparent, var(--red, #c0392b), transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: sf-busy 0.9s linear infinite; }
 @keyframes sf-busy { from { background-position: -50% 0; } to { background-position: 150% 0; } }
 @media (prefers-reduced-motion: reduce) { .sf-gal-main.is-busy::after { animation: none; background: var(--red, #c0392b); } }
+
+/* Case cards: artwork already carries the title, so text sits below the image */
+.cf .sf-card-pic::after, .cf .sf-card-cap { display: none; }
+.cf .sf-card-body { gap: 10px; padding: 14px 16px 16px; }
+.cf .sf-card-title { margin: 0; font-size: 20px; line-height: 1.2; }
+.cf .sf-card-title a { color: inherit; text-decoration: none; }
+.cf .sf-card-title a::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.cf .sf-card-hook { margin: 0; font-size: 16px; line-height: 1.4; }
+.cf .sf-card-meta { margin: 0; font-size: 14px; line-height: 1.4; opacity: .85; }
+.cf .sf-card-price { margin-top: 4px; text-align: left; }
+.cf .sf-card .cf-price { justify-content: flex-start; }
+.cf .sf-card-actions { grid-template-columns: 1fr; gap: 4px; }
+.cf .sf-card-actions .cf-btn { width: 100%; min-height: 48px; font-size: 16px; }
+.cf .sf-card-more { display: flex; align-items: center; justify-content: center; min-height: 48px; font-size: 15px; font-weight: 600; text-decoration: underline; color: inherit; }

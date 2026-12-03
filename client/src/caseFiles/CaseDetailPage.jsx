@@ -163,7 +163,7 @@ function CaseView({ item, offer, others }) {
                 </p>
                 {off > 0 && <p className="cd-bb-save">You save {rupees(item.mrpPaise - item.pricePaise)} today</p>}
                 <Link className="cf-btn cf-btn--block cd-buy-btn" to={checkout}>
-                  Open this case <span aria-hidden="true">→</span>
+                  Get this case
                 </Link>
                 <ul className="cd-bb-trust">
                   <li>⚡ Instant download</li>
@@ -406,7 +406,7 @@ function CaseView({ item, offer, others }) {
           <h2>{item.buyLine || "Ready to open the file?"}</h2>
           <Price item={item} />
           <Link className="cf-btn cf-btn--block cd-buy-btn" to={checkout}>
-            Open this case
+            Get this case
           </Link>
           <HelpLine />
         </div>
@@ -417,7 +417,7 @@ function CaseView({ item, offer, others }) {
       <div className="cf-buybar">
         <Price item={item} />
         <Link className="cf-btn" to={checkout}>
-          Open the case
+          Get this case
         </Link>
       </div>
 
@@ -443,7 +443,7 @@ function MoreCases({ current, others, offer }) {
               <li key={c.slug} className="cd-mc">
                 <Link className="cd-mc-pic" to={`/cases/${c.slug}`} tabIndex={-1} aria-hidden="true">
                   {c.cover ? <img src={sized(c.cover.url, 560)} alt="" loading="lazy" /> : <i style={{ background: c.tone }} />}
-                  {c.bestseller && <span className="hm-best">★ Bestseller</span>}
+                  
                   {c.caseNumber && <span className="cd-mc-no">Case {c.caseNumber}</span>}
                   <span className="cd-mc-stamp">Unsolved</span>
                 </Link>

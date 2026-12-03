@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { REVIEWS } from "./content";
+import { REVIEWS, formatDuration } from "./content";
 import { CaseCover } from "./shared";
 import { sized } from "./evidence.jsx";
 import "./storefront.css";
@@ -40,7 +40,7 @@ export function Specs({ item }) {
   const rows = [
     ["Difficulty", item.level ? `${item.level}/5 ${item.levelName || ""}`.trim() : null],
     ["Players", item.players],
-    ["Time", item.duration],
+    ["Time", formatDuration(item.duration)],
   ].filter(([, v]) => v);
   return (
     <dl className="sf-specs">

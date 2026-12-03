@@ -10,7 +10,7 @@ export default function OfferBanner({ offer, slugs = [] }) {
       <div>
         <strong>{title}</strong>
         <span>
-          {offer.type === "free" ? `Add ${offer.size} to your cart and the cheapest one comes off at checkout.` : "The discount comes off at checkout."}
+          {offer.type === "free" ? `Pick ${offer.size} at checkout and the cheapest one is free.` : "The discount comes off at checkout."}
           {offer.repeat ? ` Applies to every ${offer.size} you add.` : " Once per order."}
         </span>
       </div>

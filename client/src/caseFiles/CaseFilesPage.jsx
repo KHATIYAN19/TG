@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { getShop, peekShop, prefetchShop, messageOf } from "./api";
-import { DEFAULT_CONTENTS, STEPS, PLAY_WAYS, EVIDENCE_TYPES, TRUST_POINTS, ORDERS_SOLD, rupees, offPercent } from "./content";
+import { DEFAULT_CONTENTS, STEPS, PLAY_WAYS, EVIDENCE_TYPES, TRUST_POINTS, formatDuration, rupees, offPercent } from "./content";
 import { CaseShell, CaseCover, Difficulty, Price } from "./shared";
 import { listingSeo, SHOP_FAQ } from "./seo.js";
 import { SUPPORT_EMAIL } from "./CaseChrome.jsx";
@@ -87,7 +87,7 @@ export default function CaseFilesPage() {
               {cases.length > 1 && <OfferBanner offer={shop.offer} />}
               <ul className={`hm-cases${cases.length === 1 ? " hm-cases--one" : cases.length === 2 ? " hm-cases--two" : ""}`}>
                 {cases.map((item) => (
-                  <CaseCard key={item.slug} item={item} bestseller={!!item.bestseller} firstTimer={item.slug === easiest?.slug} />
+                  <CaseCard key={item.slug} item={item} firstTimer={item.slug === easiest?.slug} />
                 ))}
               </ul>
               {cases.length > 1 && <WhichFirst cases={cases} easiest={easiest} />}
@@ -140,14 +140,6 @@ export default function CaseFilesPage() {
               </li>
             ))}
           </ol>
-        </div>
-      </section>
-
-      <section className="hm-sec hm-tint" aria-labelledby="hm-happy-h">
-        <div className="cf-wrap">
-          <Heading id="hm-happy-h" kicker="Trusted by detectives" title={`${ORDERS_SOLD} orders solved`}>
-            Real people have printed a case, spread it across a table and argued over who did it. Yours could be next.
-          </Heading>
         </div>
       </section>
 
@@ -228,7 +220,7 @@ export default function CaseFilesPage() {
           <h2 id="hm-final-h">{lead?.buyLine || "The file is waiting. Solve your first case."}</h2>
           {lead ? (
             <Link className="cf-btn hm-big" to={casePath}>
-              Open the case
+              Get this case
             </Link>
           ) : (
             <a className="cf-btn hm-big" href="#cases">
@@ -328,13 +320,6 @@ function Hero({ featured }) {
               </a>
             )}
           </div>
-          <p className="hm-proof sf-proof">
-            <span className="sf-proof-stars" aria-hidden="true">★★★★★</span>
-            <span className="sf-proof-num">
-              <b>{ORDERS_SOLD}</b> <span>orders sold</span>
-            </span>
-            <span className="sf-proof-love">Loved by our detectives</span>
-          </p>
         </div>
         <SpotTheLie />
       </div>
@@ -380,7 +365,7 @@ function Suspects({ lead }) {
   );
 }
 
-function CaseCard({ item, bestseller = false, firstTimer = false }) {
+function CaseCard({ item, firstTimer = false }) {
   const off = offPercent(item);
   const navigate = useNavigate();
   const warm = () => prefetchShop(`/${encodeURIComponent(item.slug)}`);
@@ -395,16 +380,16 @@ function CaseCard({ item, bestseller = false, firstTimer = false }) {
       <div className="sf-card-pic">
         <CaseCover item={item.cover ? { ...item, cover: { ...item.cover, url: sized(item.cover.url, 720) } } : item} />
         {item.caseNumber && <span className="sf-card-no">Case {item.caseNumber}</span>}
-        {bestseller ? <span className="hm-best">★ Bestseller</span> : firstTimer ? <span className="sf-first">Best first case</span> : null}
-        <div className="sf-card-cap">
-          <h3>
-            <Link to={`/cases/${item.slug}`}>{item.title}</Link>
-          </h3>
-          <p>{item.tagline}</p>
-        </div>
+        {firstTimer && <span className="sf-first">Best first case</span>}
       </div>
       <div className="sf-card-body">
-        <Specs item={item} />
+        <h3 className="sf-card-title">
+          <Link to={`/cases/${item.slug}`}>{item.title}</Link>
+        </h3>
+        {item.tagline && <p className="sf-card-hook">{item.tagline}</p>}
+        <p className="sf-card-meta">
+          {[`${item.players} players`, formatDuration(item.duration), item.levelName && `${item.levelName} (${item.level}/5)`, item.age].filter(Boolean).join(" · ")}
+        </p>
         <div className="sf-card-price">
           <Price item={item} />
         </div>
@@ -412,8 +397,8 @@ function CaseCard({ item, bestseller = false, firstTimer = false }) {
           <Link className="cf-btn sf-btn-amber" to={`/cases/checkout?cases=${item.slug}`}>
             Get this case
           </Link>
-          <Link className="cf-btn" to={`/cases/${item.slug}`}>
-            Read more
+          <Link className="sf-card-more" to={`/cases/${item.slug}`}>
+            See details
           </Link>
         </div>
       </div>
