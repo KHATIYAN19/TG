@@ -26,6 +26,7 @@ router.post("/profiles/:id/hide", admin.hideProfile);
 router.post("/profiles/:id/unhide", admin.unhideProfile);
 
 router.get("/requests", ops.listRequests);
+router.post("/requests/:id/send-email", ops.resendRequestEmail);
 router.delete("/requests/:id", purge.deleteRequest);
 router.get("/matches", ops.listMatches);
 router.get("/matches/:id/messages", ops.matchMessages);

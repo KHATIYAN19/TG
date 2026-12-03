@@ -20,11 +20,11 @@ import { otpEmail, matchedEmail, requestReceivedEmail, requestDeclinedEmail, unm
 */
 
 /* Mail must never break a request: log and move on. */
-const safeSend = async (to, mail, { direct = false } = {}) => {
+const safeSend = async (to, mail, { direct = false, selectedOnly = false } = {}) => {
   try {
     // OTP emails (direct) are sent live, never through the queue.
     const send = direct ? deliverMail : sendMail;
-    await send(to, mail.subject, mail.text, mail.html, { replyTo: supportEmail() });
+    await send(to, mail.subject, mail.text, mail.html, { replyTo: supportEmail(), ...(selectedOnly ? { selectedOnly: true } : {}) });
   } catch (error) {
     console.error("[arena:mail]", mail.subject, error.message);
   }
@@ -43,10 +43,10 @@ export const sendPasswordResetOtp = (to, name, otp, minutes, source = "arena") =
 export const sendMatchedMail = (to, data = {}) => safeSend(to, matchedEmail(data));
 
 /* data: { name, fromAlias, fromTopics, fromLevel, fromYears, message, expiresInDays } */
-export const sendRequestReceivedMail = (to, data = {}) => safeSend(to, requestReceivedEmail(data));
+export const sendRequestReceivedMail = (to, data = {}) => safeSend(to, requestReceivedEmail(data), { direct: true, selectedOnly: true });
 
 /* data: { name, toAlias, toTopics, toLevel } */
-export const sendRequestDeclinedMail = (to, data = {}) => safeSend(to, requestDeclinedEmail(data));
+export const sendRequestDeclinedMail = (to, data = {}) => safeSend(to, requestDeclinedEmail(data), { direct: true, selectedOnly: true });
 
 /* data: { name, buddyAlias, variant, matchesLeft, backInArena, notCounted } */
 export const sendUnmatchedMail = (to, data = {}) => safeSend(to, unmatchedEmail(data));
@@ -67,5 +67,15 @@ export const sendPaymentReminder = async (to, data = {}) => {
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
   });
+  return mail.subject;
+};
+
+/*
+  Admin "send again": THROWS on failure so the admin sees the real reason. Goes through the provider chosen at
+  /admin/mail only. `kind` is "received" (to the recipient) or "declined" (to the sender).
+*/
+export const resendRequestMail = async (kind, to, data = {}) => {
+  const mail = kind === "declined" ? requestDeclinedEmail(data) : requestReceivedEmail(data);
+  await deliverMail(to, mail.subject, mail.text, mail.html, { replyTo: supportEmail(), selectedOnly: true });
   return mail.subject;
 };

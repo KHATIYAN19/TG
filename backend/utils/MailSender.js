@@ -796,6 +796,14 @@ export const deliverMail = async (...args) => {
     ? settings.provider
     : "mailtrap";
 
+  // options.selectedOnly: send through the provider picked at /admin/mail and nothing else. No failover and no
+  // substitute when its keys are missing: the error says so, instead of mail leaving from another platform.
+  if (args[4]?.selectedOnly) {
+    const { selectedOnly, ...rest } = args[4];
+    args[4] = rest;
+    return sendMailWith(chosen, ...args);
+  }
+
   /*
     A provider whose keys are not set can never succeed, so do not try it
     first (that only produced "MAILTRAP_TOKEN is missing" noise and extra

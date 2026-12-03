@@ -19,6 +19,7 @@ import { syncArenaAccessForUser } from "../../services/membership/memberAdmin.js
 import { getMemberSummary } from "../../services/membership/membershipService.js";
 import { acceptRequest, endMatch, expireStaleRequests } from "../../services/arena/matchService.js";
 import { emitToUser } from "../../services/arena/hub.js";
+import { buildRequestMail } from "../../services/arena/requestMail.js";
 import { sendRequestReceivedMail, sendRequestDeclinedMail } from "../../services/arena/mail.js";
 import { messageView } from "../../services/arena/chat.js";
 import {
@@ -457,17 +458,9 @@ export const sendRequest = handle(async (req, res) => {
 
   emitToUser(target.user, { type: "request_received" });
 
-  // Email the receiver: the sender's anonymous alias, public details and intro only. Never blocks the request.
-  User.findById(target.user).select("name email").lean()
-    .then((account) => account?.email && sendRequestReceivedMail(account.email, {
-      name: account.name,
-      fromAlias: me.alias,
-      fromTopics: me.topics,
-      fromLevel: me.level,
-      fromYears: me.yearsExperience,
-      message,
-      expiresInDays: settings.requestExpiryDays,
-    }))
+  // Email the receiver (anonymous alias, public details and intro only). Never blocks the request.
+  buildRequestMail(request)
+    .then((m) => m.to && sendRequestReceivedMail(m.to, m.data))
     .catch((error) => console.error("[arena:mail] request mail failed:", error.message));
 
   res.status(201).json({ success: true, data: { id: String(request._id), status: request.status } });
@@ -552,16 +545,8 @@ const respond = (field, from, to, label) =>
     if (!updated) throw new ArenaError(404, "REQUEST_UNAVAILABLE", "This request is no longer available");
     emitToUser(field === "toUser" ? updated.fromUser : updated.toUser, { type: "request_updated" });
     if (to === "rejected") {
-      Promise.all([
-        User.findById(updated.fromUser).select("name email").lean(),
-        ArenaProfile.findById(updated.to).select("alias topics level").lean(),
-      ])
-        .then(([account, buddy]) => account?.email && sendRequestDeclinedMail(account.email, {
-          name: account.name,
-          toAlias: buddy?.alias,
-          toTopics: buddy?.topics,
-          toLevel: buddy?.level,
-        }))
+      buildRequestMail(updated)
+        .then((m) => m.to && sendRequestDeclinedMail(m.to, m.data))
         .catch((error) => console.error("[arena:mail] decline mail failed:", error.message));
     }
     res.json({ success: true, message: label });

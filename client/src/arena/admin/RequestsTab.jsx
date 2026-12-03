@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { ArrowRight, Inbox, MessageSquare, Trash2 } from "lucide-react";
+import toast from "react-hot-toast";
+import { ArrowRight, Inbox, Mail, MessageSquare, Trash2 } from "lucide-react";
 
 import { Button, EmptyState, Spinner, cx } from "../ui";
 import ChatModal from "./ChatModal";
-import { ConfirmModal, MUTED, Pager, Person, SearchBox, StatusBadge, StatusPills, Table, Td, fmtDateTime, humanize, useDebounced, useDeleter, useList } from "./shared";
+import { api, errMsg, ConfirmModal, MUTED, Pager, Person, SearchBox, StatusBadge, StatusPills, Table, Td, fmtDateTime, humanize, useDebounced, useDeleter, useList } from "./shared";
 
 const OPTIONS = [["", "All"], ["pending", "Pending"], ["accepted", "Accepted"], ["rejected", "Rejected"], ["withdrawn", "Withdrawn"], ["cancelled", "Cancelled"], ["expired", "Expired"]];
 
@@ -13,6 +14,26 @@ function Outcome({ r }) {
   const verb = { accepted: "Accepted", rejected: "Rejected", withdrawn: "Withdrawn by sender", cancelled: "Cancelled automatically", expired: "Expired" }[r.status];
   const when = r.status === "expired" ? r.expiresAt : r.respondedAt;
   return <p className={cx("mt-1 text-xs", MUTED)}>{verb} · {fmtDateTime(when)}</p>;
+}
+
+/* Sends the request's email again through the provider chosen at /admin/emails. Pending: to the recipient. Rejected: the "declined" note to the sender. */
+function EmailButton({ r }) {
+  const [busy, setBusy] = useState(false);
+  if (!["pending", "rejected"].includes(r.status)) return null;
+  const send = async () => {
+    setBusy(true);
+    try {
+      const { data } = await api.post(`/requests/${r.id}/send-email`);
+      toast.success(data?.message || "Email sent", { id: `req-mail-${r.id}`, duration: 5000 });
+    } catch (e) {
+      toast.error(errMsg(e), { id: `req-mail-${r.id}`, duration: 7000 });
+    } finally { setBusy(false); }
+  };
+  return (
+    <Button size="sm" variant="outline" className="mt-2" onClick={send} loading={busy} title={r.status === "pending" ? "Email the recipient about this request again" : "Email the sender that it was declined"}>
+      <Mail className="h-3.5 w-3.5" /> {r.status === "pending" ? "Send email" : "Send declined email"}
+    </Button>
+  );
 }
 
 export default function RequestsTab() {
@@ -45,6 +66,7 @@ export default function RequestsTab() {
                 <Td className="whitespace-nowrap text-right">
                   {r.matchId && <Button size="sm" variant="outline" onClick={() => setChat(r.matchId)}><MessageSquare className="h-3.5 w-3.5" /> View chat</Button>}
                   {r.matchId && <p className={cx("mt-1 text-[11px]", MUTED)}>partnership {humanize(r.matchStatus)}</p>}
+                  <div><EmailButton r={r} /></div>
                   <Button size="sm" variant="ghost" className="mt-2 text-rose-600 hover:bg-rose-50 dk:text-rose-300 dk:hover:bg-rose-500/10" onClick={() => setDel(r)}><Trash2 className="h-3.5 w-3.5" /> Delete</Button>
                 </Td>
               </tr>

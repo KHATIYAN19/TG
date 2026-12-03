@@ -14,6 +14,8 @@ import User from "../../models/User.js";
 
 import { ArenaError, handle } from "../../services/arena/errors.js";
 import { adjustMemberMatches } from "../../services/arena/grants.js";
+import { buildRequestMail } from "../../services/arena/requestMail.js";
+import { resendRequestMail } from "../../services/arena/mail.js";
 import { adminAdjustMatchesSchema, objectId } from "./schemas.js";
 
 /* ------------------------------------------------------------------ helpers */
@@ -116,6 +118,33 @@ export const listRequests = handle(async (req, res) => {
     },
   });
 }, "Unable to load requests");
+
+/* Admin: send a request's email again (pending: to the recipient, rejected: the "declined" note to the sender). */
+export const resendRequestEmail = handle(async (req, res) => {
+  objectId.parse(req.params.id);
+  const request = await ArenaRequest.findById(req.params.id).lean();
+  if (!request) throw new ArenaError(404, "NOT_FOUND", "Request not found");
+  if (!["pending", "rejected"].includes(request.status)) {
+    throw new ArenaError(409, "NOT_EMAILABLE", "Only pending or rejected requests have an email to send");
+  }
+
+  const mail = await buildRequestMail(request);
+  if (!mail.to) throw new ArenaError(422, "NO_EMAIL", "That member has no email address");
+
+  try {
+    await resendRequestMail(mail.kind, mail.to, mail.data);
+  } catch (error) {
+    throw new ArenaError(502, "MAIL_FAILED", `Email not sent: ${error.message}`);
+  }
+
+  await audit(req.user.id, "request_email_resent", {
+    targetType: "request",
+    targetId: request._id,
+    summary: `Re-sent the ${mail.kind === "declined" ? "declined" : "new request"} email`,
+  });
+
+  res.json({ success: true, message: `Email sent to ${mail.to}`, data: { to: mail.to, kind: mail.kind } });
+}, "Unable to send the email");
 
 /* ================================================================== MATCHES */
 export const listMatches = handle(async (req, res) => {
