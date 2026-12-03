@@ -2,15 +2,17 @@ import sendMail, { deliverMail } from "../../utils/MailSender.js";
 import { unsubscribeUrl } from "../campaign/render.js";
 import { memoriesOtpEmail } from "../memory/otpMail.js";
 import { resumeOtpEmail } from "../resume/otpMail.js";
-import { otpEmail, matchedEmail, unmatchedEmail, reminderEmail, supportEmail } from "../mail/templates.js";
+import { otpEmail, matchedEmail, requestReceivedEmail, requestDeclinedEmail, unmatchedEmail, reminderEmail, supportEmail } from "../mail/templates.js";
 
 /*
-  EMAIL POLICY (Prep Buddy Arena): four emails, nothing else
+  EMAIL POLICY (Prep Buddy Arena): six emails, nothing else
     1. the sign-up verification code
     2. the forgot-password code (only when the member asks for it)
     3. "You're matched", when a request is accepted
     4. "Your partnership has ended", when a partnership ends
-  No receipts, request alerts or cancellation emails.
+    5. "New buddy request", to the member who receives a request (anonymous alias + short intro only)
+    6. "Request declined", to the member whose request was declined
+  (Acceptance is covered by email 3.) No receipts or cancellation emails.
   Plus ONE admin-triggered email: a payment reminder to sign-ups who never paid (sendPaymentReminder).
 
   The designs live in services/mail/templates.js. Every email carries
@@ -39,6 +41,12 @@ export const sendPasswordResetOtp = (to, name, otp, minutes, source = "arena") =
 
 /* data: { name, buddyAlias, buddyTopics, buddyLevel, matchesLeft } */
 export const sendMatchedMail = (to, data = {}) => safeSend(to, matchedEmail(data));
+
+/* data: { name, fromAlias, fromTopics, fromLevel, fromYears, message, expiresInDays } */
+export const sendRequestReceivedMail = (to, data = {}) => safeSend(to, requestReceivedEmail(data));
+
+/* data: { name, toAlias, toTopics, toLevel } */
+export const sendRequestDeclinedMail = (to, data = {}) => safeSend(to, requestDeclinedEmail(data));
 
 /* data: { name, buddyAlias, variant, matchesLeft, backInArena, notCounted } */
 export const sendUnmatchedMail = (to, data = {}) => safeSend(to, unmatchedEmail(data));

@@ -9,6 +9,7 @@ import { getFrontendUrl } from "../../config/urls.js";
   Templates
     otpEmail        sign-up code, forgot-password code, login code
     matchedEmail    "You're matched with <buddy>"
+    requestReceivedEmail / requestDeclinedEmail  a buddy request arrived / was declined
     unmatchedEmail  "Your partnership has ended" (5 variants, see below)
     reminderEmail   "Get Prep Buddy Arena at ₹X" – sent by an admin to sign-ups who haven't paid
 
@@ -526,6 +527,116 @@ export const matchedEmail = ({ name, buddyAlias, buddyTopics = [], buddyLevel, m
     `IF IT ISN'T WORKING OUT\nYou can end the partnership any time from the My buddy tab. An ended partnership counts as one of your matches${left === null ? "" : `, and you'd have ${plural(left, "match", "matches")} left`}. If something was not okay, tell us so we can look into it.`,
     textHelp(textTips),
     textFooter("You received this because a request was accepted in Prep Buddy Arena."),
+  ]);
+
+  return { subject, text, html };
+};
+
+/* ======================================================================= */
+/*  2b. BUDDY REQUEST RECEIVED / DECLINED                                   */
+/* ======================================================================= */
+
+/* Only the anonymous alias and public profile details are ever used here: never the real name or contact. */
+const requestFacts = ({ alias, topics, level, yearsExperience }) => {
+  const t = (topics || []).filter(Boolean).join(", ");
+  const l = level ? String(level).replace(/_/g, " ") : "";
+  const y = Number.isFinite(yearsExperience) && yearsExperience > 0 ? plural(yearsExperience, "year") : "";
+  return { t, l, y, alias: alias || "A member" };
+};
+
+/* data: { name, fromAlias, fromTopics, fromLevel, fromYears, message, expiresInDays } */
+export const requestReceivedEmail = ({ name, fromAlias, fromTopics = [], fromLevel, fromYears, message = "", expiresInDays = null }) => {
+  const site = siteUrl();
+  const f = requestFacts({ alias: fromAlias, topics: fromTopics, level: fromLevel, yearsExperience: fromYears });
+  const subject = `${f.alias} wants to be your prep buddy – ${PRODUCT}`;
+  const note = String(message || "").trim();
+  const days = Number.isFinite(expiresInDays) && expiresInDays > 0 ? Math.round(expiresInDays) : null;
+
+  const bodyHtml = [
+    facts([
+      ["From", esc(f.alias)],
+      ["Preparing for", esc(f.t)],
+      ["Level", esc(f.l)],
+      ["Experience", esc(f.y)],
+    ]),
+    note
+      ? panel(
+          `<div style="font-size:12px;line-height:16px;letter-spacing:1px;font-weight:700;color:${C.accent};text-transform:uppercase;padding-bottom:6px;">Why they reached out</div>
+           <div style="font-size:16px;line-height:25px;color:${C.ink};">&ldquo;${esc(note)}&rdquo;</div>`,
+          { bg: "#ffffff" }
+        )
+      : "",
+    button(`${site}/prep-buddy/app/requests`, "View request"),
+    p(
+      `Accept to start practising together, or decline if it is not the right fit. They will not see your name either way${days ? `, and the request expires in ${esc(plural(days, "day"))}` : ""}.`
+    ),
+    helpBlock([
+      "Names, emails and phone numbers stay private until you choose to share them in <strong>Settings</strong>.",
+      "Feel unsure about a request? You can decline, <strong>Block</strong> or <strong>Report</strong> from the Requests tab.",
+    ]),
+  ].join("");
+
+  const html = shell({
+    title: subject,
+    preheader: note ? `“${note.slice(0, 90)}”` : `${f.alias} sent you a buddy request.`,
+    eyebrow: "New buddy request",
+    heading: `${f.alias} wants to practise with you`,
+    lead: `Hi ${esc(firstName(name))}, a member of Prep Buddy Arena sent you a request. Here is a little about them.`,
+    bodyHtml,
+    reason: "You received this because someone sent you a request in Prep Buddy Arena.",
+  });
+
+  const text = joinText([
+    `${BRAND.toUpperCase()} | NEW BUDDY REQUEST`,
+    `${f.alias.toUpperCase()} WANTS TO PRACTISE WITH YOU`,
+    `Hi ${firstName(name)}, a member of Prep Buddy Arena sent you a request.`,
+    [`From: ${f.alias}`, f.t && `Preparing for: ${f.t}`, f.l && `Level: ${f.l}`, f.y && `Experience: ${f.y}`].filter(Boolean).join("\n"),
+    note && `WHY THEY REACHED OUT\n"${note}"`,
+    `VIEW REQUEST: ${site}/prep-buddy/app/requests`,
+    `Accept to start practising together, or decline if it is not the right fit. They will not see your name either way${days ? `, and the request expires in ${plural(days, "day")}` : ""}.`,
+    textHelp([]),
+    textFooter("You received this because someone sent you a request in Prep Buddy Arena."),
+  ]);
+
+  return { subject, text, html };
+};
+
+/* data: { name, toAlias, toTopics, toLevel, requestsLeft } */
+export const requestDeclinedEmail = ({ name, toAlias, toTopics = [], toLevel }) => {
+  const site = siteUrl();
+  const f = requestFacts({ alias: toAlias, topics: toTopics, level: toLevel });
+  const subject = `Update on your buddy request to ${f.alias} – ${PRODUCT}`;
+
+  const bodyHtml = [
+    facts([
+      ["Request to", esc(f.alias)],
+      ["Preparing for", esc(f.t)],
+      ["Status", "Declined"],
+    ]),
+    p("This is not a reflection on you. Members decline for many reasons, such as a different schedule, topic or level. There are plenty of other buddies waiting."),
+    button(`${site}/prep-buddy/app`, "Find another buddy"),
+    helpBlock(["A short, specific intro (what you are preparing for and when you are free) gets accepted far more often."]),
+  ].join("");
+
+  const html = shell({
+    title: subject,
+    preheader: `${f.alias} can't take your request right now. Your match is not used.`,
+    eyebrow: "Request update",
+    heading: "Your request was declined",
+    lead: `Hi ${esc(firstName(name))}, ${esc(f.alias)} was not able to accept your buddy request this time. Your match is still with you.`,
+    bodyHtml,
+    reason: "You received this because a request you sent was answered in Prep Buddy Arena.",
+  });
+
+  const text = joinText([
+    `${BRAND.toUpperCase()} | REQUEST UPDATE`,
+    "YOUR REQUEST WAS DECLINED",
+    `Hi ${firstName(name)}, ${f.alias} was not able to accept your buddy request this time. Your match is still with you.`,
+    [`Request to: ${f.alias}`, f.t && `Preparing for: ${f.t}`, "Status: Declined"].filter(Boolean).join("\n"),
+    "This is not a reflection on you. Members decline for many reasons, such as a different schedule, topic or level. There are plenty of other buddies waiting.",
+    `FIND ANOTHER BUDDY: ${site}/prep-buddy/app`,
+    textHelp([]),
+    textFooter("You received this because a request you sent was answered in Prep Buddy Arena."),
   ]);
 
   return { subject, text, html };
