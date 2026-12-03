@@ -303,7 +303,7 @@ function Hero({ featured }) {
             <i aria-hidden="true" /> Confidential · Case file
           </p>
           <h1>
-            The murder mystery game that makes you <em>the detective.</em>
+            The murder mystery that makes you <em>the detective.</em>
           </h1>
           <p className="hm-lead">
             Everyone has an alibi. Someone is lying. Print the case file, study the evidence and catch the one detail that
