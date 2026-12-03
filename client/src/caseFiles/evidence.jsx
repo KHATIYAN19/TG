@@ -4,8 +4,13 @@ import { Link } from "react-router-dom";
 import "./evidence.css";
 
 /* Cloudinary can send a phone a much smaller picture. Other links are used as they are. */
-export const sized = (url, width) =>
-  url?.includes("res.cloudinary.com") && url.includes("/image/upload/") ? url.replace("/image/upload/", `/image/upload/f_auto,q_auto,c_limit,w_${width}/`) : url;
+export const sized = (url, width) => {
+  if (!url) return url;
+  if (url.includes("res.cloudinary.com") && url.includes("/image/upload/")) return url.replace("/image/upload/", `/image/upload/f_auto,q_auto,c_limit,w_${width}/`);
+  // our own pictures: the server makes (and keeps) a smaller copy, ~60 KB instead of ~500 KB
+  if (url.includes("/api/case-files/media/") && !url.includes("?")) return `${url}?w=${width}`;
+  return url;
+};
 
 /* "Envelope A: The Morning After" -> ["Envelope A", "The Morning After"] */
 const stageParts = (title) => {

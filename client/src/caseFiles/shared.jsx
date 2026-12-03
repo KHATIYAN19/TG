@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Helmet } from "react-helmet-async";
 import { offPercent, rupees } from "./content";
+import { sized } from "./evidence.jsx";
 import { CaseHeader, CaseFooter, SUPPORT_EMAIL } from "./CaseChrome.jsx";
 import "./caseFiles.css";
 import "./storefront.css";
@@ -56,7 +57,7 @@ export function CaseCover({ item, large = false }) {
   if (item.cover?.url) {
     return (
       <div className={`cf-photo${large ? " cf-photo--lg" : ""}`}>
-        <img src={item.cover.url} alt={item.cover.alt || item.title} loading={large ? "eager" : "lazy"} />
+        <img src={sized(item.cover.url, large ? 960 : 640)} alt={item.cover.alt || item.title} loading={large ? "eager" : "lazy"} decoding="async" />
       </div>
     );
   }

@@ -15,12 +15,18 @@ import { sized, Heading, RedactedExhibit, SuspectFiles, PinnedQuestions, Envelop
   they update when that case is edited in the admin. A block with nothing to show is left out.
 */
 
+// start the request as soon as this page's code arrives, before React has rendered anything
+if (typeof window !== "undefined") getShop("/").catch(() => {});
+
 export default function CaseFilesPage() {
   const [shop, setShop] = useState(() => {
     const known = peekShop("/"); // last answer, so a reload paints at once
     return known ? { cases: known.data, offer: known.offer } : null;
   }); // { cases, offer }
-  const [lead, setLead] = useState(null); // full details of the first case
+  const [lead, setLead] = useState(() => {
+    const slug = peekShop("/")?.data?.[0]?.slug;
+    return (slug && peekShop(`/${encodeURIComponent(slug)}`)?.data) || null; // known from the server's seed or the last visit
+  }); // full details of the first case
   const [error, setError] = useState("");
 
   const load = useCallback(() => {
@@ -142,12 +148,6 @@ export default function CaseFilesPage() {
           <Heading id="hm-happy-h" kicker="Trusted by detectives" title={`${ORDERS_SOLD} orders solved`}>
             Real people have printed a case, spread it across a table and argued over who did it. Yours could be next.
           </Heading>
-          <ul className="sf-proof">
-            <li><b>{ORDERS_SOLD}</b><span>orders delivered</span></li>
-            <li><b>2 to 6</b><span>players per case</span></li>
-            <li><b>0</b><span>shipping wait: instant PDF</span></li>
-            <li><b>1 liar</b><span>in every case file</span></li>
-          </ul>
         </div>
       </section>
 
@@ -328,8 +328,12 @@ function Hero({ featured }) {
               </a>
             )}
           </div>
-          <p className="hm-proof">
-            <span aria-hidden="true">★★★★★</span> <b>{ORDERS_SOLD} order sold</b> · loved by our detectives
+          <p className="hm-proof sf-proof">
+            <span className="sf-proof-stars" aria-hidden="true">★★★★★</span>
+            <span className="sf-proof-num">
+              <b>{ORDERS_SOLD}</b> <span>orders sold</span>
+            </span>
+            <span className="sf-proof-love">Loved by our detectives</span>
           </p>
         </div>
         <SpotTheLie />

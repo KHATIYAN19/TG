@@ -222,3 +222,23 @@
 .sf-lie-again:focus-visible { outline: 3px solid #1f6feb; outline-offset: 2px; }
 @media (max-width: 899px) { .sf-lie { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .sf-lie-row { transition: none; } }
+@media (max-width: 899px) { .sf-lie { display: none; } }
+
+/* Hero social proof */
+.cf .hm-hero.sf-dark .sf-proof { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin: 18px 0 0; padding: 9px 18px 9px 14px; border-radius: 999px; background: linear-gradient(135deg, rgba(255,214,102,.16), rgba(255,255,255,.05)); border: 1px solid rgba(255,214,102,.45); box-shadow: 0 6px 18px rgba(0,0,0,.35); color: #f5ead6; }
+.sf-proof-stars { color: #ffc93c; font-size: 18px; letter-spacing: 2px; text-shadow: 0 0 10px rgba(255,201,60,.55); }
+.sf-proof-num { font-size: 15px; white-space: nowrap; }
+.sf-proof-num b { font: 700 22px/1 var(--serif, Oswald, sans-serif); color: #fff; letter-spacing: .02em; }
+.sf-proof-love { position: relative; padding-left: 14px; font-size: 13.5px; color: #e6d9bf; }
+.sf-proof-love::before { content: ""; position: absolute; left: 0; top: 50%; width: 1px; height: 18px; margin-top: -9px; background: rgba(255,255,255,.3); }
+@media (max-width: 480px) { .sf-proof-love { padding-left: 0; } .sf-proof-love::before { display: none; } .cf .hm-hero.sf-dark .sf-proof { border-radius: 18px; } }
+.cf .hm-hero.sf-dark .sf-proof span { letter-spacing: normal; color: inherit; }
+.cf .hm-hero.sf-dark .sf-proof .sf-proof-stars { color: #ffc93c; letter-spacing: 2px; font-size: 18px; }
+.cf .hm-hero.sf-dark .sf-proof .sf-proof-num { display: inline-flex; align-items: baseline; gap: 6px; }
+.cf .hm-hero.sf-dark .sf-proof .sf-proof-num span { color: #f5ead6; font-size: 15px; }
+.cf .hm-hero.sf-dark .sf-proof .sf-proof-love { color: #e6d9bf; font-size: 13.5px; }
+
+/* gallery: a thin bar while the next picture arrives, instead of a frozen-looking page */
+.sf-gal-main.is-busy::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, transparent, var(--red, #c0392b), transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: sf-busy 0.9s linear infinite; }
+@keyframes sf-busy { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+@media (prefers-reduced-motion: reduce) { .sf-gal-main.is-busy::after { animation: none; background: var(--red, #c0392b); } }

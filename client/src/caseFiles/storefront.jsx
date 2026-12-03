@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { REVIEWS } from "./content";
 import { CaseCover } from "./shared";
 import { sized } from "./evidence.jsx";
@@ -132,22 +132,64 @@ export function Tabs({ tabs, label }) {
   );
 }
 
-/* The case's pictures: one big photo, a row of thumbnails, and a magnifier that opens it full screen. */
+/* Pictures already asked for in this tab, so asking twice never repeats the download. */
+const warmed = new Map(); // url -> Promise<void>
+const warm = (url) => {
+  if (!url) return Promise.resolve();
+  if (!warmed.has(url)) {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+    warmed.set(url, (img.decode ? img.decode() : Promise.resolve()).catch(() => {}));
+  }
+  return warmed.get(url);
+};
+
+/* The case's pictures: one big photo, a row of thumbnails, and a magnifier that opens it full screen.
+   Every picture is fetched in the background once the first is on screen, and a click keeps showing the old picture
+   until the new one is decoded, so the page never looks stuck. */
+const MAIN_W = 960;
 export function Gallery({ item, images, onOpen }) {
   const [i, setI] = useState(0);
-  const main = images[i];
+  const [shown, setShown] = useState(0); // the picture on screen: follows `i` once that picture is ready
+  const [busy, setBusy] = useState(false);
+  const latest = useRef(0);
+  const main = images[shown];
+
+  // fetch the rest right after the first one, nearest neighbours first
+  useEffect(() => {
+    if (images.length < 2) return undefined;
+    const order = images.map((_, n) => n).filter((n) => n !== 0).sort((a, b) => a - b);
+    const start = () => order.forEach((n) => warm(sized(images[n].url, MAIN_W)));
+    const idle = window.requestIdleCallback ? window.requestIdleCallback(start, { timeout: 1500 }) : setTimeout(start, 400);
+    return () => (window.cancelIdleCallback ? window.cancelIdleCallback(idle) : clearTimeout(idle));
+  }, [images]);
+
+  const pick = (n) => {
+    setI(n);
+    latest.current = n;
+    const url = sized(images[n].url, MAIN_W);
+    if (!warmed.has(url)) setBusy(true);
+    warm(url).then(() => {
+      if (latest.current === n) setShown(n); // ignore an older click that finished late
+    });
+  };
+  useEffect(() => {
+    if (shown === i) setBusy(false);
+  }, [shown, i]);
+
   return (
     <div className="sf-gallery">
-      <button type="button" className="sf-gal-main" onClick={() => images.length && onOpen(i)} disabled={!images.length} aria-label={images.length ? "Look closely: open this picture full screen" : undefined}>
-        {main ? <img src={sized(main.url, 1100)} alt={main.alt || item.title} /> : <CaseCover item={{ ...item, cover: null }} large />}
+      <button type="button" className={`sf-gal-main${busy ? " is-busy" : ""}`} onClick={() => images.length && onOpen(shown)} disabled={!images.length} aria-label={images.length ? "Look closely: open this picture full screen" : undefined} aria-busy={busy}>
+        {main ? <img src={sized(main.url, MAIN_W)} alt={main.alt || item.title} fetchPriority="high" decoding="async" /> : <CaseCover item={{ ...item, cover: null }} large />}
         {images.length > 0 && <span className="sf-gal-zoom" aria-hidden="true">🔍</span>}
       </button>
       {images.length > 1 && (
         <ul className="sf-gal-thumbs" aria-label="Pictures">
           {images.map((img, n) => (
             <li key={img.url}>
-              <button type="button" aria-current={n === i} aria-label={`Show picture ${n + 1}`} onClick={() => setI(n)}>
-                <img src={sized(img.url, 160)} alt="" loading="lazy" />
+              <button type="button" aria-current={n === i} aria-label={`Show picture ${n + 1}`} onClick={() => pick(n)} onPointerEnter={() => warm(sized(img.url, MAIN_W))} onFocus={() => warm(sized(img.url, MAIN_W))}>
+                <img src={sized(img.url, 160)} alt="" loading="lazy" decoding="async" />
               </button>
             </li>
           ))}

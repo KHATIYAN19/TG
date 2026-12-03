@@ -12,6 +12,10 @@ const li = (items) => (items.length ? `<ul>${items.map((x) => `<li>${x}</li>`).j
 const WRAP = '<main style="max-width:880px;margin:0 auto;padding:96px 16px 48px;font-family:Inter,system-ui,sans-serif;line-height:1.7">';
 const faqHtml = (faq) => `<section><h2>Questions people ask</h2>${faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join("")}</section>`;
 
+/* The same JSON the page would fetch, inline in the HTML: the shop paints on first load with no round trip to the API.
+   The page still refreshes it in the background (see client/src/caseFiles/api.js). */
+const seedScript = (seed) => `<script>window.__CF_SEED__=${JSON.stringify(seed).replace(/</g, "\\u003c")}</script>`;
+
 const head = (seo, { robots, extra = "" } = {}) =>
   metaTags({
     title: seo.title,
@@ -64,9 +68,18 @@ export default async function handler(req, res) {
       if (!r.ok || !r.body?.success) throw new Error("API");
       const cases = r.body.data || [];
       const seo = listingSeo(cases);
-      return send(res, 200, renderPage(template, { head: head(seo, { robots: cases.length ? undefined : "noindex, nofollow" }), bodyHtml: listingBody(cases), assetLinks: links }));
+      const seed = { "/": r.body };
+      if (cases[0]) {
+        // the home page also shows the first case's details; fetched now so the page doesn't wait for them later
+        const first = await fetchApi(`/api/case-files/${encodeURIComponent(cases[0].slug)}`, { timeout: 4000 }).catch(() => null);
+        if (first?.ok && first.body?.success) seed[`/${encodeURIComponent(cases[0].slug)}`] = first.body;
+      }
+      return send(res, 200, renderPage(template, { head: head(seo, { robots: cases.length ? undefined : "noindex, nofollow", extra: seedScript(seed) }), bodyHtml: listingBody(cases), assetLinks: links }));
     }
-    const r = await fetchApi(`/api/case-files/${encodeURIComponent(slug)}`);
+    const [r, all] = await Promise.all([
+      fetchApi(`/api/case-files/${encodeURIComponent(slug)}`),
+      fetchApi("/api/case-files", { timeout: 4000 }).catch(() => null), // "other cases" on the page
+    ]);
     if (r.status === 404) {
       const seo = { title: `Case not found | ${SITE_NAME} Cases`, description: "This case is not on the desk.", canonical: SHOP_URL, keywords: "", jsonLd: {} };
       return send(res, 404, renderPage(template, { head: head(seo, { robots: "noindex, nofollow" }), bodyHtml: `${WRAP}<h1>This case isn't here</h1><p><a href="/cases">See all cases</a></p></main>`, assetLinks: links }), { cache: "public, max-age=0, s-maxage=60" });
@@ -74,7 +87,9 @@ export default async function handler(req, res) {
     if (!r.ok || !r.body?.success) throw new Error("API");
     const item = r.body.data;
     const seo = caseSeo(item);
-    return send(res, 200, renderPage(template, { head: head(seo), bodyHtml: caseBody(item, seo), assetLinks: links }));
+    const seed = { [`/${encodeURIComponent(slug)}`]: r.body };
+    if (all?.ok && all.body?.success) seed["/"] = all.body;
+    return send(res, 200, renderPage(template, { head: head(seo, { extra: seedScript(seed) }), bodyHtml: caseBody(item, seo), assetLinks: links }));
   } catch {
     // backend slow or down: serve the plain app, which loads the page itself. Never cache the failure.
     return send(res, 200, template, { cache: "public, max-age=0, s-maxage=30" });

@@ -23,5 +23,5 @@ export const quote = (pricesPaise, offer) => {
 export const offerTitle = (offer, rupees) => {
   if (!offer?.enabled) return "";
   if (offer.type === "amount") return `Buy ${offer.size} cases, get ${rupees(offer.amountPaise)} off`;
-  return `Choose ${offer.size} cases, get 1 free`;
+  return `Buy ${offer.size - 1} cases, get 1 free`;
 };

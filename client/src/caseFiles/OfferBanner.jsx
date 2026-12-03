@@ -10,8 +10,8 @@ export default function OfferBanner({ offer, slugs = [] }) {
       <div>
         <strong>{title}</strong>
         <span>
-          {offer.type === "free" ? `Pay for ${offer.size - 1}. The lowest priced one is on us.` : "The discount comes off at checkout."}
-          {offer.repeat ? ` Works for every ${offer.size}.` : " Once per order."}
+          {offer.type === "free" ? `Add ${offer.size} to your cart and the cheapest one comes off at checkout.` : "The discount comes off at checkout."}
+          {offer.repeat ? ` Applies to every ${offer.size} you add.` : " Once per order."}
         </span>
       </div>
       <Link className="cf-btn" to={`/cases/checkout${slugs.length ? `?cases=${slugs.join(",")}` : ""}`}>

@@ -7,7 +7,8 @@ import { buildAttribution, publicAttribution } from "../../utils/attribution.js"
 import { createPayment, parseWebhook, parseCallback, newOrderRef, PaymentError } from "../../services/payments/index.js";
 import { PRODUCT, CASE_GATEWAYS, gatewaySettings } from "../../services/caseFiles/gateway.js";
 import { pdfDownloadLink, imageContentType } from "../../services/caseFiles/files.js";
-import { MEDIA_FOLDER, getObjectStream } from "../../services/caseFiles/storage.js";
+import sharp from "sharp";
+import { MEDIA_FOLDER, getObjectStream, getObjectBuffer } from "../../services/caseFiles/storage.js";
 import { clog, errorFields } from "../../services/caseFiles/logger.js";
 import { quote, MAX_CART } from "../../services/caseFiles/pricing.js";
 import { shopSettings, publicOffer } from "../../services/caseFiles/settings.js";
@@ -348,13 +349,64 @@ export const paymentWebhook = async (req, res) => {
   A picture of a case stored in one of our buckets (AWS or Google). Public and cached for a year: the file name is random and
   never reused. The bucket stays private; this server reads it from wherever the picture is stored now.
 */
+/*
+  Resized copies. The originals are ~500 KB and come through a bucket hop, so a page with several pictures felt frozen.
+  `?w=` snaps to one of a few widths, is made once with sharp, and is then kept in memory (bounded) and cached by the browser for a year.
+*/
+const WIDTHS = [160, 320, 480, 640, 960, 1280, 1600];
+const RESIZE_CACHE_BYTES = 96 * 1024 * 1024;
+const resized = new Map(); // key -> Buffer (Map order = least recently used first)
+const resizing = new Map(); // key -> Promise<Buffer>
+let resizedBytes = 0;
+const remember = (key, buf) => {
+  resized.set(key, buf);
+  resizedBytes += buf.length;
+  for (const [k, v] of resized) {
+    if (resizedBytes <= RESIZE_CACHE_BYTES) break;
+    resized.delete(k);
+    resizedBytes -= v.length;
+  }
+};
+const widthFor = (raw) => {
+  const w = Number(raw);
+  if (!Number.isFinite(w) || w <= 0) return 0;
+  return WIDTHS.find((x) => x >= w) || WIDTHS[WIDTHS.length - 1];
+};
+const resizedPicture = (name, width, webp) => {
+  const key = `${name}:${width}:${webp ? "w" : "j"}`;
+  const hit = resized.get(key);
+  if (hit) {
+    resized.delete(key);
+    resized.set(key, hit);
+    return Promise.resolve(hit);
+  }
+  if (resizing.has(key)) return resizing.get(key);
+  const job = (async () => {
+    const source = await getObjectBuffer(`${MEDIA_FOLDER()}${name}`, 30 * 1024 * 1024);
+    const img = sharp(source, { failOn: "none" }).rotate().resize({ width, withoutEnlargement: true });
+    const out = await (webp ? img.webp({ quality: 78 }) : img.flatten({ background: "#ffffff" }).jpeg({ quality: 80, mozjpeg: true })).toBuffer();
+    remember(key, out);
+    return out;
+  })().finally(() => resizing.delete(key));
+  resizing.set(key, job);
+  return job;
+};
+
 export const mediaFile = async (req, res) => {
   const name = String(req.params.name || "");
   const type = imageContentType(name);
   if (!/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(name) || !type) return res.status(404).end();
+  const headers = { "Cache-Control": "public, max-age=31536000, immutable", "Cross-Origin-Resource-Policy": "cross-origin", "X-Content-Type-Options": "nosniff" };
   try {
+    const width = widthFor(req.query.w);
+    if (width) {
+      const webp = /image\/webp/.test(req.get("accept") || "");
+      const body = await resizedPicture(name, width, webp);
+      res.set({ ...headers, Vary: "Accept", "Content-Type": webp ? "image/webp" : "image/jpeg" });
+      return res.send(body);
+    }
     const body = await getObjectStream(`${MEDIA_FOLDER()}${name}`);
-    res.set({ "Content-Type": type, "Cache-Control": "public, max-age=31536000, immutable", "Cross-Origin-Resource-Policy": "cross-origin", "X-Content-Type-Options": "nosniff" });
+    res.set({ ...headers, "Content-Type": type });
     body.on("error", () => res.destroy());
     return body.pipe(res);
   } catch (error) {

@@ -15,6 +15,12 @@ const FRESH_MS = 30_000;
 const KEY = "cf-shop:";
 const mem = new Map(); // path -> { at, data, pending }
 
+/* The server put the first answers in the page (api/cases.js). at: 0 = good enough to paint now, but refetched in the background. */
+if (typeof window !== "undefined" && window.__CF_SEED__) {
+  Object.entries(window.__CF_SEED__).forEach(([path, data]) => mem.set(path, { at: 0, data }));
+  delete window.__CF_SEED__;
+}
+
 const stored = (path) => {
   try {
     return JSON.parse(sessionStorage.getItem(KEY + path) || "null");
@@ -58,3 +64,11 @@ export const prefetchShop = (path) => {
   getShop(path).catch(() => {});
   import("./CaseDetailPage.jsx").catch(() => {}); // the page's code too, so the click opens instantly
 };
+
+/* Open the connection to the API (it also serves the pictures) before the first request needs it. */
+if (typeof document !== "undefined" && API_ROOT && !document.head.querySelector(`link[rel="preconnect"][href="${API_ROOT}"]`)) {
+  const link = document.createElement("link");
+  link.rel = "preconnect";
+  link.href = API_ROOT;
+  document.head.appendChild(link);
+}
