@@ -107,9 +107,6 @@
   .cf-stamp { font-size: 15px; }
 }
 
-@media (min-width: 860px) {
-  .cf-buybar { display: none; }
-}
 @media (prefers-reduced-motion: reduce) {
 }
 

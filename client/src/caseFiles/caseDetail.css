@@ -2,7 +2,7 @@
 
 /* ---------- hero: phones read title, photos, then buy; wide screens put the board on the left ---------- */
 .cf .cd-hero { padding: 0 0 36px; border-bottom: 1px solid var(--line); }
-.cd-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "pics" "buy"; gap: 22px; }
+.cd-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "pics" "head" "buy"; gap: 22px; }
 .cd-hero-head { grid-area: head; }
 .cd-hero-pics { grid-area: pics; min-width: 0; }
 .cd-hero-buy { grid-area: buy; }
@@ -143,7 +143,7 @@
 
 @media (min-width: 900px) {
   .cd-hero-grid { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); grid-template-areas: "pics head" "pics buy"; grid-template-rows: auto 1fr; column-gap: 48px; align-items: start; }
-  .cd-hero-pics { align-self: center; }
+  .cd-hero-pics { align-self: start; }
   .cd-brief--two { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
   .cd-get { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
   .cd-ticket { position: sticky; top: 128px; }

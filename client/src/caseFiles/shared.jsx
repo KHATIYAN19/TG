@@ -3,6 +3,7 @@ import { Helmet } from "react-helmet-async";
 import { offPercent, rupees } from "./content";
 import { CaseHeader, CaseFooter, SUPPORT_EMAIL } from "./CaseChrome.jsx";
 import "./caseFiles.css";
+import "./storefront.css";
 
 /* The Cases fonts (Oswald, Special Elite, Inter) are linked in index.html, so they start loading with the page. */
 

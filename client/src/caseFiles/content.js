@@ -21,8 +21,6 @@ export const fileSize = (bytes) => (!bytes ? "" : bytes < 1024 * 1024 ? `${Math.
 /* Home page copy */
 export const ORDERS_SOLD = "5000+";
 export const TRUST_POINTS = [
-  ["📄", "Printable case files"],
-  ["⚡", "Instant download after payment"],
   ["🙅", "No account needed"],
   ["💳", "UPI, cards and net banking"],
   ["✉️", "Help by email"],
@@ -52,3 +50,9 @@ export const PLAY_WAYS = [
   ["🕯️", "Date night", "Skip the screen. Solve it together over snacks and see who spots the clue first."],
   ["🏠", "Family weekend", "Print it, spread it on the floor and let everyone play detective."],
 ];
+
+/*
+  Real customer reviews for the shop. Add only genuine ones: { stars: 1-5, quote, name, detail? }.
+  The reviews section on /cases and on each case page stays hidden while this list is empty.
+*/
+export const REVIEWS = [];

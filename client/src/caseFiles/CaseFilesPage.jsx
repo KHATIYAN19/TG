@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { getShop, peekShop, prefetchShop, messageOf } from "./api";
-import { DEFAULT_CONTENTS, STEPS, PLAY_WAYS, EVIDENCE_TYPES, TRUST_POINTS, ORDERS_SOLD, rupees } from "./content";
+import { DEFAULT_CONTENTS, STEPS, PLAY_WAYS, EVIDENCE_TYPES, TRUST_POINTS, ORDERS_SOLD, rupees, offPercent } from "./content";
 import { CaseShell, CaseCover, Difficulty, Price } from "./shared";
 import { listingSeo, SHOP_FAQ } from "./seo.js";
 import { SUPPORT_EMAIL } from "./CaseChrome.jsx";
 import OfferBanner from "./OfferBanner.jsx";
-import { sized, Heading, PinBoard, RedactedExhibit, SuspectFiles, PinnedQuestions, Envelopes, ClueTags } from "./evidence.jsx";
+import { Specs, Reviews } from "./storefront.jsx";
+import { sized, Heading, RedactedExhibit, SuspectFiles, PinnedQuestions, Envelopes, ClueTags } from "./evidence.jsx";
 
 /*
   THE HOME PAGE: an evidence board.
@@ -44,6 +45,8 @@ export default function CaseFilesPage() {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
   }, [hash, key, cases, lead]);
 
+  // the gentlest case is the "start here" one, but only when the cases actually differ in difficulty
+  const easiest = cases && cases.length > 1 && new Set(cases.map((c) => c.level)).size > 1 ? [...cases].sort((a, b) => a.level - b.level)[0] : null;
   const casePath = lead ? `/cases/${lead.slug}` : "";
 
   return (
@@ -53,20 +56,12 @@ export default function CaseFilesPage() {
       noindex={Boolean(cases && !cases.length)}
       seo={cases?.length ? listingSeo(cases) : null}
     >
-      <Hero featured={cases?.[0]} lead={lead} />
-
-      <ul className="hm-trust" aria-label="Why people like it">
-        {TRUST_POINTS.map(([icon, text]) => (
-          <li key={text}>
-            <span aria-hidden="true">{icon}</span> {text}
-          </li>
-        ))}
-      </ul>
+      <Hero featured={cases?.[0]} />
 
       <section className="hm-sec" id="cases" aria-labelledby="hm-cases-h">
         <div className="cf-wrap">
-          <Heading id="hm-cases-h" kicker="Where most detectives start" title={cases?.length === 1 ? "The open case" : "Open cases"}>
-            Pick a file. Nobody has told you the ending yet.
+          <Heading id="hm-cases-h" kicker="Pick your file" title="Choose your case">
+            Every case is its own story, with its own suspects and its own liar. Nobody has told you the ending yet.
           </Heading>
           {error ? (
             <div className="hm-state" role="alert">
@@ -86,9 +81,10 @@ export default function CaseFilesPage() {
               {cases.length > 1 && <OfferBanner offer={shop.offer} />}
               <ul className={`hm-cases${cases.length === 1 ? " hm-cases--one" : cases.length === 2 ? " hm-cases--two" : ""}`}>
                 {cases.map((item) => (
-                  <CaseCard key={item.slug} item={item} bestseller={!!item.bestseller} />
+                  <CaseCard key={item.slug} item={item} bestseller={!!item.bestseller} firstTimer={item.slug === easiest?.slug} />
                 ))}
               </ul>
+              {cases.length > 1 && <WhichFirst cases={cases} easiest={easiest} />}
             </>
           )}
         </div>
@@ -142,23 +138,20 @@ export default function CaseFilesPage() {
       </section>
 
       <section className="hm-sec hm-tint" aria-labelledby="hm-happy-h">
-        <div className="cf-wrap hm-happy cf-conf">
-          <div className="hm-happy-num" aria-hidden="true">
-            {ORDERS_SOLD}
-            <small>orders solved</small>
-          </div>
-          <div>
-            <p className="hm-stars" aria-hidden="true">
-              ★★★★★
-            </p>
-            <h2 id="hm-happy-h">{ORDERS_SOLD} order delivered, and the detectives are happy</h2>
-            <p>
-              Real people have already printed a case, spread it across a table and argued over who did it. Yours could be
-              next.
-            </p>
-          </div>
+        <div className="cf-wrap">
+          <Heading id="hm-happy-h" kicker="Trusted by detectives" title={`${ORDERS_SOLD} orders solved`}>
+            Real people have printed a case, spread it across a table and argued over who did it. Yours could be next.
+          </Heading>
+          <ul className="sf-proof">
+            <li><b>{ORDERS_SOLD}</b><span>orders delivered</span></li>
+            <li><b>2 to 6</b><span>players per case</span></li>
+            <li><b>0</b><span>shipping wait: instant PDF</span></li>
+            <li><b>1 liar</b><span>in every case file</span></li>
+          </ul>
         </div>
       </section>
+
+      <Reviews />
 
       {lead?.exhibit?.lines?.length > 0 && <Statement lead={lead} />}
       {lead?.suspects?.length > 0 && <Suspects lead={lead} />}
@@ -248,21 +241,20 @@ export default function CaseFilesPage() {
   );
 }
 
-function Hero({ featured, lead }) {
-  const photos = lead?.images?.length ? lead.images.slice(0, 3) : featured?.cover ? [featured.cover] : [];
+function Hero({ featured }) {
   return (
-    <header className="hm-hero cf-conf">
+    <header className="hm-hero sf-dark">
       <div className="cf-wrap hm-hero-grid">
         <div className="hm-hero-text">
           <p className="hm-flag">
             <i aria-hidden="true" /> Confidential · Case file
           </p>
           <h1>
-            Everyone has an alibi. <em>Someone is lying.</em>
+            The murder mystery game that makes you <em>the detective.</em>
           </h1>
           <p className="hm-lead">
-            Open the file, study the evidence and catch the one detail that doesn&apos;t fit. Then say who did it, before you
-            read the solution.
+            Everyone has an alibi. Someone is lying. Print the case file, study the evidence and catch the one detail that
+            doesn&apos;t fit, before you read the solution.
           </p>
           {featured && (
             <p className="hm-teletype">
@@ -274,29 +266,27 @@ function Hero({ featured, lead }) {
           )}
           <div className="hm-actions">
             {featured ? (
-              <Link className="cf-btn hm-big" to={`/cases/${featured.slug}`}>
-                Open this case · {rupees(featured.pricePaise)}
-              </Link>
+              <a className="cf-btn hm-big" href="#cases">
+                Choose your case
+              </a>
             ) : (
               <a className="cf-btn hm-big" href="#cases">
                 See the cases
               </a>
             )}
-            <a className="cf-btn cf-btn--ghost hm-big" href="#how">
-              How it works
-            </a>
           </div>
           <p className="hm-proof">
             <span aria-hidden="true">★★★★★</span> <b>{ORDERS_SOLD} order sold</b> · loved by our detectives
           </p>
         </div>
-
-        <PinBoard
-          photos={photos}
-          note="Who is lying?"
-          fallback={<CaseCover item={{ ...(featured || { title: "The first case", tone: "#1f4e5f" }), cover: null }} large />}
-        />
       </div>
+      <ul className="hm-trust sf-hero-trust" aria-label="Why people like it">
+        {TRUST_POINTS.map(([icon, text]) => (
+          <li key={text}>
+            <span aria-hidden="true">{icon}</span> {text}
+          </li>
+        ))}
+      </ul>
     </header>
   );
 }
@@ -332,41 +322,66 @@ function Suspects({ lead }) {
   );
 }
 
-function CaseCard({ item, bestseller = false }) {
-  const tone = item.level <= 2 ? "easy" : item.level <= 3 ? "med" : "hard";
+function CaseCard({ item, bestseller = false, firstTimer = false }) {
+  const off = offPercent(item);
+  const navigate = useNavigate();
+  const warm = () => prefetchShop(`/${encodeURIComponent(item.slug)}`);
+  // the whole card opens the case; real links and buttons inside it keep their own action
+  const open = (e) => {
+    if (e.defaultPrevented || e.target.closest("a, button")) return;
+    if (e.metaKey || e.ctrlKey) window.open(`/cases/${item.slug}`, "_blank");
+    else navigate(`/cases/${item.slug}`);
+  };
   return (
-    <li className="hm-case cf-conf" onPointerEnter={() => prefetchShop(`/${encodeURIComponent(item.slug)}`)} onFocus={() => prefetchShop(`/${encodeURIComponent(item.slug)}`)}>
-      <div className="hm-case-pic">
-        <CaseCover item={item.cover ? { ...item, cover: { ...item.cover, url: sized(item.cover.url, 640) } } : item} />
-        {bestseller && <span className="hm-best">★ Bestseller</span>}
-        {item.caseNumber && <span className="hm-case-no">Case {item.caseNumber}</span>}
-        <span className="hm-stamp" aria-hidden="true">
-          Unsolved
-        </span>
+    <li className="sf-card" onPointerEnter={warm} onFocus={warm} onClick={open}>
+      <div className="sf-card-pic">
+        <CaseCover item={item.cover ? { ...item, cover: { ...item.cover, url: sized(item.cover.url, 720) } } : item} />
+        {item.caseNumber && <span className="sf-card-no">Case {item.caseNumber}</span>}
+        {bestseller ? <span className="hm-best">★ Bestseller</span> : firstTimer ? <span className="sf-first">Best first case</span> : null}
+        <div className="sf-card-cap">
+          <h3>
+            <Link to={`/cases/${item.slug}`}>{item.title}</Link>
+          </h3>
+          <p>{item.tagline}</p>
+        </div>
       </div>
-      <div className="hm-case-body">
-        <span className={`hm-lvl hm-lvl--${tone}`}>
-          <Difficulty item={item} />
-        </span>
-        <h3>
-          <Link to={`/cases/${item.slug}`}>{item.title}</Link>
-        </h3>
-        <p>{item.tagline}</p>
-        <ul className="hm-chips">
-          {[item.players && `👥 ${item.players} players`, item.duration && `⏱️ ${item.duration}`, item.age && `🎯 ${item.age}`]
-            .filter(Boolean)
-            .map((chip) => (
-              <li key={chip}>{chip}</li>
-            ))}
-        </ul>
-        <div className="hm-case-foot">
+      <div className="sf-card-body">
+        <Specs item={item} />
+        <div className="sf-card-price">
           <Price item={item} />
-          <span className="cf-btn" aria-hidden="true">
-            Open case →
-          </span>
+        </div>
+        <div className="sf-card-actions">
+          <Link className="cf-btn sf-btn-amber" to={`/cases/checkout?cases=${item.slug}`}>
+            Get this case
+          </Link>
+          <Link className="cf-btn" to={`/cases/${item.slug}`}>
+            Read more
+          </Link>
         </div>
       </div>
     </li>
+  );
+}
+
+/* Answers "which one first?" from the real difficulty of each case. */
+function WhichFirst({ cases, easiest }) {
+  const hardest = [...cases].sort((a, b) => b.level - a.level)[0];
+  const picks = [
+    easiest && ["First time hosting?", easiest, "The gentlest file. A good way in."],
+    hardest && hardest.slug !== easiest?.slug && ["Want a proper challenge?", hardest, "The hardest file on the desk."],
+  ].filter(Boolean);
+  if (!picks.length) return null;
+  return (
+    <ul className="sf-pick" aria-label="Which case should I start with?">
+      {picks.map(([q, c, text]) => (
+        <li key={c.slug}>
+          <b>{q}</b>
+          <p>
+            <Link to={`/cases/${c.slug}`}>{c.title}</Link> · {c.levelName}. {text}
+          </p>
+        </li>
+      ))}
+    </ul>
   );
 }
 

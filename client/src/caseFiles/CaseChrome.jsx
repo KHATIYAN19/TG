@@ -113,6 +113,7 @@ export function CaseFooter() {
           <p>© {new Date().getFullYear()} Target Trek. All rights reserved.</p>
         </div>
       </div>
+      <p className="cf-noship">Printable case. Nothing will be shipped.</p>
     </footer>
   );
 }

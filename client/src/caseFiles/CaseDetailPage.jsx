@@ -7,11 +7,15 @@ import { CaseShell, CaseCover, Difficulty, Price, Notice, HelpLine } from "./sha
 import { sized, Heading, PinBoard, Lightbox, RedactedExhibit, SuspectFiles, PinnedQuestions, Envelopes, ClueTags } from "./evidence.jsx";
 import { caseSeo } from "./seo.js";
 import OfferBanner from "./OfferBanner.jsx";
+import { Reviews, Tabs, Gallery } from "./storefront.jsx";
 import { quote } from "./pricing";
 import { NOIR_CASES, WEDDING_CASES, NoirDefs, Splatter, DripEdge, HeroLens, LensPhoto, ClassifiedStrip, Garland, Petals, Mandala, RingsDivider, ThreeActs } from "./noir.jsx";
 import "./caseDetail.css";
 import "./noir.css";
 import "./wedding.css";
+
+/* The dark horror and wedding looks (noir.jsx, noir.css, wedding.css) are switched off: every case uses the light paper page. Set to true to bring them back. */
+const DARK_THEMES = false;
 
 /*
   ONE CASE, told as an investigation: hook, photos, briefing, a statement to uncover, suspects, questions,
@@ -73,9 +77,9 @@ function CaseView({ item, offer, others }) {
     if (item?.slug && item.pricePaise > 0) trackViewContent({ id: item.slug, title: item.title, price: item.pricePaise / 100, currency: "INR" });
   }, [item?.slug]); // eslint-disable-line react-hooks/exhaustive-deps
   const [photo, setPhoto] = useState(null); // index of the picture shown full screen
-  const noir = NOIR_CASES.has(item.slug);
+  const noir = DARK_THEMES && NOIR_CASES.has(item.slug);
   const seo = caseSeo(item);
-  const wedding = WEDDING_CASES.has(item.slug);
+  const wedding = DARK_THEMES && WEDDING_CASES.has(item.slug);
   const checkout = `/cases/checkout?cases=${item.slug}`;
   const price = rupees(item.pricePaise);
   // older answers from the API may not carry the optional lists
@@ -85,13 +89,6 @@ function CaseView({ item, offer, others }) {
   const hasExhibit = item.exhibit?.lines?.length > 0;
   const off = offPercent(item);
 
-  const facts = [
-    ["👥", item.players && `${item.players} players`],
-    ["⏱️", item.duration],
-    ["🎯", item.age && `Age ${item.age}`],
-    !noir && ["📄", item.fileTitles.length > 1 ? `${item.fileTitles.length} printable PDFs` : "Printable PDF"], // the dark page leaves it out
-  ].filter(Boolean).filter(([, value]) => value);
-
   const sections = [
     ["photos", "Photos", images.length > 0],
     ["case", "The case", true],
@@ -99,7 +96,7 @@ function CaseView({ item, offer, others }) {
     ["suspects", "Suspects", item.suspects.length > 0],
     ["mission", "Mission", item.objectives.length > 0],
     ["envelopes", "Envelopes", stages.length > 0 || peek.length > 0],
-    ["get", "What you get", true],
+    ["get", "The kit", true],
     ["faq", "FAQ", true],
   ].filter(([, , show]) => show);
 
@@ -144,10 +141,7 @@ function CaseView({ item, offer, others }) {
             </div>
 
             <div className="cd-hero-pics">
-              {(() => {
-                const board = <PinBoard photos={images} onOpen={setPhoto} fallback={<CaseCover item={{ ...item, cover: null }} large />} />;
-                return noir ? <HeroLens>{board}</HeroLens> : board;
-              })()}
+              <Gallery item={item} images={images} onOpen={setPhoto} />
               {images.length > 0 && <p className="cd-tap">🔍 Tap a photo to look closely</p>}
             </div>
 
@@ -179,14 +173,6 @@ function CaseView({ item, offer, others }) {
                 <p className="cd-bb-pay">UPI · Cards · Net banking</p>
                 {noir && <p className="nr-sealed">The ending stays sealed inside the file.</p>}
               </div>
-              <ul className="cd-facts">
-                {facts.map(([icon, value]) => (
-                  <li key={value}>
-                    <span aria-hidden="true">{icon}</span>
-                    {value}
-                  </li>
-                ))}
-              </ul>
               <OfferBanner offer={offer} slugs={[item.slug]} />
             </div>
           </div>
@@ -321,36 +307,70 @@ function CaseView({ item, offer, others }) {
         </Section>
       )}
 
-      {/* ---------- what you're paying for ---------- */}
-      <Section id="get" kicker="Your download" title="What you get" tint>
+      {/* ---------- what you're paying for: one tabbed block, like a product page ---------- */}
+      <Section id="get" kicker="The kit" title={`Inside ${item.title}`} tint>
         <div className="cd-get">
-          <div>
-            <ul className="cd-files">
-              {item.fileTitles.map((title, i) => (
-                <li key={title}>
-                  <span aria-hidden="true">{i ? "🔒" : "📁"}</span>
-                  <strong>{title}</strong>
-                  <small>{i ? "A separate PDF. Open only when you're stuck or finished." : "PDF. Everything you need to investigate."}</small>
-                </li>
-              ))}
-            </ul>
-            {included.length > 0 ? (
-              <ul className="cd-checks">
-                {included.map((line, i) => (
-                  <li key={i}>{line}</li>
-                ))}
-              </ul>
-            ) : (
-              <dl className="cd-contents">
-                {contents.map((c, i) => (
-                  <div key={i}>
-                    <dt>{c.title}</dt>
-                    <dd>{c.text}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-          </div>
+          <Tabs
+            label={`About ${item.title}`}
+            tabs={[
+              {
+                id: "included",
+                label: "What's included",
+                content: (
+                  <>
+                    <ul className="cd-files">
+                      {item.fileTitles.map((title, i) => (
+                        <li key={title}>
+                          <span aria-hidden="true">{i ? "🔒" : "📁"}</span>
+                          <strong>{title}</strong>
+                          <small>{i ? "A separate PDF. Open only when you're stuck or finished." : "PDF. Everything you need to investigate."}</small>
+                        </li>
+                      ))}
+                    </ul>
+                    {included.length > 0 ? (
+                      <ul className="cd-checks">
+                        {included.map((line, i) => (
+                          <li key={i}>{line}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <dl className="cd-contents">
+                        {contents.map((c, i) => (
+                          <div key={i}>
+                            <dt>{c.title}</dt>
+                            <dd>{c.text}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                  </>
+                ),
+              },
+              {
+                id: "play",
+                label: "How to play",
+                content: (
+                  <>
+                    <ol className="cd-steps">
+                      {steps.map((s, i) => (
+                        <li key={i}>
+                          {s.title && <strong>{s.title}</strong>}
+                          <span>{s.text}</span>
+                        </li>
+                      ))}
+                    </ol>
+                    <p className="sf-golden">Golden rule: if you get stuck, go back to the start of the file and read it again.</p>
+                    {item.goodFor && (
+                      <p className="cd-goodfor">
+                        <strong>Good for</strong>
+                        {item.goodFor}
+                      </p>
+                    )}
+                  </>
+                ),
+              },
+            ]}
+          />
           <aside className="cd-ticket" aria-label="Buy this case">
             {item.cover && <img src={sized(item.cover.url, 360)} alt="" loading="lazy" />}
             <strong>{item.title}</strong>
@@ -363,22 +383,7 @@ function CaseView({ item, offer, others }) {
         </div>
       </Section>
 
-      <Section id="play" kicker="Your investigation" title="How to play">
-        <ol className="cd-steps">
-          {steps.map((s, i) => (
-            <li key={i}>
-              {s.title && <strong>{s.title}</strong>}
-              <span>{s.text}</span>
-            </li>
-          ))}
-        </ol>
-        {item.goodFor && (
-          <p className="cd-goodfor">
-            <strong>Good for</strong>
-            {item.goodFor}
-          </p>
-        )}
-      </Section>
+      <Reviews title={`Detectives on the file`} />
 
       <Section id="faq" kicker="Questions" title={`About ${item.title}`}>
         <div className="hm-faq cd-faq">
@@ -412,7 +417,7 @@ function CaseView({ item, offer, others }) {
       <div className="cf-buybar">
         <Price item={item} />
         <Link className="cf-btn" to={checkout}>
-          Open this case
+          Open the case
         </Link>
       </div>
 
