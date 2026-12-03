@@ -70,11 +70,21 @@
       rel="stylesheet"
     />
 
-    <!-- The Target Trek Cases logo in the navbar uses the same two fonts as the Cases shop. -->
+    <!-- The Target Trek Cases logo in the navbar uses the same two fonts as the Cases shop (Oswald is its headings).
+         display=block: the text waits a moment for its font instead of showing in a plain one and then jumping. -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@800&family=Special+Elite&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@800&family=Special+Elite&family=Oswald:wght@500;600;700&display=block"
       rel="stylesheet"
     />
+    <!-- Cases pages: a browser downloads a font only once text uses it, which is after the app has loaded.
+         Ask for the Cases fonts now, so the page doesn't show plain text for a second or two. -->
+    <script>
+      if (/^\/cases(\/|$)/.test(location.pathname) && document.fonts) {
+        ["500 1em Oswald", "600 1em Oswald", "700 1em Oswald", "1em 'Special Elite'", "400 1em Inter", "500 1em Inter", "600 1em Inter", "700 1em Inter"].forEach(function (f) {
+          document.fonts.load(f).catch(function () {});
+        });
+      }
+    </script>
 
     <!-- ========================================
          FAVICON

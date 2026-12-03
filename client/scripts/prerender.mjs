@@ -170,7 +170,8 @@ const buildRouteAssets = () => {
   const map = {};
   for (const m of app.matchAll(/path="([^"]+)"\s+element=\{\s*<(\w+)/g)) {
     const [, route, comp] = m;
-    if (!lazyFiles[comp] || route.includes(":") || route.includes("*") || map[route]) continue;
+    // "/cases/:slug" is served by api/cases.js with its own CSS links; other parameter routes are never served from HTML
+    if (!lazyFiles[comp] || (route.includes(":") && !route.startsWith("/cases/")) || route.includes("*") || map[route]) continue;
     const { css, js } = collect(lazyFiles[comp]);
     const cssNeeded = [...css].filter((c) => !base.css.has(c));
     const jsNeeded = [...js].filter((j) => !base.js.has(j));

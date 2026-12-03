@@ -4,8 +4,7 @@ import { offPercent, rupees } from "./content";
 import { CaseHeader, CaseFooter, SUPPORT_EMAIL } from "./CaseChrome.jsx";
 import "./caseFiles.css";
 
-const FONTS =
-  "https://fonts.googleapis.com/css2?family=Special+Elite&family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap";
+/* The Cases fonts (Oswald, Special Elite, Inter) are linked in index.html, so they start loading with the page. */
 
 /* `theme="noir"`: the dark, blood-stained look some cases use. `barSpace`: the page has a pay bar fixed to the bottom of the phone screen, so leave room under the footer. */
 export function CaseShell({ title, description, noindex = false, barSpace = false, theme = "", seo = null, children }) {
@@ -43,7 +42,6 @@ export function CaseShell({ title, description, noindex = false, barSpace = fals
         {seo?.price && <meta property="product:price:amount" content={seo.price} />}
         {seo?.price && <meta property="product:price:currency" content="INR" />}
         {seo && <script type="application/ld+json">{JSON.stringify(seo.jsonLd).replace(/</g, "\\u003c")}</script>}
-        <link rel="stylesheet" href={FONTS} />
       </Helmet>
       <CaseHeader />
       <main>{children}</main>
