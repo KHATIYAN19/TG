@@ -241,6 +241,59 @@ export default function CaseFilesPage() {
   );
 }
 
+/* A tiny taste of the game: one alibi is broken by its own evidence. Click who you think is lying. */
+const LIE_SUSPECTS = [
+  { id: "meera", name: "Meera", role: "The niece", says: "I was on a video call with friends, 8:30 to 10.", proof: "Call log: ended 9:02 PM", lie: true },
+  { id: "raj", name: "Raj", role: "The driver", says: "I was parked outside the gate all evening.", proof: "Gate camera: car there until 10:10 PM" },
+  { id: "sen", name: "Dr. Sen", role: "The family doctor", says: "I was at dinner with the family at 9.", proof: "Dinner photo stamped 9:05 PM" },
+];
+
+function SpotTheLie() {
+  const [pick, setPick] = useState(null);
+  const done = pick !== null;
+  const right = done && LIE_SUSPECTS.find((x) => x.id === pick)?.lie;
+  return (
+    <aside className="sf-lie" aria-labelledby="sf-lie-h">
+      <i className="sf-lie-pin" aria-hidden="true" />
+      <p className="sf-lie-tag">Sample file · try it</p>
+      <h2 id="sf-lie-h">Spot the lie</h2>
+      <p className="sf-lie-q">
+        The cook was found dead at <b>9:15 PM</b>. One alibi doesn&apos;t add up. Who is lying?
+      </p>
+      <ul className="sf-lie-list">
+        {LIE_SUSPECTS.map((x) => {
+          const state = done ? (x.lie ? "is-liar" : pick === x.id ? "is-wrong" : "is-dim") : "";
+          return (
+            <li key={x.id}>
+              <button type="button" className={`sf-lie-row ${state}`} disabled={done} onClick={() => setPick(x.id)} aria-pressed={pick === x.id}>
+                <span className="sf-lie-who">
+                  <b>{x.name}</b> <small>{x.role}</small>
+                </span>
+                <span className="sf-lie-says">“{x.says}”</span>
+                <span className="sf-lie-proof">🔎 {x.proof}</span>
+                {done && x.lie && <span className="sf-lie-stamp" aria-hidden="true">Liar</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="sf-lie-out" aria-live="polite">
+        {done && (
+          <>
+            <p>
+              <b>{right ? "Sharp eye." : "Not quite."}</b> Meera&apos;s call ended 13 minutes before the murder, so she wasn&apos;t where she said. Real cases hide the lie much deeper.
+            </p>
+            <button type="button" className="sf-lie-again" onClick={() => setPick(null)}>
+              Try again
+            </button>
+          </>
+        )}
+        {!done && <p className="sf-lie-hint">Tap a suspect to accuse them.</p>}
+      </div>
+    </aside>
+  );
+}
+
 function Hero({ featured }) {
   return (
     <header className="hm-hero sf-dark">
@@ -279,6 +332,7 @@ function Hero({ featured }) {
             <span aria-hidden="true">★★★★★</span> <b>{ORDERS_SOLD} order sold</b> · loved by our detectives
           </p>
         </div>
+        <SpotTheLie />
       </div>
       <ul className="hm-trust sf-hero-trust" aria-label="Why people like it">
         {TRUST_POINTS.map(([icon, text]) => (

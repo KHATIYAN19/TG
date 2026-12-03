@@ -93,9 +93,9 @@
 .cf .hm-cases { gap: 24px; }
 .cf .sf-card { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--kraft); border-radius: 22px; background: var(--card); box-shadow: 0 16px 30px -18px rgba(60,40,10,.7); transition: transform .18s; }
 .cf .sf-card:hover { transform: translateY(-5px); }
-.cf .sf-card-pic { position: relative; aspect-ratio: 1 / 1; overflow: hidden; background: #2a201a; }
+.cf .sf-card-pic { position: relative; aspect-ratio: 4 / 5; overflow: hidden; background: #2a201a; }
 .cf .sf-card-pic .cf-photo, .cf .sf-card-pic .cf-cover { position: absolute; inset: 0; width: 100%; max-width: none; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
-.cf .sf-card-pic .cf-photo img { object-fit: cover; object-position: top; transition: transform .35s; }
+.cf .sf-card-pic .cf-photo img { box-sizing: border-box; padding: 8px; object-fit: contain; object-position: center; transition: transform .35s; }
 .cf .sf-card:hover .cf-photo img { transform: scale(1.04); }
 .cf .sf-card-pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(20,14,8,.78) 92%); pointer-events: none; }
 .cf .sf-card-no { position: absolute; left: 14px; top: 14px; z-index: 3; padding: 4px 10px; border-radius: 4px; background: var(--ink); color: #f1e5cc; font-family: var(--type); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
@@ -120,14 +120,16 @@
 
 /* case page: one big photo on the left, buy box on the right */
 .sf-gallery { position: relative; }
-.sf-gal-main { position: relative; display: block; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; padding: 0; border: 1px solid var(--kraft); border-radius: 22px; background: #2a201a; box-shadow: 0 18px 40px -22px rgba(60,40,10,.7); cursor: zoom-in; }
-.sf-gal-main img, .sf-gal-main .cf-cover { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.sf-gal-main { position: relative; display: block; box-sizing: border-box; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; padding: 12px; border: 1px solid var(--kraft); border-radius: 22px; background: #2a201a; box-shadow: 0 18px 40px -22px rgba(60,40,10,.7); cursor: zoom-in; }
+.sf-gal-main img, .sf-gal-main .cf-cover { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; border-radius: 12px; }
 .sf-gal-main .cf-cover { border-radius: 0; box-shadow: none; max-width: none; }
+/* desktop: keep the whole 4:5 picture on screen, above the sticky buy bar */
+@media (min-width: 900px) { .sf-gal-main { width: min(100%, max(360px, calc((100vh - 200px) * .8))); margin: 0 auto; } }
 .sf-gal-zoom { position: absolute; right: 14px; top: 14px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #fff; box-shadow: 0 4px 10px rgba(0,0,0,.25); font-size: 20px; }
 .sf-gal-thumbs { display: flex; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; overflow-x: auto; }
-.sf-gal-thumbs button { flex: none; width: 72px; height: 72px; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 12px; background: #2a201a; cursor: pointer; opacity: .75; }
+.sf-gal-thumbs button { flex: none; width: 68px; height: 84px; padding: 2px; overflow: hidden; border: 2px solid transparent; border-radius: 12px; background: #2a201a; cursor: pointer; opacity: .75; }
 .sf-gal-thumbs button[aria-current="true"] { border-color: var(--red); opacity: 1; }
-.sf-gal-thumbs img { width: 100%; height: 100%; object-fit: cover; }
+.sf-gal-thumbs img { width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
 @media (min-width: 900px) { .cf .cd-hero-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); } }
 
 /* footer note */
@@ -189,3 +191,34 @@
 @media (min-width: 900px) { .cf .hm-hero.sf-dark .hm-hero-text { max-width: min(500px, 42vw); } .cf .hm-hero.sf-dark h1 { font-size: clamp(34px, 4.4vw, 54px); } }
 .cf .sf-hero-trust { border: 0; }
 .cf .sf-card { cursor: pointer; }
+
+/* Hero right side: no picture, an interactive "spot the lie" card instead */
+.cf .hm-hero.sf-dark { background-image: radial-gradient(ellipse at 80% 40%, rgba(176,48,38,.18), transparent 55%), radial-gradient(ellipse at 15% 20%, rgba(255,255,255,.06), transparent 55%), repeating-linear-gradient(115deg, rgba(255,255,255,.025) 0 1px, transparent 1px 11px); background-color: #14110f; background-size: auto; }
+.cf .hm-hero.sf-dark::before { display: none; }
+.cf .hm-hero.sf-dark .hm-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; align-items: center; }
+@media (min-width: 900px) { .cf .hm-hero.sf-dark .hm-hero-grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); } }
+.sf-lie { position: relative; background: #f6eedb; color: #231c14; border-radius: 6px; padding: 24px 22px 18px; box-shadow: 0 24px 50px rgba(0,0,0,.55); transform: rotate(1.4deg); max-width: 470px; justify-self: center; width: 100%; font-family: var(--type, "Special Elite", monospace); }
+.sf-lie-pin { position: absolute; top: -9px; left: 50%; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff8b7e, #b3261e 60%); box-shadow: 0 3px 5px rgba(0,0,0,.5); }
+.sf-lie-tag { margin: 0 0 4px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #a8321f; }
+.sf-lie h2 { margin: 0 0 6px; font-family: var(--serif, Oswald, sans-serif); font-size: 30px; line-height: 1.05; color: #1a140d; text-transform: uppercase; }
+.sf-lie-q { margin: 0 0 14px; font-size: 15px; line-height: 1.45; }
+.sf-lie-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.sf-lie-row { all: unset; box-sizing: border-box; position: relative; display: grid; gap: 3px; width: 100%; padding: 10px 12px; border: 1.5px dashed #8a7a5c; border-radius: 4px; background: #fffaf0; cursor: pointer; transition: transform .15s, border-color .15s, background .15s, opacity .2s; }
+.sf-lie-row:hover:not(:disabled) { transform: translateX(3px); border-color: #a8321f; background: #fff3e0; }
+.sf-lie-row:focus-visible { outline: 3px solid #1f6feb; outline-offset: 2px; }
+.sf-lie-row:disabled { cursor: default; }
+.sf-lie-who b { font-size: 16px; }
+.sf-lie-who small { color: #6b5d45; font-size: 12px; }
+.sf-lie-says { font-size: 14px; line-height: 1.35; }
+.sf-lie-proof { font-size: 12.5px; color: #7a2a1b; }
+.sf-lie-row.is-liar { border: 2px solid #b3261e; background: #ffe9e4; }
+.sf-lie-row.is-wrong { border-style: solid; border-color: #b3261e; }
+.sf-lie-row.is-dim { opacity: .55; }
+.sf-lie-stamp { position: absolute; right: 12px; top: 8px; border: 3px solid #b3261e; color: #b3261e; padding: 1px 9px; font: 700 18px/1.2 var(--serif, Oswald, sans-serif); letter-spacing: .12em; text-transform: uppercase; transform: rotate(-9deg); border-radius: 3px; }
+.sf-lie-out { min-height: 64px; margin-top: 12px; font-size: 14px; line-height: 1.45; }
+.sf-lie-out p { margin: 0 0 8px; }
+.sf-lie-hint { color: #6b5d45; }
+.sf-lie-again { all: unset; cursor: pointer; font-size: 13px; text-decoration: underline; color: #a8321f; }
+.sf-lie-again:focus-visible { outline: 3px solid #1f6feb; outline-offset: 2px; }
+@media (max-width: 899px) { .sf-lie { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sf-lie-row { transition: none; } }
