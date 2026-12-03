@@ -53,7 +53,7 @@
 .co-field small { display: block; margin-top: 5px; color: var(--muted); font-size: 13px; }
 .co-field--bad .co-input { border-color: var(--red); background: #fff6f5; }
 .co-field--bad small { color: var(--red); font-weight: 700; }
-.co-field input { scroll-margin-top: 84px; scroll-margin-bottom: 24px; }
+.co-field input { scroll-margin-top: 84px; scroll-margin-bottom: 110px; }
 /* keyboard open on a phone: spare room under the form so the field can really reach the top */
 @media (max-width: 899px) { .co--typing { padding-bottom: 70vh; } }
 
@@ -65,7 +65,7 @@
 .co-summary .co-saving { color: #1c6b34; font-weight: 700; }
 .co-summary .co-total { align-items: baseline; margin-top: 8px; padding-top: 14px; border-top: 1px dashed #cbbd9f; font-size: 17px; font-weight: 800; }
 .co-total dd { font-family: var(--serif); font-size: 30px; line-height: 1.2; }
-.co-summary .co-paybtn { display: none; } /* phones use the fixed bar */
+.co-summary .co-paybtn { display: none; } /* the fixed bar at the bottom is the pay button, on every screen */
 .co-paybtn { min-height: 56px; border-radius: 12px; font-size: 18px; box-shadow: 0 10px 22px rgba(207,47,42,.28); }
 /* what you get and how you pay: small lines, so the summary stays short */
 .co-points { margin: 4px 0 0; padding: 0; list-style: none; color: #1c6b34; font-size: 13px; font-weight: 700; line-height: 1.5; }
@@ -86,17 +86,15 @@
 .co-bar--typing strong { font-size: 18px; }
 .co-bar--typing .cf-btn { min-height: 44px; }
 .co-bar .cf-btn { flex: none; min-width: 140px; min-height: 52px; border-radius: 12px; font-size: 17px; }
-@media (max-width: 899px) {
-  .cf--bar .cf-footer > .cf-wrap { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
-}
+.cf--bar .cf-footer > .cf-wrap { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 
 .co-grid--empty { max-width: 620px; }
 @media (min-width: 600px) { .co-card { padding: 22px 22px; } }
 @media (min-width: 900px) {
   .co-grid:not(.co-grid--empty) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px; }
   .co-side { position: sticky; top: 84px; }
-  .co-bar { display: none; }
-  .co-summary .co-paybtn { display: inline-flex; }
+  /* wide screens: the bar's content lines up with the page, not the screen edges */
+  .co-bar { padding-right: max(16px, calc((100% - 1040px) / 2)); padding-left: max(16px, calc((100% - 1040px) / 2)); }
 }
 @media (max-width: 359px) {
   .co-line { grid-template-columns: 52px minmax(0, 1fr); gap: 10px; }

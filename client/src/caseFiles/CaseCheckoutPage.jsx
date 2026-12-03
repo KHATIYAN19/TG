@@ -26,10 +26,16 @@ const FIELDS = [
   },
   {
     name: "phone", label: "Mobile number", placeholder: "10-digit number", prefix: "+91", hint: "Needed for the payment.",
-    input: { type: "tel", autoComplete: "tel-national", inputMode: "numeric", maxLength: 16, enterKeyHint: "done" },
+    input: { type: "tel", autoComplete: "tel-national", inputMode: "numeric", maxLength: 16, enterKeyHint: "next" },
     check: (v) => (/^[6-9]\d{9}$/.test(v) ? "" : "Enter a valid 10-digit mobile number"),
   },
 ];
+
+/* A laptop or desktop with a mouse: the whole form is on screen and there is no keyboard to make room for. Phones and iPads are not. */
+const isLarge = () => window.matchMedia("(min-width: 900px) and (hover: hover) and (pointer: fine)").matches;
+
+/* The pay button that is on screen: the bar at the bottom, or the one in the summary. */
+const visiblePayButton = () => [...document.querySelectorAll('button[type="submit"][form="co-form"]')].find((b) => b.offsetParent !== null);
 
 /* "+91 98765 43210" filled in by the phone becomes 9876543210 */
 const cleanPhone = (value) => {
@@ -59,11 +65,21 @@ export default function CaseCheckoutPage() {
   /* With the keyboard open, bring the field being typed in to the top of the screen, (the pay bar stays visible, just compact). */
   const onFormFocus = (event) => {
     if (!event.target.matches?.("input")) return;
+    if (isLarge()) return; // the page stays exactly where it is
     clearTimeout(typingTimer.current);
     setTyping(true);
     const field = event.target;
     // wait for the keyboard to finish opening, then scroll again as the screen has shrunk
     [60, 350].forEach((ms) => setTimeout(() => field.isConnected && field.scrollIntoView({ block: "start", behavior: "smooth" }), ms));
+  };
+  /* Enter (or the keyboard's Next) goes to the next field, and from the last one to the pay button. */
+  const onFormKeyDown = (event) => {
+    if (event.key !== "Enter" || event.isComposing || !event.target.matches?.("input")) return;
+    event.preventDefault();
+    const inputs = [...event.currentTarget.querySelectorAll("input")];
+    const next = inputs[inputs.indexOf(event.target) + 1];
+    if (next) next.focus();
+    else visiblePayButton()?.focus();
   };
   const onFormBlur = () => {
     clearTimeout(typingTimer.current);
@@ -148,8 +164,12 @@ export default function CaseCheckoutPage() {
     if (first) {
       // Take the buyer to what needs fixing (the bar at the bottom can be far from it).
       const field = document.getElementById(`co-${first}`);
-      field?.scrollIntoView({ block: "start", behavior: "smooth" });
-      field?.focus({ preventScroll: true });
+      if (isLarge()) {
+        field?.focus(); // moves the page only if the field is out of sight
+      } else {
+        field?.scrollIntoView({ block: "start", behavior: "smooth" });
+        field?.focus({ preventScroll: true });
+      }
       return;
     }
     paying.current = true;
@@ -273,7 +293,7 @@ export default function CaseCheckoutPage() {
               <section className="co-card" aria-labelledby="co-details-h">
                 <h2 id="co-details-h">Your details</h2>
                 <p className="co-muted">No account or password needed.</p>
-                <form id="co-form" onSubmit={pay} onFocus={onFormFocus} onBlur={onFormBlur} noValidate>
+                <form id="co-form" onSubmit={pay} onKeyDown={onFormKeyDown} onFocus={onFormFocus} onBlur={onFormBlur} noValidate>
                   {FIELDS.map((f) => (
                     <div key={f.name} className={`co-field${errors[f.name] ? " co-field--bad" : ""}`}>
                       <label htmlFor={`co-${f.name}`}>{f.label}</label>
