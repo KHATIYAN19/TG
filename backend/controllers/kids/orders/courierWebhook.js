@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 
 import KidsOrder from "../../../models/kids/KidsOrder.js";
 import { applyTracking } from "../../../services/kids/fulfilment/tracking.js";
+import { handleCourierUpdate as caseCourierUpdate } from "../../caseFiles/deliveryController.js";
 
 const digest = (value) => crypto.createHash("sha256").update(String(value || "")).digest();
 const text = (value, max = 200) => (["string", "number"].includes(typeof value) ? String(value).slice(0, max) : "");
@@ -22,6 +23,7 @@ export const courierWebhook = async (req, res) => {
     const theirOrder = text(body.sr_order_id, 40);
     const reference = text(body.order_id, 80);
     const ways = [awb && ["sr.awb", awb], theirOrder && ["sr.orderId", theirOrder], reference && ["sr.ref", reference]].filter(Boolean);
+    let handled = false;
     for (const [field, value] of ways) {
       const order = await KidsOrder.findOne({ [`shipments.${field}`]: value });
       if (!order) continue;
@@ -36,8 +38,11 @@ export const courierWebhook = async (req, res) => {
           at: text(s?.date, 40), status: text(s?.["sr-status-label"], 80) || text(s?.status, 80), text: text(s?.activity), location: text(s?.location, 120),
         })),
       });
+      handled = true;
       break;
     }
+    // Shiprocket has one webhook address per account: a parcel that isn't a kids one may be a Case Files one.
+    if (!handled) await caseCourierUpdate(body).catch((e) => console.error("[kids courier webhook -> cases]", e.message));
     // Unknown parcels are accepted too, so Shiprocket doesn't keep retrying them.
     return res.status(200).json({ success: true });
   } catch (error) {

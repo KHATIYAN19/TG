@@ -5,7 +5,12 @@
   real booking before relying on this.
   Calls made with real keys act on the real account: Shiprocket has no test mode.
 */
-const BASE = () => (process.env.SHIPROCKET_API_URL || "https://apiv2.shiprocket.in/v1/external").replace(/\/$/, "");
+/* SHIPROCKET_API_URL may be the host alone (https://api-sandbox.shiprocket.in) or the full base: /v1/external is added when missing. */
+const BASE = () => {
+  const url = (process.env.SHIPROCKET_API_URL || "https://apiv2.shiprocket.in").trim().replace(/\/+$/, "");
+  return /\/v1\/external$/.test(url) ? url : `${url}/v1/external`;
+};
+export const apiBase = () => BASE();
 const TOKEN_MS = 9 * 24 * 3600_000; // theirs lasts 10 days
 const TIMEOUT_MS = 20_000;
 
@@ -24,6 +29,7 @@ export class ShiprocketError extends Error {
 let session = null; // { token, until, account }
 
 const reason = (data, status) => {
+  if (status === 498) return "Shiprocket blocked this network (498 Access Denied). Its sandbox only answers IP addresses Shiprocket has approved: ask them to allow-list this server's IP.";
   const errors = data?.errors && Object.values(data.errors).flat().join(" ");
   return errors || data?.response?.data?.awb_assign_error || data?.message || `Shiprocket answered ${status}`;
 };

@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 import CaseFile from "../../models/caseFiles/CaseFile.js";
-import CaseOrder, { itemsOf } from "../../models/caseFiles/CaseOrder.js";
+import CaseOrder, { itemsOf, isPhysical } from "../../models/caseFiles/CaseOrder.js";
 import { FRONTEND_URL, getPublicSiteUrl } from "../../config/urls.js";
 import { verifyPayment, paymentStatus } from "../payments/index.js";
 import { sendCaseOrderMail } from "./orderMail.js";
+import { sendShippingMail } from "./shippingMail.js";
 import { PRODUCT } from "./gateway.js";
 import { sendCasePurchase } from "./metaPurchase.js";
 import { importOrderMailHistory, logBuildFailure, markMailRetry } from "./mailService.js";
@@ -24,6 +25,10 @@ export const orderLink = (order) => `${FRONTEND_URL}/cases/order/${encodeURIComp
 
 /* The link inside an email always uses the live website, even when this server runs on a developer's machine. */
 export const orderEmailLink = (order) => `${getPublicSiteUrl()}/cases/order/${encodeURIComponent(order.orderId)}?token=${accessToken(order)}`;
+
+/* Where a physical order's buyer adds the delivery address, and where anyone can check an order's progress. */
+export const addressLink = (order) => `${orderEmailLink(order)}&step=address`;
+export const trackLink = (order) => `${getPublicSiteUrl()}/cases/track?order=${encodeURIComponent(order.orderId)}`;
 
 /* ---------- email ---------- */
 const EMAIL_MAX_ATTEMPTS = 8;
@@ -53,11 +58,14 @@ export const deliverOrderEmail = async (orderDocId, { force = false, caseIds, at
   const kind = asKind || (force ? "admin" : "auto");
   try {
     // The mail after a payment always carries the PDFs (the buyer paid for them); only an admin's own send chooses.
-    const sent = await sendCaseOrderMail({
-      order, link: orderEmailLink(order), to, caseIds, note, resend: force, kind, by, provider,
-      attachFiles: force ? attachFiles : true,
-      mustAttach: !force && order.emailAttempts < EMAIL_MAX_ATTEMPTS, // the last automatic try sends the link alone rather than nothing
-    });
+    // A home-delivery order is mailed "payment received: add your address to confirm" instead of the download mail.
+    const sent = !force && isPhysical(order)
+      ? await sendShippingMail({ order, kind: "payment", link: orderEmailLink(order), addressLink: addressLink(order), trackLink: trackLink(order) })
+      : await sendCaseOrderMail({
+          order, link: orderEmailLink(order), to, caseIds, note, resend: force, kind, by, provider,
+          attachFiles: force ? attachFiles : true,
+          mustAttach: !force && order.emailAttempts < EMAIL_MAX_ATTEMPTS, // the last automatic try sends the link alone rather than nothing
+        });
     await CaseOrder.bulkWrite([
       { updateOne: { filter: { _id: order._id }, update: { $set: { emailSentAt: new Date(), emailProvider: sent.provider, emailMessageId: sent.messageId, emailError: "", emailClaimedAt: null, emailNextTryAt: null } } } },
       pushLog(order._id, logEntry(order, kind, by, { ok: true, to: sent.to, provider: sent.provider, messageId: sent.messageId, cases: sent.titles, attached: sent.attached })),

@@ -7,7 +7,7 @@ import CaseFileSettings from "../../models/caseFiles/CaseFileSettings.js";
 import { BACKEND_URL } from "../../config/urls.js";
 import { StorageError } from "../../services/storage/s3.js";
 import { CASE_GATEWAYS, gatewaySettings } from "../../services/caseFiles/gateway.js";
-import { createPdfUploadTarget, uploadedPdfSize, uploadCaseImage } from "../../services/caseFiles/files.js";
+import { createPdfUploadTarget, uploadedPdfSize, uploadCaseImage, pdfDownloadLink } from "../../services/caseFiles/files.js";
 import { reconcileOrder, deliverOrderEmail, orderLink, orderEmailLink } from "../../services/caseFiles/orders.js";
 import { buildCaseOrderMail, CASES_FROM, CASES_REPLY_TO } from "../../services/caseFiles/orderMail.js";
 import { deliverCaseMail, effectiveMail, mailServiceOptions, openMailLog, MAIL_NAMES } from "../../services/caseFiles/mailService.js";
@@ -69,7 +69,7 @@ const caseInput = z.object({
 });
 
 const slugify = (value) => String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/, "");
-const RESERVED = new Set(["order", "orders", "payments", "checkout", "media", "reviews"]); // these are routes
+const RESERVED = new Set(["order", "orders", "payments", "checkout", "media", "reviews", "track", "pincode", "delivery", "delivery-time", "videos"]); // these are routes
 
 const hasBothFiles = (c) => c.files.length === Object.keys(FILE_KINDS).length; // kinds are unique
 
@@ -128,6 +128,22 @@ const saveError = (res, error) => {
 export const adminListCases = async (req, res) => {
   const cases = await CaseFile.find().sort({ sortOrder: 1, createdAt: 1 }).lean();
   return res.json({ success: true, data: cases });
+};
+
+/* A short-lived link so an admin can open either PDF of a case. */
+export const caseFileLink = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, "Case not found.");
+  const item = await CaseFile.findById(req.params.id).lean();
+  const file = item?.files?.find((f) => String(f._id) === String(req.params.fileId));
+  if (!file) return fail(res, 404, "That file was not found.");
+  try {
+    const url = file.source === "link" ? file.url : await pdfDownloadLink({ ...file, title: item.title });
+    res.set("Cache-Control", "no-store");
+    return res.json({ success: true, data: { url } });
+  } catch (error) {
+    clog.error("admin_download_failed", { caseId: String(item._id), kind: file.kind, key: file.key || undefined, ...errorFields(error) });
+    return fail(res, 502, "Couldn't prepare the download. Check the storage settings.");
+  }
 };
 
 export const createCase = async (req, res) => {

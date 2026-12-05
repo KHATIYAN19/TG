@@ -8,6 +8,7 @@ import { shopHttp, messageOf } from "./api";
 import { rupees } from "./content";
 import { MAX_CART, offerGroups, offerTitle, quote } from "./pricing";
 import { CaseShell, Notice, HelpLine } from "./shared";
+import { DeliveryChecker, PolicyNote } from "./delivery.jsx";
 import "./checkout.css";
 
 /* A full page load on purpose: the address carries the buyer's private token, and trackers check it only when a page loads. */
@@ -20,7 +21,7 @@ const FIELDS = [
     check: (v) => (v.trim().length < 2 ? "Enter your name" : ""),
   },
   {
-    name: "email", label: "Email address", placeholder: "you@example.com", hint: "Your download link is sent here.",
+    name: "email", label: "Email address", placeholder: "you@example.com", hint: "Your order link and updates are sent here.",
     input: { type: "email", autoComplete: "email", inputMode: "email", autoCapitalize: "none", spellCheck: false, maxLength: 120, enterKeyHint: "next" },
     check: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim()) ? "" : "Enter a valid email address"),
   },
@@ -92,7 +93,7 @@ export default function CaseCheckoutPage() {
     setLoadError("");
     return shopHttp
       .get("/", fresh ? { params: { t: Date.now() } } : undefined)
-      .then(({ data }) => setShop({ cases: data.data, offer: data.offer, gateway: data.payment?.gateway || "" }))
+      .then(({ data }) => setShop({ cases: data.data, offer: data.offer, gateway: data.payment?.gateway || "", delivery: data.delivery || { mode: "digital" } }))
       .catch((e) => setLoadError(messageOf(e, "We couldn't load the checkout.")));
   }, []);
   useEffect(() => {
@@ -141,7 +142,8 @@ export default function CaseCheckoutPage() {
   // the name comes from the server (its PAYMENT_GATEWAY setting), never from this website's own variables
   const secureBy = shop.gateway ? `Secure checkout by ${gatewayLabel(shop.gateway)}` : "Secure checkout";
   const others = cases.filter((c) => !chosen.includes(c));
-  const price = quote(chosen.map((c) => c.pricePaise), offer);
+  const physical = shop.delivery?.mode === "physical";
+  const price = quote(chosen.map((c) => c.pricePaise), offer, shop.delivery);
   const count = chosen.length;
 
   /* How close the buyer is to the (next) discount, and what it would take off. */
@@ -226,7 +228,7 @@ export default function CaseCheckoutPage() {
             ← All cases
           </Link>
           <h1>Checkout</h1>
-          <p>🔒 {secureBy} · Instant Delivery</p>
+          <p>🔒 {secureBy} · {physical ? "Delivered to your door" : "Instant Delivery"}</p>
         </header>
 
         <div className={`co-grid${count ? "" : " co-grid--empty"}`}>
@@ -338,6 +340,12 @@ export default function CaseCheckoutPage() {
                       <dd>−{rupees(price.discountPaise)}</dd>
                     </div>
                   )}
+                  {physical && (
+                    <div className={price.shippingPaise ? "" : "co-saving"}>
+                      <dt>Delivery</dt>
+                      <dd>{price.shippingPaise ? rupees(price.shippingPaise) : "Free"}</dd>
+                    </div>
+                  )}
                   <div className="co-total">
                     <dt>Total to pay</dt>
                     <dd>{rupees(price.totalPaise)}</dd>
@@ -365,10 +373,22 @@ export default function CaseCheckoutPage() {
                 </button>
 
                 <ul className="co-points">
-                  <li>Instant Delivery</li>
-                  <li>Includes Case File and Hint File</li>
+                  {physical ? (
+                    <>
+                      <li>Printed case kit delivered to your address</li>
+                      <li>You add your address right after paying</li>
+                      {shop.delivery.includePdf && <li>PDF files included too</li>}
+                    </>
+                  ) : (
+                    <>
+                      <li>Instant Delivery</li>
+                      <li>Includes Case File and Hint File</li>
+                    </>
+                  )}
                   <li>UPI · Cards · Net banking</li>
                 </ul>
+                {physical && <DeliveryChecker compact />}
+                {physical && <PolicyNote compact />}
                 <p className="co-secure">🔒 Secure checkout{shop.gateway && ` by ${gatewayLabel(shop.gateway)}`}</p>
               </section>
 

@@ -7,6 +7,8 @@ import * as admin from "../../controllers/caseFiles/adminController.js";
 import * as ops from "../../controllers/caseFiles/adminOpsController.js";
 import * as reviews from "../../controllers/caseFiles/reviewController.js";
 import * as videos from "../../controllers/caseFiles/videoController.js";
+import * as delivery from "../../controllers/caseFiles/deliveryController.js";
+import * as deliveryAdmin from "../../controllers/caseFiles/deliveryAdminController.js";
 import os from "node:os";
 import { MAX_VIDEO_BYTES } from "../../services/caseFiles/video.js";
 import { MAX_IMAGE_BYTES } from "../../services/caseFiles/files.js";
@@ -18,6 +20,11 @@ shopRouter.post("/orders", PB.payCreateHourly, PB.payCreateDaily, shop.createOrd
 shopRouter.post("/orders/:orderId/status", PB.payStatusTenMin, shop.orderStatus);
 shopRouter.post("/orders/:orderId/retry", PB.payVerifyHourly, shop.retryPayment);
 shopRouter.post("/orders/:orderId/download", PB.payStatusTenMin, shop.downloadFile);
+shopRouter.post("/orders/:orderId/address", PB.payStatusTenMin, delivery.submitAddress);
+shopRouter.post("/track", PB.orderLookup, delivery.lookup);
+shopRouter.post("/track/resend", PB.orderLookup, delivery.resendLink);
+shopRouter.get("/pincode/:pin", PB.pincodeLookup, delivery.pincode);
+shopRouter.get("/delivery-time/:pin", PB.pincodeLookup, delivery.estimate);
 shopRouter.get("/media/:name", shop.mediaFile);
 shopRouter.get("/reviews", reviews.listPublic);
 shopRouter.post("/reviews", reviews.submit);
@@ -32,7 +39,10 @@ export const adminRouter = express.Router();
 adminRouter.use(auth, isAdmin);
 // any change made by an admin (case, price, offer, gateway) clears the public cache once it has been saved
 adminRouter.use((req, res, next) => {
-  if (req.method !== "GET") res.on("finish", shop.dropShopCache);
+  if (req.method !== "GET") {
+    shop.dropShopCache(); // now, so this very request reads fresh settings...
+    res.on("finish", shop.dropShopCache); // ...and again once saved, so nothing read in between stays
+  }
   next();
 });
 
@@ -53,8 +63,30 @@ adminRouter.post("/videos", twoFiles, videos.uploadVideo);
 adminRouter.put("/videos/reorder", videos.reorderVideos);
 adminRouter.put("/videos/:id", videos.updateVideo);
 adminRouter.delete("/videos/:id", videos.deleteVideo);
+/* home delivery: settings, the shipping list, and everything an admin can do to one order (booking, status, replacement, mail) */
+adminRouter.get("/delivery/settings", deliveryAdmin.getSettings);
+adminRouter.put("/delivery/settings", deliveryAdmin.saveSettings);
+adminRouter.post("/delivery/settings/test", deliveryAdmin.testShiprocket);
+adminRouter.get("/delivery/orders", deliveryAdmin.listOrders);
+adminRouter.get("/delivery/orders/:orderId", deliveryAdmin.getOrder);
+adminRouter.put("/delivery/orders/:orderId/address", deliveryAdmin.putAddress);
+adminRouter.post("/delivery/orders/:orderId/convert", deliveryAdmin.convert);
+adminRouter.post("/delivery/orders/:orderId/hold", deliveryAdmin.hold);
+adminRouter.post("/delivery/orders/:orderId/note", deliveryAdmin.note);
+adminRouter.post("/delivery/orders/:orderId/email", deliveryAdmin.email);
+adminRouter.post("/delivery/orders/:orderId/replacement", deliveryAdmin.replacement);
+adminRouter.post("/delivery/orders/:orderId/shipments/book", deliveryAdmin.bookShipment);
+adminRouter.post("/delivery/orders/:orderId/shipments/manual", deliveryAdmin.manualShipment);
+adminRouter.get("/delivery/orders/:orderId/shipments/:sid/rates", deliveryAdmin.shipmentRates);
+adminRouter.post("/delivery/orders/:orderId/shipments/:sid/courier", deliveryAdmin.chooseCourier);
+adminRouter.post("/delivery/orders/:orderId/shipments/:sid/pickup", deliveryAdmin.pickup);
+adminRouter.get("/delivery/orders/:orderId/shipments/:sid/document/:type", deliveryAdmin.documentLink);
+adminRouter.post("/delivery/orders/:orderId/shipments/:sid/sync", deliveryAdmin.sync);
+adminRouter.post("/delivery/orders/:orderId/shipments/:sid/status", deliveryAdmin.setStatus);
+adminRouter.post("/delivery/orders/:orderId/shipments/:sid/cancel", deliveryAdmin.cancel);
 adminRouter.get("/", admin.adminListCases);
 adminRouter.post("/", admin.createCase);
+adminRouter.get("/:id/files/:fileId/download", admin.caseFileLink);
 adminRouter.post("/samples", admin.addSamples);
 adminRouter.post("/uploads/pdf", admin.presignPdf);
 adminRouter.post("/uploads/image", oneImage, admin.uploadImage);

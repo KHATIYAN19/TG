@@ -147,6 +147,7 @@ const CaseDetailPage = lazy(() => import("./caseFiles/CaseDetailPage.jsx"));
 const CaseReviewPage = lazy(() => import("./caseFiles/CaseReviewPage.jsx"));
 const CaseCheckoutPage = lazy(() => import("./caseFiles/CaseCheckoutPage.jsx"));
 const CaseOrderPage = lazy(() => import("./caseFiles/CaseOrderPage.jsx"));
+const CaseTrackPage = lazy(() => import("./caseFiles/CaseTrackPage.jsx"));
 const AdminCaseFiles = lazy(() => import("./Admin/AdminCaseFiles.jsx"));
 /* ============================================================
    BOOK PAGES
@@ -1748,6 +1749,7 @@ function App() {
           <Route path="/cases" element={<CaseFilesPage />} />
           <Route path="/cases/reviews" element={<CaseReviewPage />} />
           <Route path="/cases/checkout" element={<CaseCheckoutPage />} />
+          <Route path="/cases/track" element={<CaseTrackPage />} />
           <Route path="/cases/:slug" element={<CaseDetailPage />} />
           <Route path="/cases/order/:orderId" element={<CaseOrderPage />} />
           <Route path="/admin/cases" element={requireAdmin(<AdminCaseFiles />)} />

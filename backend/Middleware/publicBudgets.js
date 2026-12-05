@@ -26,6 +26,10 @@ export const payVerifyHourly = perIp("pay-verify", "PAY_VERIFY_HOURLY_LIMIT", 60
 export const payStatusTenMin = perIp("pay-status", "PAY_STATUS_LIMIT", 60, 10 * MINUTE, "Too many payment status checks.");
 
 /* ---- coupons ---- */
+/* ---- case orders: looking an order up by order id + email/mobile (guessable, so it is capped hard) ---- */
+export const orderLookup = perIp("order-lookup", "ORDER_LOOKUP_LIMIT", 20, 10 * MINUTE, "Too many order look-ups. Please wait a few minutes.");
+export const pincodeLookup = perIp("pincode-lookup", "PINCODE_LOOKUP_LIMIT", 120, 10 * MINUTE, "Too many requests.");
+
 export const couponValidate = perIp("coupon-validate", "COUPON_VALIDATE_LIMIT", 30, 10 * MINUTE, "Too many coupon checks.");
 export const couponList = perIp("coupon-list", "COUPON_LIST_LIMIT", 60, 10 * MINUTE, "Too many requests.");
 

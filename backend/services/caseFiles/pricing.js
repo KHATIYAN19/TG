@@ -16,7 +16,11 @@ export const offerGroups = (count, offer) => {
   return offer.repeat ? groups : Math.min(groups, 1);
 };
 
-export const quote = (pricesPaise, offer) => {
+/* The delivery charge of a physical order. Free once the order (after the offer) reaches `freeAbovePaise`. */
+export const shippingFor = (afterOfferPaise, delivery) =>
+  !delivery || delivery.mode !== "physical" ? 0 : delivery.freeAbovePaise > 0 && afterOfferPaise >= delivery.freeAbovePaise ? 0 : delivery.shippingPaise || 0;
+
+export const quote = (pricesPaise, offer, delivery) => {
   const subtotalPaise = pricesPaise.reduce((sum, p) => sum + p, 0);
   const groups = offerGroups(pricesPaise.length, offer);
   let discount = 0;
@@ -24,5 +28,6 @@ export const quote = (pricesPaise, offer) => {
     discount = offer.type === "amount" ? groups * offer.amountPaise : [...pricesPaise].sort((a, b) => a - b).slice(0, groups).reduce((sum, p) => sum + p, 0);
   }
   const discountPaise = Math.max(0, Math.min(discount, subtotalPaise - MIN_CHARGE_PAISE));
-  return { subtotalPaise, discountPaise, totalPaise: subtotalPaise - discountPaise };
+  const shippingPaise = shippingFor(subtotalPaise - discountPaise, delivery);
+  return { subtotalPaise, discountPaise, shippingPaise, totalPaise: subtotalPaise - discountPaise + shippingPaise };
 };

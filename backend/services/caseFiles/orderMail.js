@@ -35,6 +35,9 @@ const clip = (s, n) => {
 const when = (d) => (d ? new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }) : "");
 const methodName = (order) => (order.gateway === "manual" ? "Gift from Target Trek" : [order.method, order.gateway].filter(Boolean).map((s) => String(s).replace(/^./, (c) => c.toUpperCase())).join(" via "));
 
+/* The look of every case email, shared with the delivery emails (shippingMail.js). */
+export const MAIL_STYLE = { C, HEAD, TYPE, BODY, FONT_LINK, rupees, siteUrl, logoUrl, supportMail, clip, when, methodName };
+
 /** Up to two published cases this buyer has never paid for (blocked/refunded orders don't count as owned). Never throws. */
 export const suggestedCases = async (order, limit = 2) => {
   try {

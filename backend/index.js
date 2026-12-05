@@ -131,6 +131,9 @@ import { bodyParsers } from "./Middleware/bodyLimits.js";
 import { shopRouter as caseFileRoutes, adminRouter as caseFileAdminRoutes } from "./routes/caseFiles/caseFileRoutes.js";
 import { paymentWebhook as caseFilePaymentWebhook } from "./controllers/caseFiles/shopController.js";
 import { startCaseOrderJobs } from "./services/caseFiles/orders.js";
+import { startShippingJobs } from "./services/caseFiles/shippingJobs.js";
+import { attachCaseOrderSocket } from "./services/caseFiles/socket.js";
+import { courierWebhook as caseCourierWebhook } from "./controllers/caseFiles/deliveryController.js";
 
 /* =====================================================
    MOCK INTERVIEW ROUTES
@@ -459,6 +462,8 @@ app.post(
 
 /* Kids store courier tracking updates (token in x-api-key). The courier does not allow its own name in this address. */
 app.post("/api/kids/delivery/updates", express.json({ limit: "512kb" }), courierWebhook);
+/* Shiprocket's tracking updates for Case Files home deliveries (the kids address above hands case parcels over too). */
+app.post("/api/case-files/delivery/updates", express.json({ limit: "512kb" }), caseCourierWebhook);
 
 /* CA guidance booking payment webhooks (any gateway): raw body for signature checks. */
 app.post(
@@ -473,6 +478,7 @@ app.post(
   express.raw({ type: "*/*", limit: "1mb" }),
   caseFilePaymentWebhook
 );
+
 
 /* Book payment webhooks (any gateway): raw body for signature checks, so it stays above express.json(). */
 app.post(
@@ -965,6 +971,7 @@ const startServer = async () => {
     startKidsVideoWorker();
     startKidsOrderJobs();
     startCaseOrderJobs();
+    startShippingJobs();
 
     // Background email: consumes the Amazon SQS email queue (no-op if SQS is not configured).
     startMailWorker();
@@ -1011,6 +1018,8 @@ const startServer = async () => {
     attachArenaSocket(server, { isOriginAllowed });
     // Real-time referral chat (ws://host/ws/referral).
     attachReferralSocket(server, { isOriginAllowed });
+    // Live delivery status for Case Files buyers and admins (ws://host/ws/case-orders).
+    attachCaseOrderSocket(server, { isOriginAllowed });
   } catch (error) {
     console.error(
       "Failed to start Target Trek Backend:",

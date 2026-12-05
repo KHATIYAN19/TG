@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { z } from "zod";
 import CaseFile from "../../models/caseFiles/CaseFile.js";
-import CaseOrder, { itemsOf } from "../../models/caseFiles/CaseOrder.js";
+import CaseOrder, { itemsOf, isPhysical } from "../../models/caseFiles/CaseOrder.js";
 import { BACKEND_URL, FRONTEND_URL } from "../../config/urls.js";
 import { buildAttribution, publicAttribution } from "../../utils/attribution.js";
 import { createPayment, parseWebhook, parseCallback, newOrderRef, PaymentError } from "../../services/payments/index.js";
@@ -11,7 +11,8 @@ import sharp from "sharp";
 import { MEDIA_FOLDER, getObjectStream, getObjectBuffer } from "../../services/caseFiles/storage.js";
 import { clog, errorFields } from "../../services/caseFiles/logger.js";
 import { quote, MAX_CART } from "../../services/caseFiles/pricing.js";
-import { shopSettings, publicOffer } from "../../services/caseFiles/settings.js";
+import { shopSettings, publicOffer, publicDelivery, forgetSettings } from "../../services/caseFiles/settings.js";
+import { buyerDelivery } from "../../services/caseFiles/delivery.js";
 import { accessToken, tokenMatches, reconcileOrder, orderLink } from "../../services/caseFiles/orders.js";
 
 /*
@@ -49,7 +50,7 @@ const detail = (c) => ({
 const TTL_MS = 60_000; // after this a copy is refreshed in the background...
 const STALE_MS = 15 * 60_000; // ...and until this old it is still served, so nobody waits on the database
 const memo = new Map(); // key -> { at, value, pending }
-export const dropShopCache = () => memo.clear();
+export const dropShopCache = () => { memo.clear(); forgetSettings(); };
 const rebuild = (key, build) => {
   const pending = build()
     .then((value) => {
@@ -82,7 +83,7 @@ const offerFor = (offer, casesOnSale) => publicOffer({ ...offer, enabled: offer.
 
 export const listCases = async (req, res) => {
   const body = await remembered("list", async () => {
-    const [cases, { offer }, { gateway }] = await Promise.all([
+    const [cases, { offer, delivery }, { gateway }] = await Promise.all([
       // Only what a card shows, to keep the list small on phone networks.
       CaseFile.find({ status: "published" }).sort({ sortOrder: 1, createdAt: 1 }).limit(100)
         .select({ slug: 1, caseNumber: 1, title: 1, tagline: 1, place: 1, year: 1, level: 1, levelName: 1, players: 1, duration: 1, age: 1, tone: 1, pricePaise: 1, mrpPaise: 1, bestseller: 1, images: { $slice: 1 } })
@@ -91,7 +92,7 @@ export const listCases = async (req, res) => {
       gatewaySettings(),
     ]);
     // only the gateway's name, so checkout can say who handles the payment
-    return { success: true, data: cases.map(card), offer: offerFor(offer, cases.length), payment: { gateway } };
+    return { success: true, data: cases.map(card), offer: offerFor(offer, cases.length), payment: { gateway }, delivery: publicDelivery(delivery) };
   });
   res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
   return res.json(body);
@@ -102,8 +103,8 @@ export const getCase = async (req, res) => {
   const body = await remembered(`case:${slug}`, async () => {
     const found = await CaseFile.findOne({ slug, status: "published" }).lean();
     if (!found) return null;
-    const [{ offer }, onSale] = await Promise.all([shopSettings(), CaseFile.countDocuments({ status: "published" })]);
-    return { success: true, data: detail(found), offer: offerFor(offer, onSale) };
+    const [{ offer, delivery }, onSale] = await Promise.all([shopSettings(), CaseFile.countDocuments({ status: "published" })]);
+    return { success: true, data: detail(found), offer: offerFor(offer, onSale), delivery: publicDelivery(delivery) };
   });
   if (!body) return res.status(404).json({ success: false, message: "Case not found." });
   res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
@@ -134,11 +135,11 @@ export const createOrder = async (req, res) => {
 
   let order = null;
   try {
-    const [{ gateway }, { offer }] = await Promise.all([gatewaySettings(), shopSettings()]);
+    const [{ gateway }, { offer, delivery }] = await Promise.all([gatewaySettings(), shopSettings()]);
     if (!CASE_GATEWAYS.includes(gateway)) throw new PaymentError(503, "Payments are not available right now.", "GATEWAY_NOT_CONFIGURED");
 
     const chosen = slugs.map((s) => bySlug.get(s));
-    const price = quote(chosen.map((c) => c.pricePaise), offer); // prices and offer always come from the database
+    const price = quote(chosen.map((c) => c.pricePaise), offer, delivery); // prices, offer and the delivery charge always come from the database
     // Never charge a total the buyer didn't see.
     if (input.expectedTotalPaise !== undefined && input.expectedTotalPaise !== price.totalPaise) {
       return res.status(409).json({ success: false, code: "PRICE_CHANGED", message: "The price or offer has just changed. Please check your new total." });
@@ -151,6 +152,8 @@ export const createOrder = async (req, res) => {
       discountPaise: price.discountPaise,
       buyer: { name: input.name, email: input.email, phone: input.phone },
       amountPaise: price.totalPaise,
+      // a home-delivery order waits for the buyer's address after the payment (services/caseFiles/delivery.js)
+      ...(delivery.mode === "physical" ? { delivery: { type: "physical", stage: "awaiting_address", shippingPaise: price.shippingPaise, includePdf: delivery.includePdf } } : {}),
       gateway,
       accessNonce: crypto.randomBytes(16).toString("hex"),
       attribution: buildAttribution(input.attribution, {}),
@@ -219,7 +222,9 @@ const retryable = (order, cases) =>
   cases.every(({ current }) => current?.status === "published");
 
 const orderView = async (order, progress) => {
-  const unlocked = order.status === "PAID" && !order.blocked;
+  const physical = isPhysical(order);
+  // a home-delivery order keeps its PDFs only when the admin left "also include the PDF" on
+  const unlocked = order.status === "PAID" && !order.blocked && (!physical || order.delivery.includePdf !== false);
   const cases = await casesOf(order);
   return {
     canRetry: retryable(order, cases) && progress !== "processing",
@@ -233,6 +238,9 @@ const orderView = async (order, progress) => {
     track: order.status === "PAID" && !order.blocked && order.gateway !== "manual" && order.mode !== "test" ? { ...publicAttribution(order.attribution), consent: order.attribution?.adConsent !== false } : null,
     subtotalPaise: order.subtotalPaise || order.amountPaise,
     discountPaise: order.discountPaise || 0,
+    shippingPaise: physical ? order.delivery.shippingPaise || 0 : 0,
+    physical,
+    delivery: order.status === "PAID" && !order.blocked ? buyerDelivery(order, "full") : null,
     email: maskEmail(order.buyer.email),
     cases: cases.map(({ item, current }) => ({
       title: item.title,
@@ -290,6 +298,7 @@ export const downloadFile = async (req, res) => {
   if (!order) return res.status(404).json(NOT_FOUND);
   if (order.status !== "PAID") return res.status(402).json({ success: false, message: "This order hasn't been paid yet." });
   if (order.blocked) return res.status(403).json({ success: false, message: "Downloads for this order are turned off. Please contact support." });
+  if (isPhysical(order) && order.delivery.includePdf === false) return res.status(403).json({ success: false, message: "This order is delivered to your address. There is no PDF download." });
 
   const wanted = String(req.body?.fileId || "");
   // Looked up only inside the cases this order paid for.

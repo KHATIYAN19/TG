@@ -4,6 +4,7 @@ import { getShop, peekShop, prefetchShop, messageOf } from "./api";
 import { DEFAULT_CONTENTS, STEPS, PLAY_WAYS, EVIDENCE_TYPES, TRUST_POINTS, formatDuration, rupees, offPercent } from "./content";
 import { CaseShell, CaseCover, Difficulty, Price } from "./shared";
 import { listingSeo, SHOP_FAQ } from "./seo.js";
+import { forMode, useDeliveryInfo } from "./delivery.jsx";
 import { SUPPORT_EMAIL } from "./CaseChrome.jsx";
 import VideoRow from "./VideoRow.jsx";
 import ReviewsWall, { ReviewsJump } from "./ReviewsWall.jsx";
@@ -21,6 +22,7 @@ import { sized, Heading, RedactedExhibit, SuspectFiles, PinnedQuestions, Envelop
 if (typeof window !== "undefined") getShop("/").catch(() => {});
 
 export default function CaseFilesPage() {
+  const physical = useDeliveryInfo().mode === "physical";
   const [shop, setShop] = useState(() => {
     const known = peekShop("/"); // last answer, so a reload paints at once
     return known ? { cases: known.data, offer: known.offer } : null;
@@ -187,7 +189,7 @@ export default function CaseFilesPage() {
             </article>
           </div>
           <p className="hm-small">
-            Each case is a printable PDF with FIRs, forensic reports, bank statements, phone chats and suspect interviews, plus a separate hints and solution file. Prices are in rupees, paid once by UPI, card or net banking. Nothing is shipped.
+            Each case is a printable PDF with FIRs, forensic reports, bank statements, phone chats and suspect interviews, plus a separate hints and solution file. Prices are in rupees, paid once by UPI, card or net banking. {physical ? "The printed kit is delivered to your address." : "Nothing is shipped."}
           </p>
         </div>
       </section>
@@ -199,12 +201,12 @@ export default function CaseFilesPage() {
             {SHOP_FAQ.map(([q, a]) => (
               <details key={q}>
                 <summary>{q}</summary>
-                <p>{a}</p>
+                <p>{forMode(a, physical)}</p>
               </details>
             ))}
           </div>
           <p className="hm-small">
-            All sales are final for digital downloads. See our <Link to="/refund-policy">Refund Policy</Link>.
+            {physical ? "No cancellations and no refunds. A replacement is sent only if the item is wrong or damaged: email us a video of you opening the parcel." : "All sales are final for digital downloads."} See our <Link to="/refund-policy">Refund Policy</Link>.
           </p>
         </div>
       </section>

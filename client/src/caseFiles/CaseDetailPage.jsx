@@ -7,6 +7,7 @@ import { CaseShell, CaseCover, Difficulty, Price, Notice, HelpLine } from "./sha
 import { sized, Heading, PinBoard, Lightbox, RedactedExhibit, SuspectFiles, PinnedQuestions, Envelopes, ClueTags } from "./evidence.jsx";
 import { caseSeo } from "./seo.js";
 import OfferBanner from "./OfferBanner.jsx";
+import { DeliveryChecker, forMode, useDeliveryInfo } from "./delivery.jsx";
 import { Reviews, Tabs, Gallery } from "./storefront.jsx";
 import { quote } from "./pricing";
 import { NOIR_CASES, WEDDING_CASES, NoirDefs, Splatter, DripEdge, HeroLens, LensPhoto, ClassifiedStrip, Garland, Petals, Mandala, RingsDivider, ThreeActs } from "./noir.jsx";
@@ -72,6 +73,7 @@ function CaseDetail({ slug }) {
 }
 
 function CaseView({ item, offer, others }) {
+  const physical = useDeliveryInfo().mode === "physical";
   useEffect(() => {
     // Meta pixel ViewContent, tagged with the visitor's ad campaign when they came from a Meta ad
     if (item?.slug && item.pricePaise > 0) trackViewContent({ id: item.slug, title: item.title, price: item.pricePaise / 100, currency: "INR" });
@@ -165,10 +167,11 @@ function CaseView({ item, offer, others }) {
                 <Link className="cf-btn cf-btn--block cd-buy-btn" to={checkout}>
                   Get this case
                 </Link>
+                <DeliveryChecker compact />
                 <ul className="cd-bb-trust">
-                  <li>⚡ Instant download</li>
+                  <li>{physical ? "📦 Delivered to your door" : "⚡ Instant download"}</li>
                   <li>🔒 Secure payment</li>
-                  <li>🚫 Nothing shipped</li>
+                  <li>{physical ? "↩ Replacement if wrong item" : "🚫 Nothing shipped"}</li>
                 </ul>
                 <p className="cd-bb-pay">UPI · Cards · Net banking</p>
                 {noir && <p className="nr-sealed">The ending stays sealed inside the file.</p>}
@@ -387,12 +390,12 @@ function CaseView({ item, offer, others }) {
 
       <Section id="faq" kicker="Questions" title={`About ${item.title}`}>
         <div className="hm-faq cd-faq">
-          {seo.faq.map(([q, a]) => (
+          {seo.faq.map(([q, a0]) => { const a = forMode(a0, physical); return (
             <details key={q}>
               <summary>{q}</summary>
               <p>{a}</p>
             </details>
-          ))}
+          ); })}
         </div>
       </Section>
 

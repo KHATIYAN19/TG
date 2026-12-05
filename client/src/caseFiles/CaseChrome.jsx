@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { BUSINESS, GRIEVANCE_OFFICER, GRIEVANCE_SLA } from "../config/businessInfo";
 import { openConsentSettings } from "../lib/consent";
 import { useReviews } from "./ReviewsWall.jsx";
+import { useDeliveryInfo } from "./delivery.jsx";
 
 export const SUPPORT_EMAIL = "supporttargettrek@gmail.com";
 const helpMail = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Help with Target Trek Cases")}`;
@@ -25,6 +26,7 @@ export function CaseHeader() {
   const { pathname } = useLocation();
   const onHome = pathname.replace(/\/+$/, "") === "/cases";
   const hasReviews = useReviews().length > 0; // the link needs something to jump to
+  const physical = useDeliveryInfo().mode === "physical";
   return (
     <header className="cf-header">
       <div className="cf-wrap">
@@ -36,6 +38,11 @@ export function CaseHeader() {
           {hasReviews && (
             <Link className="cf-header-snitch" to="/cases#reviews" aria-label="Witnesses talk: read the reviews">
               🕵️<span> Snitch Board</span>
+            </Link>
+          )}
+          {physical && (
+            <Link className="cf-header-how" to="/cases/track">
+              Check order details
             </Link>
           )}
           {!onHome && (
@@ -55,6 +62,8 @@ export function CaseHeader() {
 }
 
 export function CaseFooter() {
+  const delivery = useDeliveryInfo();
+  const physical = delivery.mode === "physical";
   return (
     <footer className="cf-footer">
       <div className="cf-wrap">
@@ -89,6 +98,7 @@ export function CaseFooter() {
             <Link to="/cases">All cases</Link>
             <Link to="/cases#how">How it works</Link>
             <Link to="/cases/checkout">Checkout</Link>
+            {physical && <Link to="/cases/track">Check order details</Link>}
             <a href="https://www.targettrek.in">targettrek.in</a>
           </nav>
           <nav aria-label="Policies">
@@ -102,8 +112,18 @@ export function CaseFooter() {
           </nav>
           <div>
             <h3>Good to know</h3>
-            <p>Digital PDF download. Nothing is shipped.</p>
-            <p>All sales are final and non-refundable, except as set out in our Refund Policy.</p>
+            {physical ? (
+              <>
+                <p>Printed case kit, delivered to your address{delivery.includePdf ? ", with the PDF files too" : ""}.</p>
+                <p>No cancellations and no refunds. A replacement is sent only if the item is wrong or damaged: email us a video of you opening the parcel.</p>
+                <p><Link to="/cases/track">Check order details</Link></p>
+              </>
+            ) : (
+              <>
+                <p>Digital PDF download. Nothing is shipped.</p>
+                <p>All sales are final and non-refundable, except as set out in our Refund Policy.</p>
+              </>
+            )}
           </div>
         </div>
 
@@ -119,7 +139,7 @@ export function CaseFooter() {
           <p>© {new Date().getFullYear()} Target Trek. All rights reserved.</p>
         </div>
       </div>
-      <p className="cf-noship">Printable case. Nothing will be shipped.</p>
+      <p className="cf-noship">{physical ? "Delivered to your door. No cancellation, no refund: replacement only if the item is wrong." : "Printable case. Nothing will be shipped."}</p>
     </footer>
   );
 }

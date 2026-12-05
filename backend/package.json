@@ -18,6 +18,7 @@
     "kids:sample": "node scripts/seedKidsSampleBook.js",
     "kids:shop-sample": "node scripts/seedKidsShop.js",
     "test:casefiles": "node tests/caseFiles/caseFiles.integration.test.mjs",
+    "test:delivery": "node tests/caseFiles/delivery.integration.test.mjs",
     "test:kids": "node tests/kids/auth.integration.test.mjs && node tests/kids/catalog.integration.test.mjs && node tests/kids/orders.integration.test.mjs",
     "ca:user": "node scripts/createCaUser.js",
     "test:ca": "node tests/ca/auth.integration.test.mjs && node tests/ca/admin.integration.test.mjs && node tests/ca/guidance.integration.test.mjs && node tests/ca/booking.integration.test.mjs",

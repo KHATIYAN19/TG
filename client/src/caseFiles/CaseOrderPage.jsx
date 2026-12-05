@@ -7,6 +7,7 @@ import { fileSize, rupees } from "./content";
 import { CaseShell, Notice, HelpLine } from "./shared";
 import { SUPPORT_EMAIL } from "./CaseChrome.jsx";
 import { sized } from "./evidence.jsx";
+import { AddressCard, AddressForm, DeliveryTracker, PolicyNote, TrackLink, useLiveDelivery } from "./delivery.jsx";
 import "./order.css";
 
 /* While the bank is still confirming, ask again a few times on our own. */
@@ -76,6 +77,18 @@ export default function CaseOrderPage() {
     });
   }, [order]);
 
+  /* Home delivery: the server pushes every change over a WebSocket; the page also re-reads once a minute in case one was missed. */
+  const quiet = useCallback(async () => {
+    try {
+      const { data } = await shopHttp.post(`/orders/${encodeURIComponent(orderId)}/status`, { token });
+      if (alive.current) setOrder(data.data);
+    } catch { /* the next try, or the buyer's refresh, will show it */ }
+  }, [orderId, token]);
+  const live = useLiveDelivery({
+    orderId, token, enabled: Boolean(order?.physical && order?.status === "PAID" && !order?.blocked), refresh: quiet,
+    onChange: (delivery) => setOrder((o) => (o ? { ...o, delivery } : o)),
+  });
+
   const forgetFailure = () => {
     if (justFailed) setParams({ token }, { replace: true });
   };
@@ -102,7 +115,7 @@ export default function CaseOrderPage() {
       ) : (
         <div className="cf-wrap or">
           {order.status === "PAID" && !order.blocked ? (
-            <Success order={order} token={token} url={url} />
+            <Success order={order} token={token} url={url} live={live} orderId={orderId} onDelivery={(delivery) => setOrder((o) => ({ ...o, delivery }))} />
           ) : (
             <Unpaid
               order={order}
@@ -133,12 +146,21 @@ export default function CaseOrderPage() {
 }
 
 /* ------------------------------------------------------------ paid */
-function Success({ order, token, url }) {
+function Success({ order, token, url, live, orderId, onDelivery }) {
   const several = order.cases.length > 1;
   const [busy, setBusy] = useState("");
   const [started, setStarted] = useState(() => new Set());
   const [problem, setProblem] = useState("");
   const [copied, setCopied] = useState("");
+  const [editing, setEditing] = useState(false);
+  const delivery = order.physical ? order.delivery : null;
+  const hasFiles = order.cases.some((c) => c.files.length);
+  const [params] = useSearchParams();
+
+  /* The email's "Add address" button lands here: bring the form into view. */
+  useEffect(() => {
+    if (delivery?.needsAddress || params.get("step") === "address") document.getElementById("dl-address-section")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [delivery?.needsAddress]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const download = async (file) => {
     setBusy(file.id);
@@ -178,14 +200,49 @@ function Success({ order, token, url }) {
         </span>
         <p className="or-stamp">{several ? "Cases unlocked" : "Case unlocked"}</p>
         <h1>Payment successful</h1>
-        <p>
-          {several ? "Your cases are" : "Your case is"} ready, detective. We&apos;re also emailing this page to <b>{order.email}</b>.
-        </p>
-        <a className="cf-btn or-jump" href="#or-files">
-          ⬇ Download your files
-        </a>
+        {delivery ? (
+          <p>
+            {delivery.needsAddress ? "One last step: add your delivery address to confirm your order." : delivery.stage === "delivered" ? "Your kit has been delivered. Enjoy, detective!" : "Your order is confirmed and on its way to you."} We&apos;re also emailing updates to <b>{order.email}</b>.
+          </p>
+        ) : (
+          <p>
+            {several ? "Your cases are" : "Your case is"} ready, detective. We&apos;re also emailing this page to <b>{order.email}</b>.
+          </p>
+        )}
+        {delivery ? (
+          <a className="cf-btn or-jump" href="#dl-address-section">
+            {delivery.needsAddress ? "📍 Add delivery address" : "📦 Track my delivery"}
+          </a>
+        ) : (
+          <a className="cf-btn or-jump" href="#or-files">
+            ⬇ Download your files
+          </a>
+        )}
       </header>
 
+      {delivery && (
+        <div id="dl-address-section">
+          {delivery.needsAddress || editing ? (
+            <AddressForm
+              orderId={orderId}
+              token={token}
+              initial={delivery.address}
+              prefill={delivery.prefill}
+              editing={editing}
+              onCancel={() => setEditing(false)}
+              onSaved={(next) => { onDelivery(next); setEditing(false); }}
+            />
+          ) : (
+            <>
+              <DeliveryTracker delivery={delivery} live={live} orderId={order.orderId} />
+              <AddressCard address={delivery.address} onEdit={delivery.canEditAddress ? () => setEditing(true) : null} />
+              <p className="or-copied"><TrackLink className="dl-link">Check order details with your order ID</TrackLink></p>
+            </>
+          )}
+        </div>
+      )}
+
+      {hasFiles && (
       <section id="or-files" aria-labelledby="or-files-h">
         <h2 id="or-files-h">Your files</h2>
         {order.cases.map((c, i) => (
@@ -237,10 +294,11 @@ function Success({ order, token, url }) {
           </p>
         )}
       </section>
+      )}
 
       <section className="or-keep" aria-labelledby="or-keep-h">
         <h2 id="or-keep-h">Keep this page</h2>
-        <p>This private link is how you get your files again. Please don&apos;t share it.</p>
+        <p>{delivery ? "This private link is how you update your address and follow your delivery." : "This private link is how you get your files again."} Please don&apos;t share it.</p>
         <button type="button" className="cf-btn cf-btn--ghost cf-btn--block" onClick={copyLink}>
           🔗 Copy my download link
         </button>
@@ -249,6 +307,9 @@ function Success({ order, token, url }) {
         </p>
       </section>
 
+      {delivery && <PolicyNote orderId={order.orderId} />}
+
+      {hasFiles && (
       <section aria-labelledby="or-next-h">
         <h2 id="or-next-h">Now, investigate</h2>
         <ol className="or-steps">
@@ -266,6 +327,7 @@ function Success({ order, token, url }) {
           </li>
         </ol>
       </section>
+      )}
     </>
   );
 }
@@ -410,6 +472,12 @@ function Receipt({ order }) {
         <div className="or-saving">
           <dt>Offer discount</dt>
           <dd>−{rupees(order.discountPaise)}</dd>
+        </div>
+      )}
+      {order.physical && (
+        <div>
+          <dt>Delivery</dt>
+          <dd>{order.shippingPaise ? rupees(order.shippingPaise) : "Free"}</dd>
         </div>
       )}
       <div className="or-total">

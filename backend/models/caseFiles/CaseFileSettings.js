@@ -12,9 +12,16 @@ const schema = new mongoose.Schema(
     reviewLimit: { type: Number, default: 6, min: 1, max: 50 }, // how many published reviews /cases shows
     reviewAutoPublish: { type: Boolean, default: false }, // true: a new review goes live at once; false: it waits for the admin
     mailLogImportedAt: Date, // set once the order histories were copied into the mail log
+    // Home delivery (config/caseShipping.js DEFAULT_DELIVERY): mode "digital" | "physical", delivery charge, courier defaults.
+    delivery: mongoose.Schema.Types.Mixed,
     offer: { enabled: Boolean, size: Number, type: { type: String, enum: ["free", "amount"] }, amountPaise: Number, repeat: Boolean },
   },
   { timestamps: true, collection: "case_file_settings" }
 );
+
+/* Any write to the row tells services/caseFiles/settings.js to forget its short-lived copy. */
+let onWrite = () => {};
+export const onSettingsWrite = (fn) => { onWrite = fn; };
+schema.post(["updateOne", "updateMany", "findOneAndUpdate", "replaceOne"], () => onWrite());
 
 export default mongoose.models.CaseFileSettings || mongoose.model("CaseFileSettings", schema);

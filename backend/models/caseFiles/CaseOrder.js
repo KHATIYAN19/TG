@@ -47,6 +47,42 @@ const caseOrderSchema = new mongoose.Schema(
     // Browser details saved at checkout, so the server can report the sale to Meta later (the webhook has none of this).
     ipAddress: { type: String, default: "" },
     userAgent: { type: String, default: "" },
+    // Home delivery. Absent on older orders and on digital ones. See services/caseFiles/delivery.js.
+    delivery: {
+      type: { type: String, enum: ["digital", "physical"], default: "digital" },
+      shippingPaise: { type: Number, default: 0 }, // already inside amountPaise
+      includePdf: { type: Boolean, default: true },
+      stage: { type: String, default: "" }, // worked out from the shipments (recompute)
+      hold: { type: Boolean, default: false },
+      holdReason: { type: String, default: "" },
+      address: { name: String, phone: String, line1: String, line2: String, landmark: String, city: String, state: String, pincode: String },
+      addressAt: Date,
+      confirmedAt: Date,
+      reminders: { type: Number, default: 0 },
+      remindedAt: Date,
+      mailedAt: { type: mongoose.Schema.Types.Mixed, default: {} }, // "<kind>" or "<kind>_<shipmentId>" -> when; stops a repeat mail
+      shipments: [{
+        _id: false,
+        id: String, // S1, S2 ...
+        kind: { type: String, enum: ["original", "replacement"], default: "original" },
+        reason: { type: String, default: "" },
+        source: { type: String, enum: ["shiprocket", "own"], default: "shiprocket" },
+        status: { type: String, default: "pending" },
+        pickupLocation: { type: String, default: "" },
+        package: { weightKg: Number, lengthCm: Number, breadthCm: Number, heightCm: Number },
+        courierName: { type: String, default: "" },
+        awb: { type: String, default: "" },
+        trackingUrl: { type: String, default: "" },
+        etd: Date,
+        shippedAt: Date,
+        deliveredAt: Date,
+        createdAt: Date,
+        updatedAt: Date,
+        sr: { orderId: String, shipmentId: String, ref: String, attempt: { type: Number, default: 0 }, courierId: String, labelUrl: String, pickupAt: String, rawStatus: String, statusAt: Date, checkedAt: Date, error: String, lockedUntil: Date },
+      }],
+      events: [{ _id: false, at: Date, shipmentId: String, status: String, text: String, location: String, source: String, key: String, by: String }],
+      notes: [{ _id: false, at: Date, by: String, text: String }],
+    },
     // set once the server has reported this sale to Meta (services/caseFiles/metaPurchase.js)
     metaPurchaseSentAt: { type: Date, default: null },
   },
@@ -56,7 +92,14 @@ const caseOrderSchema = new mongoose.Schema(
 caseOrderSchema.index({ status: 1, createdAt: -1 });
 caseOrderSchema.index({ "items.caseId": 1 });
 caseOrderSchema.index({ "attribution.platform": 1, status: 1 });
+// the shipping page: physical orders by stage, newest first; and the background jobs' look-ups
+caseOrderSchema.index({ "delivery.type": 1, "delivery.stage": 1, paidAt: -1 });
+caseOrderSchema.index({ "delivery.shipments.awb": 1 }, { sparse: true });
+caseOrderSchema.index({ "delivery.shipments.sr.orderId": 1 }, { sparse: true });
+caseOrderSchema.index({ "delivery.shipments.sr.ref": 1 }, { sparse: true });
+caseOrderSchema.index({ "buyer.phone": 1 });
 
+export const isPhysical = (order) => order?.delivery?.type === "physical";
 export const itemsOf = (order) => (order.items?.length ? order.items : [{ ...order.caseSnapshot, caseId: order.caseId, pricePaise: order.amountPaise }]);
 /** Query for the orders that include a case. */
 export const containingCase = (caseId) => ({ $or: [{ "items.caseId": caseId }, { caseId }] });

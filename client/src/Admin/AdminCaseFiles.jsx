@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { CreditCard, ExternalLink, FolderSearch, HardDrive, Film, Star, LayoutDashboard, Library, Mail, Plus, Receipt, Tag, Trash2, Users } from "lucide-react";
+import { Truck, CreditCard, Download, ExternalLink, FolderSearch, HardDrive, Film, Star, LayoutDashboard, Library, Mail, Plus, Receipt, Tag, Trash2, Users } from "lucide-react";
 
 import { caseFilesAdminHttp as api, errMsg } from "../arena/api";
 import { Badge, Button, Card, EmptyState, Spinner, cx } from "../arena/ui";
@@ -17,11 +17,13 @@ import AdminCaseMail from "./AdminCaseMail.jsx";
 import AdminCaseReviews from "./AdminCaseReviews.jsx";
 import AdminCaseVideos from "./AdminCaseVideos.jsx";
 import AdminCaseStorage from "./AdminCaseStorage.jsx";
+import AdminCaseShipping from "./AdminCaseShipping.jsx";
 import { LoadError, MUTED, STATUS_TONE, plural, useConfirm } from "./caseAdmin/ui.jsx";
 
 const TABS = [
   ["dashboard", "Overview", LayoutDashboard],
   ["orders", "Orders", Receipt],
+  ["shipping", "Shipping", Truck],
   ["customers", "Buyers", Users],
   ["cases", "Cases", Library],
   ["videos", "Videos", Film],
@@ -94,6 +96,15 @@ function Cases() {
     }
   };
 
+  const download = async (item, file) => {
+    try {
+      const { data: r } = await api.get(`/${item._id}/files/${file._id}/download`);
+      window.open(r.data.url, "_blank", "noopener");
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  };
+
   if (!cases.length) {
     return (
       <EmptyState
@@ -140,6 +151,11 @@ function Cases() {
                 View <ExternalLink className="h-4 w-4" aria-hidden />
               </Link>
             )}
+            {item.files.map((file) => (
+              <Button key={file._id} variant="outline" size="sm" onClick={() => download(item, file)}>
+                <Download className="h-4 w-4" aria-hidden /> {file.kind === "solution" ? "Solution PDF" : "Case PDF"}
+              </Button>
+            ))}
             <Button variant="outline" size="sm" onClick={() => setEditing(item)}>Edit</Button>
             <Button variant="ghost" size="sm" className="!text-rose-700 hover:!bg-rose-50" onClick={() => remove(item)}><Trash2 className="h-4 w-4" aria-hidden /> Delete</Button>
           </div>
@@ -269,6 +285,7 @@ export default function AdminCaseFiles() {
         </nav>
         <div className="mt-6">
           {tab === "orders" ? <AdminCaseOrders key={`${params.get("q") || ""}|${params.get("status") || ""}|${params.get("source") || ""}`} initialQuery={params.get("q") || ""} initialStatus={params.get("status") || ""} initialSource={params.get("source") || ""} />
+            : tab === "shipping" ? <AdminCaseShipping initialOrder={params.get("order") || ""} />
             : tab === "customers" ? <AdminCaseCustomers go={go} />
             : tab === "mail" ? <AdminCaseMail go={go} />
             : tab === "reviews" ? <AdminCaseReviews />
