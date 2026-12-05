@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { trackViewContent } from "../../lib/metaPixel.js";
 import { useParams } from "react-router-dom";
-import { CheckCircle, Minus, Package, Plus, Warning } from "@phosphor-icons/react";
+import { CheckCircle, Minus, Package, Plus, Warning, Info, PuzzlePiece, ListNumbers } from "@phosphor-icons/react";
 
 import { ageText, storeApi } from "../../api/store.js";
 import ReviewsSection from "../../components/reviews/ReviewsSection.jsx";
 import AddToCart from "../../components/shop/AddToCart.jsx";
 import ShopOffers from "../../components/shop/Offers.jsx";
-import { itemPolicies, PolicyGrid } from "../../components/shop/Policies.jsx";
+import { CompactPolicies, itemPolicies } from "../../components/shop/Policies.jsx";
 import ProductCard from "../../components/shop/ProductCard.jsx";
 import BuyBar from "../../components/store/BuyBar.jsx";
 import Price from "../../components/store/Price.jsx";
@@ -70,6 +70,41 @@ function BuyPanel({ product }) {
   );
 }
 
+/* The few things a parent looks for first, right under the price: what comes in the box, how it is played, age and safety. All from the product's own data. */
+function Essentials({ product, age }) {
+  const steps = (product.howToUse || "").split("\n").map((l) => l.replace(/^\s*\d+[.)]\s*/, "").trim()).filter(Boolean);
+  const { hasSmallParts, warnings } = product.safety;
+  const block = "rounded-2xl p-4";
+  if (!product.boxContents.length && !steps.length && !age && !hasSmallParts && !warnings) return null;
+  return (
+    <section aria-label="At a glance" className="grid gap-3 sm:grid-cols-2">
+      {product.boxContents.length > 0 && (
+        <div className={`${block} bg-sky-soft sm:col-span-2`}>
+          <h2 className="flex items-center gap-2 font-display text-base font-semibold"><Package size={22} weight="duotone" className="text-primary" aria-hidden="true" /> What's in the box</h2>
+          <ul className="mt-2 flex flex-wrap gap-2">{product.boxContents.map((item) => <li key={item} className="rounded-full bg-surface px-3 py-1.5 text-sm font-bold shadow-card">{item}</li>)}</ul>
+        </div>
+      )}
+      {steps.length > 0 && (
+        <div className={`${block} bg-mint-soft`}>
+          <h2 className="flex items-center gap-2 font-display text-base font-semibold"><ListNumbers size={22} weight="duotone" className="text-primary" aria-hidden="true" /> How to play</h2>
+          <ol className="mt-2 space-y-1 text-sm">{steps.slice(0, 3).map((s, i) => <li key={s} className="flex gap-2"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface text-xs font-extrabold">{i + 1}</span><span>{s}</span></li>)}</ol>
+          {steps.length > 3 && <a href="#details-tabs" onClick={(e) => { e.preventDefault(); document.getElementById("details-tabs")?.scrollIntoView(); }} className="mt-1 inline-flex min-h-11 items-center text-sm font-extrabold text-primary hover:underline">All {steps.length} steps</a>}
+        </div>
+      )}
+      {(age || hasSmallParts || warnings) && (
+        <div className={`${block} ${hasSmallParts ? "bg-coral-soft" : "bg-sun-soft"}`}>
+          <h2 className="flex items-center gap-2 font-display text-base font-semibold"><Warning size={22} weight="duotone" className="text-primary" aria-hidden="true" /> Age and safety</h2>
+          <ul className="mt-2 space-y-1 text-sm">
+            {age && <li className="font-extrabold">{age}</li>}
+            {hasSmallParts && <li className="font-extrabold text-danger">Contains small parts. Choking hazard.</li>}
+            {warnings && <li>{warnings}</li>}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Content({ product, related, info }) {
   const [rating, setRating] = useState(product.rating);
   useEffect(() => { trackViewContent({ id: product.slug, title: product.title, price: product.pricePaise / 100 }); }, [product.slug]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -84,6 +119,10 @@ function Content({ product, related, info }) {
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-10">
         <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
           <MediaGallery images={product.images} videos={product.videos} />
+          {/* Pictures that are not photographs say so, clearly, next to the gallery. */}
+          {product.images.length > 0 && !product.images.some((i) => i.photo) && (
+            <p role="note" className="mt-3 flex items-start gap-2 rounded-2xl bg-sun-soft px-4 py-3 text-sm font-extrabold"><Info size={20} weight="fill" className="mt-0.5 shrink-0 text-primary" aria-hidden="true" /> These pictures are illustrations. The actual product may differ.</p>
+          )}
         </div>
         <div className="min-w-0 space-y-5">
           <header>
@@ -108,15 +147,16 @@ function Content({ product, related, info }) {
           )}
 
           <BuyPanel product={product} />
-          <PolicyGrid label="Delivery, cancellation and returns" items={itemPolicies({
+          <Essentials product={product} age={ageText(product)} />
+          {info && <ShopOffers info={info} compact />}
+          <CompactPolicies items={itemPolicies({
             cancellable: product.cancellation.allowed, feeRule: product.cancellation.feeRule, returnPolicy: product.returnPolicy,
             deliveryText: product.freeShipping ? "Ships free when everything in your cart ships free." : info?.delivery.freeAbovePaise > 0 ? `Free on cart orders above ${rupees(info.delivery.freeAbovePaise)}.` : undefined,
           })} />
-          {info && <ShopOffers info={info} compact />}
         </div>
       </div>
 
-      <div className="mt-12">
+      <div id="details-tabs" className="mt-12 scroll-mt-24">
         <DetailTabs tabs={[
           {
             id: "about", label: "About", content: (

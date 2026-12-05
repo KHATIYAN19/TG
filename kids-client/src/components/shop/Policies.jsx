@@ -28,6 +28,23 @@ export function PolicyGrid({ items, columns = "sm:grid-cols-2", label = "Good to
   );
 }
 
+/* The same rules as one small card: a line each, so delivery, cancelling and returns are all in view at once. */
+export function CompactPolicies({ items, label = "Delivery, cancellation and returns" }) {
+  return (
+    <section aria-label={label} className="rounded-3xl border border-line bg-surface p-4 shadow-card">
+      <h2 className="font-display text-base font-semibold">{label}</h2>
+      <ul className="mt-2 divide-y divide-line">
+        {items.filter(Boolean).map(({ Icon, tone, title, text }) => (
+          <li key={title} className="flex gap-3 py-2.5 first:pt-1 last:pb-0">
+            <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-primary ${TONES[tone]}`}><Icon size={20} weight="duotone" aria-hidden="true" /></span>
+            <p className="min-w-0 text-sm leading-snug"><strong className="font-display font-semibold">{title}.</strong> <span className="text-muted">{text}</span></p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 const days = (n) => `${n} day${n === 1 ? "" : "s"}`;
 const returnFee = (p) =>
   p.returnFeeType === "flat" && p.returnFeeValue > 0 ? `Return fee ${rupees(p.returnFeeValue)} per item.`

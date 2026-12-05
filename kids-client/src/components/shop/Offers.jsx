@@ -21,8 +21,11 @@ export default function ShopOffers({ info, compact }) {
   const showFree = free > 0 && info.delivery.chargePaise > 0;
   if (!info || (!showFree && !info.offers.length)) return null;
   return (
-    <ul aria-label="Offers" className={compact ? "space-y-3" : "grid gap-3 lg:grid-cols-3"}>
-      {showFree && (
+    <ul aria-label="Offers" className={compact ? "flex flex-wrap gap-2" : "grid gap-3 lg:grid-cols-3"}>
+      {showFree && compact && (
+        <li className="flex items-center gap-2 rounded-xl bg-mint-soft px-3 py-2 text-sm font-extrabold"><Truck size={18} weight="duotone" className="text-cta" aria-hidden="true" /> Free delivery above {rupees(free)}</li>
+      )}
+      {showFree && !compact && (
         <li className="ticket flex items-center gap-4 rounded-2xl bg-mint-soft px-6 py-4">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-surface text-cta"><Truck size={26} weight="duotone" aria-hidden="true" /></span>
           <div className="min-w-0">
@@ -31,7 +34,12 @@ export default function ShopOffers({ info, compact }) {
           </div>
         </li>
       )}
-      {info.offers.map((o, i) => (
+      {compact && info.offers.map((o, i) => (
+        <li key={o.code} className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-1.5 ${TONES[i % TONES.length]}`}>
+          <span className="text-sm font-extrabold leading-snug">{o.text}</span><Code code={o.code} />
+        </li>
+      ))}
+      {!compact && info.offers.map((o, i) => (
         <li key={o.code} className={`ticket flex flex-col justify-center gap-2 rounded-2xl px-6 py-4 ${TONES[i % TONES.length]}`}>
           <p className="text-sm font-extrabold leading-snug">{o.text}</p>
           <div><Code code={o.code} /></div>

@@ -42,7 +42,7 @@ const SORTS = {
 const image = async (asset, fallbackAlt) => {
   const a = await publicAsset(asset);
   if (!a?.url) return null;
-  return { url: a.url, srcset: a.srcset, width: a.width, height: a.height, placeholder: a.placeholder, alt: a.alt || fallbackAlt };
+  return { url: a.url, srcset: a.srcset, width: a.width, height: a.height, placeholder: a.placeholder, alt: a.alt || fallbackAlt, photo: a.photo === true };
 };
 
 /* Pictures the shop may show, in order: the cover, then the gallery, without any marked as carrying thedoodle branding on a resold product. */
@@ -60,8 +60,8 @@ const card = async (p, settings) => ({
   badge: publicBadge(p.merchandising.badge), isNewArrival: p.merchandising.isNewArrival,
   rating: ratingView(p.rating),
   cover: await image(shownAssets(p)[0], p.title),
-  // The first few pictures, so a card can show a second one; and what is in the box, as the admin wrote it.
-  pictures: (await Promise.all(shownAssets(p).slice(0, 3).map((a, i) => image(a, i === 0 ? p.title : `${p.title}, picture ${i + 1}`)))).filter(Boolean),
+  // Every picture the product has, so a card can show them all; and what is in the box, as the admin wrote it.
+  pictures: (await Promise.all(shownAssets(p).map((a, i) => image(a, i === 0 ? p.title : `${p.title}, picture ${i + 1}`)))).filter(Boolean),
   boxContents: (p.boxContents || []).slice(0, 4),
   pricePaise: p.pricePaise, mrpPaise: p.mrpPaise,
   discountPercent: p.mrpPaise > p.pricePaise ? Math.round(((p.mrpPaise - p.pricePaise) * 100) / p.mrpPaise) : 0,

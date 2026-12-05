@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { CaretLeft, CaretRight, Play } from "@phosphor-icons/react";
 
 import VideoPlayer from "../../components/media/VideoPlayer.jsx";
+import ImageZoom from "../../components/store/ImageZoom.jsx";
 import SmartImage from "../../components/store/SmartImage.jsx";
 
 const time = (s) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "");
@@ -16,6 +17,7 @@ export default function MediaGallery({ images, videos }) {
   const strip = useRef(null);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(null);
+  const [zoom, setZoom] = useState(null);
 
   const go = (i) => strip.current.scrollTo({ left: i * strip.current.clientWidth, behavior: "smooth" });
 
@@ -40,7 +42,9 @@ export default function MediaGallery({ images, videos }) {
           {slides.map((slide, i) => (
             <div key={slide.key} className="grid h-full w-full shrink-0 snap-center place-items-center bg-surface-2" aria-label={`${i + 1} of ${slides.length}`} role="group" inert={i !== index}>
               {slide.image ? (
-                <SmartImage image={slide.image} eager={i === 0} sizes="(max-width: 768px) 100vw, 480px" className="h-full w-full object-contain" />
+                <button type="button" onClick={() => setZoom(slide.image)} aria-label={`Open picture ${i + 1} big`} className="h-full w-full cursor-zoom-in">
+                  <SmartImage image={slide.image} eager={i === 0} sizes="(max-width: 768px) 100vw, 480px" className="h-full w-full object-contain" />
+                </button>
               ) : playing === slide.video.id ? (
                 <VideoPlayer autoPlay hlsUrl={slide.video.hlsUrl} poster={slide.video.poster?.url} className="max-h-full w-full" />
               ) : (
@@ -73,6 +77,7 @@ export default function MediaGallery({ images, videos }) {
           ))}
         </ul>
       )}
+      {zoom && <ImageZoom image={zoom} title={zoom.alt} onClose={() => setZoom(null)} />}
     </section>
   );
 }
