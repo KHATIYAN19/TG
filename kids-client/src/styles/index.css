@@ -47,6 +47,9 @@
 @keyframes float { 50% { transform: translateY(-10px); } }
 .float { animation: float 6s ease-in-out infinite; }
 .float-late { animation: float 7s ease-in-out -3s infinite; }
+/* Things on the home page ease in as the page opens. */
+@keyframes rise { from { transform: translateY(0.75rem); opacity: 0; } }
+.rise { animation: rise 0.45s ease-out both; }
 @keyframes pop { from { transform: translateY(0.5rem); opacity: 0; } }
 .pop { animation: pop 0.18s ease-out; }
 
@@ -57,5 +60,5 @@ html:has(dialog.sheet[open]) { overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .float, .float-late, .pop, .sheet[open] { animation: none; }
+  .float, .float-late, .pop, .rise, .sheet[open] { animation: none; }
 }

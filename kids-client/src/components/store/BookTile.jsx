@@ -18,8 +18,8 @@ export default function BookTile({ book, eager, format }) {
   return (
     <Tile
       to={to} title={book.title} image={book.cover} eager={eager} rating={book.rating} printable={printable}
-      kicker={[printable ? "Printable book · PDF" : "Printed book", ageText(book)].filter(Boolean).join(" · ")}
-      badge={book.badge} flag={printable ? "Printable" : ""}
+      kicker={ageText(book)}
+      badge={book.badge}
       price={shown?.pricePaise} mrp={shown?.mrpPaise} discount={shown?.discountPercent}
       note={!printable && shown?.availability === "few_left" ? "Only a few left" : ""}
     >

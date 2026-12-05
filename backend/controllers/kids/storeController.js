@@ -12,6 +12,7 @@ import KidsVideo from "../../models/kids/KidsVideo.js";
 import { KidsError, handle } from "../../services/kids/errors.js";
 import { homeHero } from "../../services/kids/catalog/homeHero.js";
 import { publicAsset } from "../../services/kids/catalog/media.js";
+import { frontCover, roledImages } from "../../services/kids/catalog/imageRoles.js";
 import { cached, sendList } from "../../services/kids/catalog/storeCache.js";
 import { bundleKind, publicBadge } from "../../services/kids/catalog/rules.js";
 import { escapeRegex } from "../../services/kids/catalog/common.js";
@@ -22,7 +23,11 @@ import { bookFeeRule, bundleSale, returnPolicyOf } from "../../services/kids/ord
 import KidsBundle from "../../models/kids/KidsBundle.js";
 import { getStoreSettings } from "../../models/kids/KidsSettings.js";
 
-const VISIBLE = Object.freeze({ status: "published", deletedAt: null, "merchandising.soldIndividually": { $ne: false } });
+const VISIBLE = Object.freeze({
+  status: "published", deletedAt: null, "merchandising.soldIndividually": { $ne: false },
+  // A book the admin is holding back until a real photo exists is not shown (off by default for every book).
+  $nor: [{ "media.hideUntilPhotos": true, "media.cover.photo": { $ne: true }, "media.gallery.photo": { $ne: true } }],
+});
 
 const listSchema = z.strictObject({
   search: z.string().trim().max(80).optional(),
@@ -42,7 +47,34 @@ const listSchema = z.strictObject({
 const image = async (asset, fallbackAlt) => {
   const a = await publicAsset(asset);
   if (!a?.url) return null;
-  return { url: a.url, srcset: a.srcset, width: a.width, height: a.height, placeholder: a.placeholder, alt: a.alt || fallbackAlt };
+  return { url: a.url, srcset: a.srcset, width: a.width, height: a.height, placeholder: a.placeholder, alt: a.alt || fallbackAlt, role: a.role || null };
+};
+
+/*
+  The pictures a book row shows, picked by role: the front cover, then up to three more (inside pages first).
+  A printed book shows real photographs only: illustrations of it are left out, so a parent never sees a
+  picture that is not the product.
+*/
+const showcase = async (book) => {
+  const printedOnly = !book.formats.digital.enabled;
+  const photos = roledImages(book).filter((x) => x.asset.photo === true);
+  // A printed book with no real photo yet shows its illustrations, plainly marked as such, until photos are uploaded.
+  const illustration = printedOnly && photos.length === 0;
+  const all = printedOnly && !illustration ? photos : roledImages(book);
+  const front = all.find((x) => x.role === "cover") || (printedOnly ? all[0] : null);
+  const more = (printedOnly ? all.filter((x) => x !== front && x.role !== "back") : all.filter((x) => x.role === "inside")).slice(0, 3);
+  const sample = book.media.showSample ? await publicAsset(book.media.preview) : null;
+  const pictures = await Promise.all([front, ...more].filter(Boolean).map(async (x, i) =>
+    image(x.asset, i === 0 ? `Front cover of ${book.title}` : `${x.role === "inside" ? "Inside page" : "Picture"} ${i} of ${book.title}`).then((img) => img && { ...img, role: x.role })));
+  return {
+    pageCount: book.pageCount || null,
+    topics: (book.tableOfContents.length ? book.tableOfContents : book.audience.skills).slice(0, 6),
+    highlights: book.highlights.slice(0, 3),
+    sampleUrl: sample?.url || null,
+    pictures: pictures.filter(Boolean),
+    needsPhotos: printedOnly && pictures.filter(Boolean).length === 0,
+    illustration,
+  };
 };
 
 /* A shopper learns the exact number only when fewer are left than one order may have (maxPerOrder). */
@@ -60,7 +92,7 @@ const prices = (f, free = false) => ({
 
 const FILE_KINDS = { "application/pdf": "PDF", "application/epub+zip": "EPUB", "audio/mpeg": "MP3 audio", "audio/mp4": "M4A audio", "audio/x-m4a": "M4A audio" };
 
-const card = async (book, settings) => {
+const card = async (book, settings, { rich = false } = {}) => {
   const { physical, digital } = book.formats;
   return {
     rating: ratingView(book.rating),
@@ -76,7 +108,8 @@ const card = async (book, settings) => {
     ageMax: book.audience.ageMax ?? null,
     badge: publicBadge(book.merchandising.badge),
     isNewArrival: book.merchandising.isNewArrival,
-    cover: await image(book.media.cover, `Cover of ${book.title}`),
+    cover: await image(frontCover(book) || book.media.cover, `Cover of ${book.title}`),
+    ...(rich ? { showcase: await showcase(book) } : {}),
     physical: physical.enabled ? { ...prices(physical), availability: availability(physical), canBuy: isPhysicalBuyable(book, settings), maxPerOrder: buyableLimit(physical, physical.maxPerOrder) } : null,
     digital: digital.enabled ? { ...prices(digital, digital.isFree), isFree: digital.isFree, canBuy: isBuyable(book, settings) } : null,
   };
@@ -98,11 +131,11 @@ const detail = async (book) => {
     })
   );
 
-  const images = (await Promise.all([
-    image(book.media.cover, `Cover of ${book.title}`),
-    ...book.media.gallery.map((a, i) => image(a, `${book.title}, picture ${i + 1}`)),
-    image(book.media.backCover, `Back cover of ${book.title}`),
-  ])).filter(Boolean);
+  // Front cover, inside pages, lifestyle shots, back cover: by each picture's role, never by position.
+  const images = (await Promise.all(roledImages(book).map(({ asset, role }, i) =>
+    image(asset, role === "cover" ? `Front cover of ${book.title}` : role === "back" ? `Back cover of ${book.title}` : `${book.title}, picture ${i + 1}`)
+      .then((img) => img && { ...img, role })
+  ))).filter(Boolean);
 
   // No link at all unless the admin allows it, so a switched-off sample can't be opened from the page's data.
   const preview = book.media.showSample ? await publicAsset(book.media.preview) : null;
@@ -321,7 +354,9 @@ export const recommendations = handle(async (req, res) => {
 const bundleCard = async (bundle, books, settings) => {
   const price = bundle.formats.digital.pricePaise;
   const separate = books.reduce((t, b) => t + bookPrice(b), 0);
-  const covers = await Promise.all(books.map((b) => image(b.media.cover, `Cover of ${b.title}`)));
+  const covers = await Promise.all(books.map((b) => image(frontCover(b) || b.media.cover, `Cover of ${b.title}`)));
+  // The first inside page of each book, so a set shows real pages and not only covers.
+  const pages = await Promise.all(books.map((b) => image(roledImages(b).find((x) => x.role === "inside")?.asset, `Inside page of ${b.title}`)));
   // The tightest of the books' limits (0 = no limit), so the page never promises more than a book gives.
   const tightest = (key) => Math.min(...books.map((b) => b.formats.digital[key] || Infinity));
   const limit = (key) => (Number.isFinite(tightest(key)) ? tightest(key) : 0);
@@ -330,7 +365,7 @@ const bundleCard = async (bundle, books, settings) => {
     accessDays: limit("accessDays"),
     maxDownloads: limit("maxDownloads"),
     // Every book in the set, in order. A book sold only inside bundles has no page to link to.
-    items: books.map((b, i) => ({ title: b.title, slug: b.merchandising.soldIndividually !== false ? b.slug : null, cover: covers[i] })),
+    items: books.map((b, i) => ({ title: b.title, slug: b.merchandising.soldIndividually !== false ? b.slug : null, cover: covers[i], page: pages[i] })),
     slug: bundle.slug,
     title: bundle.title,
     subtitle: bundle.subtitle,
@@ -463,7 +498,7 @@ const shelfList = async (query) => {
   const items = await Promise.all(shown.map(async (x) => {
     if (x.bundle) return { type: "bundle", ...(await bundleViewFor(x.kind)(x.bundle, x.books, settings)) };
     const book = byId.get(String(x._id));
-    return book ? { type: "book", ...(await card(book, settings)) } : null;
+    return book ? { type: "book", ...(await card(book, settings, { rich: true })) } : null;
   }));
 
   return {

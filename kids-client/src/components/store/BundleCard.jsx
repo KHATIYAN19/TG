@@ -33,7 +33,7 @@ export default function BundleCard({ bundle }) {
     <li className="flex flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-card transition hover:-translate-y-1 hover:shadow-soft">
       <Link to={to} tabIndex={-1} aria-hidden="true" className="relative block aspect-[16/10] bg-sun-soft">
         <Picture bundle={bundle} />
-        <span className="absolute left-3 top-3 rounded-full bg-primary px-3 py-1 text-xs font-extrabold text-on-primary">{bundle.format === "digital" ? "Printable set" : "Printed set"} · {bundle.bookCount} books</span>
+        <span className="absolute left-3 top-3 rounded-full bg-primary px-3 py-1 text-xs font-extrabold text-on-primary">{bundle.bookCount} books</span>
         {bundle.discountPercent > 0 && <span className="absolute right-3 top-3 rounded-full bg-sale px-2.5 py-1 text-xs font-extrabold text-on-cta">−{bundle.discountPercent}%</span>}
       </Link>
       <div className="flex flex-1 flex-col p-5">

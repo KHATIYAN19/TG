@@ -45,6 +45,9 @@ const image = async (asset, fallbackAlt) => {
   return { url: a.url, srcset: a.srcset, width: a.width, height: a.height, placeholder: a.placeholder, alt: a.alt || fallbackAlt };
 };
 
+/* Pictures the shop may show, in order: the cover, then the gallery, without any marked as carrying thedoodle branding on a resold product. */
+const shownAssets = (p) => [p.media.cover, ...p.media.gallery].filter((a) => a?.key && a.branded !== true);
+
 const availability = (p) => {
   if (!p.trackStock) return "in_stock";
   if (p.stock <= 0) return p.allowBackorder ? "backorder" : "out_of_stock";
@@ -56,7 +59,10 @@ const card = async (p, settings) => ({
   categories: p.categories, ageMin: p.audience.ageMin ?? null, ageMax: p.audience.ageMax ?? null,
   badge: publicBadge(p.merchandising.badge), isNewArrival: p.merchandising.isNewArrival,
   rating: ratingView(p.rating),
-  cover: await image(p.media.cover, p.title),
+  cover: await image(shownAssets(p)[0], p.title),
+  // The first few pictures, so a card can show a second one; and what is in the box, as the admin wrote it.
+  pictures: (await Promise.all(shownAssets(p).slice(0, 3).map((a, i) => image(a, i === 0 ? p.title : `${p.title}, picture ${i + 1}`)))).filter(Boolean),
+  boxContents: (p.boxContents || []).slice(0, 4),
   pricePaise: p.pricePaise, mrpPaise: p.mrpPaise,
   discountPercent: p.mrpPaise > p.pricePaise ? Math.round(((p.mrpPaise - p.pricePaise) * 100) / p.mrpPaise) : 0,
   availability: availability(p),
@@ -75,7 +81,7 @@ const detail = async (p, settings) => {
       return { id: v.id, title: ref.title || v.title || "Video", duration: v.duration, poster: v.poster, hlsUrl: v.hlsUrl };
     })
   );
-  const images = (await Promise.all([image(p.media.cover, p.title), ...p.media.gallery.map((a, i) => image(a, `${p.title}, picture ${i + 1}`))])).filter(Boolean);
+  const images = (await Promise.all(shownAssets(p).map((a, i) => image(a, i === 0 ? p.title : `${p.title}, picture ${i + 1}`)))).filter(Boolean);
   return {
     ...(await card(p, settings)),
     showReviews: p.merchandising.showReviews, reviewsShown: p.merchandising.reviewsShown,

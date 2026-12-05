@@ -13,6 +13,12 @@ export const assetSchema = new Schema({
   size: { type: Number, default: 0 },
   alt: { type: String, default: "" }, // images: description for screen readers
   title: { type: String, default: "" }, // digital files: e.g. "Colour edition (PDF)"
+  // images only: what the picture shows (cover, inside, lifestyle, back). Pages pick pictures by this, never by position.
+  role: { type: String, enum: ["cover", "inside", "lifestyle", "back", "contents"], default: undefined },
+  // images only: true = a real photograph of the product (not an illustration). Printed books show only these.
+  photo: { type: Boolean, default: undefined },
+  // images only: carries thedoodle text or logo on a resold third-party product, so the shop does not show it (until a clean photo replaces it).
+  branded: { type: Boolean, default: undefined },
   // images only: real size (stops the page jumping), a tiny blurred stand-in, and lighter copies
   width: { type: Number, default: undefined },
   height: { type: Number, default: undefined },

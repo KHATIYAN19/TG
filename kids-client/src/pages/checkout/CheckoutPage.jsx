@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, BookOpen, CheckCircle, LockSimple, Minus, Plus, Tag } from "@phosphor-icons/react";
+import { ArrowLeft, BookOpen, CheckCircle, LockSimple, Minus, Plus, ShoppingBag, Tag } from "@phosphor-icons/react";
 
 import { checkoutApi } from "../../api/checkout.js";
 import { useAuth } from "../../auth/AuthContext.jsx";
@@ -10,6 +10,7 @@ import Steps from "../../components/checkout/Steps.jsx";
 import Recommendations from "../../components/store/Recommendations.jsx";
 import Alert from "../../components/ui/Alert.jsx";
 import Button from "../../components/ui/Button.jsx";
+import { EmptyState } from "../../components/ui/PageHero.jsx";
 import Spinner from "../../components/ui/Spinner.jsx";
 import TextField from "../../components/ui/TextField.jsx";
 import { buyerNameError } from "../../config/buyer.js";
@@ -81,6 +82,17 @@ function Totals({ quote }) {
 export default function CheckoutPage() {
   const [query] = useSearchParams();
   if (query.get("type") === "bundle" && query.get("format") === "physical") return <Navigate to={`/bundles/${encodeURIComponent(query.get("slug") || "")}`} replace />;
+  // Opened without choosing anything (no ?slug=): say so in plain words rather than showing a validation message.
+  if (!(query.get("slug") || "").trim()) {
+    return (
+      <div className="container-page py-12">
+        <EmptyState Icon={ShoppingBag} title="Nothing to check out yet" text="Pick a book, then press Buy. Items you added to your cart are paid for from the cart.">
+          <Button to="/books" variant="buy">Shop books</Button>
+          <Button to="/cart" variant="outline">Go to cart</Button>
+        </EmptyState>
+      </div>
+    );
+  }
   return <Checkout />;
 }
 

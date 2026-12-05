@@ -4,8 +4,8 @@ import { INTERNAL_LINK_ERROR, isInternalLink } from "./internalLink.js";
 
 const s = (v) => (v === undefined || v === null ? "" : String(v));
 const list = (v) => [...(v || [])];
-const assetState = (a) => (a ? { key: a.key, fileName: a.fileName || "", alt: a.alt || "", title: a.title || "", size: a.size, url: a.url || null, id: a.id } : null);
-const assetPayload = (a) => (a ? { key: a.key, fileName: a.fileName, alt: a.alt, title: a.title } : null);
+const assetState = (a) => (a ? { key: a.key, fileName: a.fileName || "", alt: a.alt || "", title: a.title || "", role: a.role || "", photo: a.photo === true, branded: a.branded === true, size: a.size, url: a.url || null, id: a.id } : null);
+const assetPayload = (a) => (a ? { key: a.key, fileName: a.fileName, alt: a.alt, title: a.title, ...(a.role ? { role: a.role } : {}), photo: a.photo === true, branded: a.branded === true } : null);
 const numberOrNull = (v) => (String(v).trim() === "" ? null : Number(v));
 const numberOr = (v, fallback) => (String(v).trim() === "" ? fallback : Number(v));
 

@@ -10,7 +10,7 @@ const s = (v) => (v === undefined || v === null ? "" : String(v));
 const list = (v) => [...(v || [])];
 
 const assetState = (a) =>
-  a ? { key: a.key, fileName: a.fileName || "", alt: a.alt || "", title: a.title || "", size: a.size, url: a.url || null, id: a.id } : null;
+  a ? { key: a.key, fileName: a.fileName || "", alt: a.alt || "", title: a.title || "", role: a.role || "", photo: a.photo === true, branded: a.branded === true, size: a.size, url: a.url || null, id: a.id } : null;
 
 export const formFromBook = (book = {}) => {
   const a = book.audience || {};
@@ -40,7 +40,7 @@ export const formFromBook = (book = {}) => {
     safety: { warnings: s(safety.warnings), hasSmallParts: Boolean(safety.hasSmallParts), contentNotes: s(safety.contentNotes) },
     compliance: { countryOfOrigin: isNew ? "India" : s(c.countryOfOrigin), hsnCode: s(c.hsnCode), gstPercent: s(c.gstPercent ?? 0), manufacturer: s(c.manufacturer) },
     media: {
-      cover: assetState(media.cover), backCover: assetState(media.backCover), preview: assetState(media.preview), showSample: media.showSample ?? true,
+      cover: assetState(media.cover), backCover: assetState(media.backCover), preview: assetState(media.preview), showSample: media.showSample ?? true, hideUntilPhotos: media.hideUntilPhotos === true,
       gallery: (media.gallery || []).map(assetState),
       videos: (media.videos || []).map((v) => ({ id: v.id, title: s(v.title) })),
       videoUrl: s(media.videoUrl),
@@ -77,7 +77,7 @@ export const formFromBook = (book = {}) => {
 
 const optionalNumber = (v) => (String(v).trim() === "" ? null : Number(v));
 const numberOr = (v, fallback) => (String(v).trim() === "" ? fallback : Number(v));
-const assetPayload = (a) => (a ? { key: a.key, fileName: a.fileName, alt: a.alt, title: a.title } : null);
+const assetPayload = (a) => (a ? { key: a.key, fileName: a.fileName, alt: a.alt, title: a.title, ...(a.role ? { role: a.role } : {}), photo: a.photo === true, branded: a.branded === true } : null);
 
 const dimensions = (p) => {
   const values = [p.lengthMm, p.widthMm, p.heightMm];
@@ -108,7 +108,7 @@ export const toPayload = (f) => {
     safety: { ...f.safety },
     compliance: { ...f.compliance, hsnCode: trimmed(f.compliance.hsnCode), gstPercent: numberOr(f.compliance.gstPercent, 0) },
     media: {
-      cover: assetPayload(f.media.cover), backCover: assetPayload(f.media.backCover), preview: assetPayload(f.media.preview), showSample: f.media.showSample,
+      cover: assetPayload(f.media.cover), backCover: assetPayload(f.media.backCover), preview: assetPayload(f.media.preview), showSample: f.media.showSample, hideUntilPhotos: f.media.hideUntilPhotos,
       gallery: f.media.gallery.map(assetPayload),
       videos: f.media.videos.map((v) => ({ videoId: v.id, title: v.title.trim() })),
       videoUrl: trimmed(f.media.videoUrl),

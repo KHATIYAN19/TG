@@ -10,7 +10,7 @@ import Spinner from "../../components/ui/Spinner.jsx";
 import AddToCart from "../../components/shop/AddToCart.jsx";
 import DetailTabs, { CheckList, FactSheet } from "../../components/ui/DetailTabs.jsx";
 import { Crumbs, EmptyState } from "../../components/ui/PageHero.jsx";
-import { humanize } from "../../lib/text.js";
+import { bookTypeLabel, humanize } from "../../lib/text.js";
 import ReviewsSection from "../../components/reviews/ReviewsSection.jsx";
 import BundleOffers, { bundlesFor } from "../../components/store/BundleOffers.jsx";
 import BuyBar from "../../components/store/BuyBar.jsx";
@@ -60,7 +60,7 @@ function Content({ book }) {
           <header>
             <p className="flex flex-wrap gap-2 text-xs font-extrabold uppercase tracking-wide">
               {book.badge && <span className="rounded-full bg-primary px-3 py-1.5 text-on-primary">{book.badge}</span>}
-              <span className="rounded-full bg-grape-soft px-3 py-1.5">{humanize(book.bookType)} book</span>
+              <span className="rounded-full bg-grape-soft px-3 py-1.5">{bookTypeLabel(book.bookType)}</span>
             </p>
             <h1 className="mt-3 break-words text-3xl font-bold leading-tight sm:text-4xl">{book.title}</h1>
             {book.subtitle && <p className="mt-1 text-xl text-muted">{book.subtitle}</p>}

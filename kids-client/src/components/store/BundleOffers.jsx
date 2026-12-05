@@ -20,7 +20,7 @@ function Offer({ bundle, current }) {
     <li className="flex flex-col gap-4 rounded-3xl border-2 border-line bg-surface p-4 shadow-card sm:p-5">
       <div>
         <p className="flex flex-wrap gap-2 text-xs font-extrabold uppercase tracking-wide">
-          <span className={`flex items-center gap-1 rounded-full px-3 py-1 ${printed ? "bg-sky-soft" : "bg-grape-soft"}`}><Icon size={14} weight="bold" aria-hidden="true" /> {printed ? "Printed set" : "Printable set"} · {bundle.bookCount} books</span>
+          <span className={`flex items-center gap-1 rounded-full px-3 py-1 ${printed ? "bg-sky-soft" : "bg-grape-soft"}`}><Icon size={14} weight="bold" aria-hidden="true" /> {bundle.bookCount} books</span>
           {bundle.badge && <span className="rounded-full bg-sun px-3 py-1 text-on-accent">{bundle.badge}</span>}
         </p>
         <h3 className="mt-2 text-xl font-semibold leading-snug"><Link to={to} className="hover:text-primary">{bundle.title}</Link></h3>
@@ -31,8 +31,8 @@ function Offer({ bundle, current }) {
           const here = item.slug === current;
           const picture = (
             <span className={`grid aspect-[3/4] place-items-center overflow-hidden rounded-xl bg-surface-2 ${here ? "ring-[3px] ring-primary" : "border border-line"}`}>
-              {item.cover
-                ? <img src={item.cover.url} srcSet={item.cover.srcset || undefined} sizes="120px" alt="" loading="lazy" className="h-full w-full object-cover" />
+              {item.page || item.cover
+                ? <img src={(item.page || item.cover).url} srcSet={(item.page || item.cover).srcset || undefined} sizes="120px" alt="" loading="lazy" className="h-full w-full object-cover" />
                 : <BookOpen size={28} weight="duotone" className="text-muted" aria-hidden="true" />}
             </span>
           );

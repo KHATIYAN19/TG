@@ -58,7 +58,7 @@ function Content({ bundle }) {
               {bundle.items.map((item, i) => (
                 <li key={`${item.title}-${i}`} className="flex items-center gap-3 font-bold">
                   <span className="grid h-14 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface-2">
-                    {item.cover ? <img src={item.cover.url} srcSet={item.cover.srcset || undefined} sizes="44px" alt="" className="h-full w-full object-cover" /> : <CheckCircle size={22} weight="fill" className="text-cta" aria-hidden="true" />}
+                    {item.page || item.cover ? <img src={(item.page || item.cover).url} srcSet={(item.page || item.cover).srcset || undefined} sizes="44px" alt="" className="h-full w-full object-cover" /> : <CheckCircle size={22} weight="fill" className="text-cta" aria-hidden="true" />}
                   </span>
                   <span className="min-w-0 break-words">{item.title}</span>
                 </li>

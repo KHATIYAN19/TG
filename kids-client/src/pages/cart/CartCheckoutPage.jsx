@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PRINTABLE_FINAL } from "../../lib/policy.js";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import { ArrowLeft, CheckCircle, LockSimple } from "@phosphor-icons/react";
 
 import { checkoutApi } from "../../api/checkout.js";
@@ -39,7 +40,7 @@ export default function CartCheckoutPage() {
   const [saved, setSaved] = useState("");
   const [paying, setPaying] = useState(false);
   const { busy, errors, failure, run, clearError } = useSubmit();
-  const { quote, loading, error, reload, items } = useCartQuote(undefined, { live: !busy && !paying });
+  const { quote, loading, error, reload, items, couponCode } = useCartQuote(undefined, { live: !busy && !paying });
   const filled = useRef(false);
 
   const set = (field) => (value) => {
@@ -54,6 +55,13 @@ export default function CartCheckoutPage() {
     setForm((f) => ({ name: f.name || user.name || "", email: user.email, iso: f.mobile ? f.iso : isoForDial(user.countryCode || "+91"), mobile: f.mobile || user.mobile || "" }));
   }, [user]);
   useEffect(() => { document.title = `Checkout | ${PRODUCT.name}`; }, []);
+  // A coupon the server turned down is removed with a message, instead of sending the buyer back without a word.
+  const badCoupon = Boolean(quote?.couponError && !loading && !error);
+  useEffect(() => {
+    if (!badCoupon) return;
+    toast.error(`Coupon ${couponCode}: ${quote.couponError} We removed it.`, { id: "coupon" });
+    cart.dismissCoupon();
+  }, [badCoupon]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!items.length) return <Navigate to="/cart" replace />;
   if (!quote) {
@@ -61,8 +69,10 @@ export default function CartCheckoutPage() {
       ? <div className="container-page max-w-md space-y-3 py-10"><Alert retryAfter={error.retryAfter}>{error.message}</Alert><Button type="button" block onClick={reload}>Try again</Button></div>
       : <Spinner full label="Preparing checkout" />;
   }
-  // Something changed since the cart page (sold out, coupon ended): sort it out there.
-  if (!loading && !error && (!quote.ready || quote.couponError) && !busy && !paying) return <Navigate to="/cart" replace />;
+  // The bad coupon is being taken off: the price is asked again, nothing to show meanwhile.
+  if (badCoupon && !busy && !paying) return <Spinner full label="Updating your cart" />;
+  // Something changed since the cart page (sold out, ended): sort it out there, and say what.
+  if (!loading && !error && !quote.ready && !busy && !paying) return <Navigate to="/cart" replace state={{ notice: quote.blocked || "Something in your cart needs a look before you can check out." }} />;
 
   const submit = (event) => {
     event.preventDefault();

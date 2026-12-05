@@ -4,11 +4,10 @@ import { BuyBundle } from "./BundleAction.jsx";
 import Tile from "./Tile.jsx";
 
 export default function BundleTile({ bundle, eager }) {
-  const printable = bundle.format === "digital";
   return (
     <Tile
       to={`/bundles/${bundle.slug}`} title={bundle.title} image={bundle.cover || bundle.covers?.[0]} eager={eager}
-      kicker={`${printable ? "Printable" : "Printed"} set · ${bundle.bookCount} books`}
+      kicker={`${bundle.bookCount} books`}
       badge={bundle.badge} flag="Bundle"
       price={bundle.pricePaise} mrp={bundle.separatePaise} discount={bundle.discountPercent}
       note={bundle.savingsPaise > 0 ? `You save ${rupees(bundle.savingsPaise)}` : ""}

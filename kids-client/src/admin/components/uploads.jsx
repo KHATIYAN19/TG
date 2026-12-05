@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, DownloadSimple, FileText, Star, Trash, UploadSimple
 import Alert from "../ui/Alert.jsx";
 import Button from "../ui/Button.jsx";
 import { fileProblem, fileSize, typeOf, uploadFiles, UploadCancelled } from "../lib/upload.js";
-import { Label, useEmpty } from "./fields.jsx";
+import { Label, Select, useEmpty } from "./fields.jsx";
 
 /* Lets the editor know an upload is running, so it can't be saved or closed by accident. */
 export const UploadTracker = createContext(() => () => {});
@@ -121,6 +121,17 @@ const AltInput = ({ value, onChange, label }) => (
   <input className="field h-11 text-sm" aria-label={label} placeholder="Describe the picture (for screen readers)" maxLength={200} value={value} onChange={(e) => onChange(e.target.value)} />
 );
 
+/* What a picture shows. Shop pages pick pictures by this, never by their position. */
+export const ROLE_OPTIONS = [["", "Choose what it shows"], ["cover", "Front cover"], ["inside", "Inside page"], ["lifestyle", "Lifestyle shot"], ["contents", "What is in the box"], ["back", "Back cover"]];
+
+/* "This is a real photograph": printed books show only these in the shop. */
+const PhotoCheck = ({ label, checked, onChange }) => (
+  <label className="flex min-h-11 items-center gap-2 text-sm font-bold">
+    <input type="checkbox" className="h-5 w-5" checked={Boolean(checked)} onChange={(e) => onChange(e.target.checked)} /> Real photo of the product
+    <span className="sr-only"> ({label})</span>
+  </label>
+);
+
 /* One image: cover or back cover. */
 export function ImageSlot({ label, hint, value, onChange, rules, purpose = "cover", error, required }) {
   const { upload, busy, view } = useUploader(rules);
@@ -133,6 +144,7 @@ export function ImageSlot({ label, hint, value, onChange, rules, purpose = "cove
           <Thumb asset={value} className="h-32 w-24 shrink-0" />
           <div className="min-w-0 flex-1 space-y-2">
             <AltInput label={`${label} description`} value={value.alt} onChange={(alt) => onChange((a) => ({ ...a, alt }))} />
+            <PhotoCheck label={label} checked={value.photo} onChange={(photo) => onChange((a) => ({ ...a, photo }))} />
             <Button type="button" variant="outline" size="sm" onClick={() => onChange(null)}><Trash size={16} aria-hidden="true" /> Remove</Button>
           </div>
         </div>
@@ -157,6 +169,8 @@ export function Gallery({ value, onChange, rules, max, onMakeCover }) {
             <li key={image.key} className="space-y-2 rounded-lg border border-line p-2">
               <Thumb asset={image} className="h-36 w-full" />
               <AltInput label={`Image ${i + 1} description`} value={image.alt} onChange={(alt) => onChange((list) => list.map((a) => (a.key === image.key ? { ...a, alt } : a)))} />
+              <Select hideLabel label={`What image ${i + 1} shows`} value={image.role || ""} options={ROLE_OPTIONS} onChange={(role) => onChange((list) => list.map((a) => (a.key === image.key ? { ...a, role } : a)))} />
+              <PhotoCheck label={`image ${i + 1}`} checked={image.photo} onChange={(photo) => onChange((list) => list.map((a) => (a.key === image.key ? { ...a, photo } : a)))} />
               <div className="flex items-center justify-between">
                 <span className="text-sm font-bold text-muted">#{i + 1}</span>
                 <div className="flex gap-2">

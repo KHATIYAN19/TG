@@ -64,6 +64,8 @@ const kidsBookSchema = new Schema(
       // The admin's switch for "Read a free sample". On by default so books that already have a sample keep it;
       // nothing shows unless a sample file is uploaded too.
       showSample: { type: Boolean, default: true },
+      // Admin switch: keep this book out of the shop until a real photo is uploaded (printed books whose pictures are illustrations).
+      hideUntilPhotos: { type: Boolean, default: false },
       videoUrl: text(),
     },
 

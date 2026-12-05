@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import toast from "react-hot-toast";
 import { ArrowRight, LockSimple, Minus, Package, Plus, ShoppingBag, Trash } from "@phosphor-icons/react";
 
 import { CartOffers, CartTotals, CouponProgress, DeliveryProgress } from "../../components/shop/CartSummary.jsx";
@@ -76,10 +77,18 @@ function Line({ line, wanted }) {
 }
 
 export default function CartPage() {
-  const { quote, loading, error, reload, items, couponCode, checking } = useCartQuote();
+  const { quote, loading, error, reload, items, couponCode, checking, asked } = useCartQuote();
+  const notice = useLocation().state?.notice; // why checkout sent the buyer back here
   const [code, setCode] = useState("");
   const count = useCartCount();
   useEffect(() => { document.title = `Your cart | ${PRODUCT.name}`; }, []);
+  // A code the server turned down is taken off and the buyer is told, so it never sits in the summary or blocks checkout.
+  const refused = Boolean(couponCode && quote?.couponError && asked === couponCode && !loading && !checking);
+  useEffect(() => {
+    if (!refused) return;
+    toast.error(`Coupon ${couponCode}: ${quote.couponError} We removed it.`, { id: "coupon" });
+    cart.dismissCoupon();
+  }, [refused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!items.length) {
     return (
@@ -142,7 +151,9 @@ export default function CartPage() {
             )}
             <CartTotals quote={quote} />
             {error && <Alert retryAfter={error.retryAfter}>{error.message}</Alert>}
+            {notice && <p role="alert" className="text-sm font-bold text-danger">{notice}</p>}
             {quote.blocked && !loading && <p className="text-sm font-bold text-danger">{quote.blocked}</p>}
+            {!canCheckout && !quote.blocked && !loading && !error && <p role="alert" className="text-sm font-bold text-danger">Checkout is not available yet. Please check the items above.</p>}
             {canCheckout
               ? <Button to="/cart/checkout" variant="buy" size="lg" block>Checkout <ArrowRight size={20} weight="bold" aria-hidden="true" /></Button>
               : <Button type="button" variant="buy" size="lg" block disabled busy={loading}>Checkout</Button>}

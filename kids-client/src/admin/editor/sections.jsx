@@ -85,9 +85,12 @@ export function Media({ form, set, err, meta, videos, setVideos, onVideoSettled 
           <ImageSlot label="Back cover" value={m.backCover} onChange={set("media.backCover")} rules={meta.uploads} error={err("media.backCover")} />
         </Grid>
       </Card>
-      <Card icon={Images} title="Photo gallery" text="Inside pages and the book in real life. The order here is the order in the shop. Tap the star on any photo to make it the cover (the old cover takes its place).">
-        <Gallery value={m.gallery} onChange={set("media.gallery")} onMakeCover={(i) => { const next = [...m.gallery]; const [picked] = next.splice(i, 1); if (m.cover) next.splice(i, 0, m.cover); set("media.cover")(picked); set("media.gallery")(next); }} rules={meta.uploads} max={meta.limits.maxGallery} />
+      <Card icon={Images} title="Photo gallery" text="Inside pages and the book in real life. Say what each picture shows: the shop picks the cover and the inside pages by that, not by order. Tap the star on any photo to make it the cover (the old cover takes its place).">
+        <Gallery value={m.gallery} onChange={set("media.gallery")} onMakeCover={(i) => { const next = [...m.gallery]; const [picked] = next.splice(i, 1); if (m.cover) next.splice(i, 0, m.cover); set("media.cover")({ ...picked, role: "cover" }); set("media.gallery")(next.map((a) => (a === m.cover ? { ...a, role: a.role === "cover" ? "lifestyle" : a.role } : a))); }} rules={meta.uploads} max={meta.limits.maxGallery} />
         {err("media.gallery") && <p className="text-sm font-bold text-danger">{err("media.gallery")}</p>}
+      </Card>
+      <Card icon={Images} title="Real photos" text="Printed books show only pictures marked “Real photo of the product”. If a book's pictures are illustrations, hide it until real photos are uploaded.">
+        <Switch label="Hide this book until a real photo is uploaded" hint="On = the book is out of the shop and its page shows “not found” until a picture is marked as a real photo" checked={m.hideUntilPhotos} onChange={set("media.hideUntilPhotos")} />
       </Card>
       <Card icon={FilmStrip} title="Videos" text="Prepared in several qualities so they play smoothly. All must be ready before publishing.">
         <VideoManager value={m.videos} onChange={set("media.videos")} details={videos} setDetails={setVideos} rules={meta.video} max={meta.limits.maxVideos} onSettled={onVideoSettled} error={err("media.videos")} />

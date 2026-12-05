@@ -77,7 +77,7 @@ export function SearchField({ catalog, placeholder, large }) {
 }
 
 /* groups = [{ name, title, options: [[value, label]] }] */
-function Filters({ groups, catalog }) {
+export function Filters({ groups, catalog }) {
   return (
     <div className="space-y-6">
       {groups.filter((g) => g.options.length > 0).map(({ name, title, options }) => (

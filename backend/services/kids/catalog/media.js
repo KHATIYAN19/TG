@@ -128,7 +128,7 @@ export const deleteUnusedFiles = async (keys) => {
 
 const plain = (asset) => ({
   id: String(asset._id), key: asset.key, fileName: asset.fileName, contentType: asset.contentType,
-  size: asset.size, alt: asset.alt, title: asset.title,
+  size: asset.size, alt: asset.alt, title: asset.title, role: asset.role || null, photo: asset.photo === true, branded: asset.branded === true,
 });
 
 /* Images and previews get a signed view link. Paid files never do: see the download endpoint. */

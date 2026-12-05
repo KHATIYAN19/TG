@@ -30,9 +30,9 @@ const ageOf = (path) => Date.now() - (kept.get(path)?.at ?? -Infinity);
 const remembered = (path) => (ageOf(path) < FRESH_MS ? Promise.resolve(kept.get(path).value) : load(path));
 
 /* One shelf: its address, a request for it, and what is already known about it. */
-const list = (base) => {
+const list = (base, size = PAGE_SIZE) => {
   const pathFor = (params) => {
-    const query = new URLSearchParams(Object.entries({ limit: PAGE_SIZE, ...params }).filter(([, v]) => v));
+    const query = new URLSearchParams(Object.entries({ limit: size, ...params }).filter(([, v]) => v));
     query.sort();
     return `${base}?${query}`;
   };
@@ -46,6 +46,8 @@ export const storeApi = {
   books: list("/books"),
   // The books page: books and bundles in one list. format may also be "bundles".
   shelf: list("/shelf"),
+  // The books page: every book at once (a row each), with its cover, inside pages and sample.
+  showcase: list("/shelf", 48),
   book: (slug) => get(`/books/${encodeURIComponent(slug)}`),
   filters: () => remembered("/filters"),
   bundles: () => remembered("/bundles?format=any"), // printed and printable sets; each says which

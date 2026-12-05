@@ -126,10 +126,31 @@ const saveChange = async (req, book, filesBefore, action, details) => {
   if (dropped.length && book.stats.unitsSold === 0) await deleteUnusedFiles(dropped);
 };
 
+/*
+  Two categories that differ only by capital letters ("Early learning" / "Early Learning") would show as two
+  filters. A list can't hold both, and a new spelling is refused when the catalogue already uses another one.
+*/
+const assertCategoriesConsistent = async (categories) => {
+  if (!categories?.length) return;
+  const fail = (message) => new KidsError(400, "VALIDATION_ERROR", message, { issues: [{ path: "categories", message }] });
+  const seen = new Map();
+  for (const name of categories) {
+    const key = name.toLowerCase();
+    if (seen.has(key)) throw fail(`“${name}” and “${seen.get(key)}” are the same category. Keep one.`);
+    seen.set(key, name);
+  }
+  const used = await KidsBook.distinct("categories");
+  for (const name of categories) {
+    const twin = used.find((u) => u !== name && u.toLowerCase() === name.toLowerCase());
+    if (twin) throw fail(`“${name}” is already used as “${twin}”. Use the same spelling.`);
+  }
+};
+
 /* ---------- endpoints ---------- */
 
 export const createBook = handle(async (req, res) => {
   const body = createBookSchema.parse(req.body);
+  await assertCategoriesConsistent(body.categories);
   await resolveBodyAssets(body);
 
   const slug = body.slug || (await uniqueSlug(KidsBook, body.title, "book"));
@@ -185,6 +206,7 @@ export const updateBook = handle(async (req, res) => {
   assertVersion(book, version);
   const before = assetsOf(book).map((a) => a.key);
 
+  await assertCategoriesConsistent(changes.categories);
   await resolveBodyAssets(changes, book);
   if (changes.slug === "") delete changes.slug;
   applyPatch(book, changes);

@@ -28,14 +28,17 @@ export default function MediaGallery({ images, videos }) {
   };
 
   if (!slides.length) return null;
+  // The frame takes the shape of the picture on show (a video is 16:9), so a square or wide picture has no empty band above and below.
+  const ratioOf = (slide) => (slide?.image?.width && slide.image.height ? Math.min(1.6, Math.max(0.6, slide.image.width / slide.image.height)) : slide?.video ? 16 / 9 : 1);
+  const frame = ratioOf(slides[index]);
   const arrow = "absolute top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface shadow-soft disabled:opacity-0 sm:grid";
 
   return (
     <section aria-label="Pictures and videos" aria-roledescription="carousel">
       <div className="relative">
-        <div ref={strip} onScroll={onScroll} className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-[2rem] border border-line bg-surface shadow-card">
+        <div ref={strip} onScroll={onScroll} style={{ aspectRatio: frame }} className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-[2rem] border border-line bg-surface shadow-card">
           {slides.map((slide, i) => (
-            <div key={slide.key} className="grid aspect-square w-full shrink-0 snap-center place-items-center bg-surface-2" aria-label={`${i + 1} of ${slides.length}`} role="group" inert={i !== index}>
+            <div key={slide.key} className="grid h-full w-full shrink-0 snap-center place-items-center bg-surface-2" aria-label={`${i + 1} of ${slides.length}`} role="group" inert={i !== index}>
               {slide.image ? (
                 <SmartImage image={slide.image} eager={i === 0} sizes="(max-width: 768px) 100vw, 480px" className="h-full w-full object-contain" />
               ) : playing === slide.video.id ? (

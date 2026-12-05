@@ -36,6 +36,9 @@ export const asset = obj({
   fileName: str(200).optional(),
   alt: str(200).optional(),
   title: str(120).optional(),
+  role: z.enum(["cover", "inside", "lifestyle", "back", "contents"]).optional(),
+  photo: z.boolean().optional(),
+  branded: z.boolean().optional(),
 });
 export const assets = (max) =>
   z.array(asset).max(max).refine((a) => new Set(a.map((x) => x.key)).size === a.length, "The same file is listed twice");
@@ -136,6 +139,7 @@ const bookShape = (physical) => ({
     videos: videoList,
     preview: asset.nullable(),
     showSample: bool,
+    hideUntilPhotos: bool,
     videoUrl: httpsUrl,
   }).partial(),
   formats: obj({ physical, digital }).partial(),

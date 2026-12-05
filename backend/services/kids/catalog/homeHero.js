@@ -31,7 +31,7 @@ const picture = async (asset, fallbackAlt) => {
 
 const build = async () => {
   const [toys, books] = await Promise.all([
-    KidsProduct.find(visible).select(`slug title pricePaise ${COVER}`).sort(RECOMMENDED).limit(CARDS),
+    KidsProduct.find(visible).select(`slug title pricePaise ${COVER} media.gallery`).sort(RECOMMENDED).limit(CARDS),
     KidsBook.find({ ...visible, "merchandising.soldIndividually": { $ne: false } })
       .select(`slug title formats.physical.enabled formats.physical.pricePaise formats.digital.enabled formats.digital.pricePaise formats.digital.isFree ${COVER}`)
       .sort(RECOMMENDED).limit(CARDS),
@@ -49,7 +49,7 @@ const build = async () => {
   /* Toys and books take turns; either alone fills the space. Pictures are signed only for the four shown. */
   const [a, z] = [toys.map(toy), books.map(book)];
   const chosen = Array.from({ length: CARDS }, (_, i) => [a[i], z[i]]).flat().filter(Boolean).slice(0, CARDS);
-  const cards = await Promise.all(chosen.map(async ({ doc, ...card }) => ({ ...card, cover: await picture(doc.media.cover, card.title) })));
+  const cards = await Promise.all(chosen.map(async ({ doc, ...card }) => ({ ...card, cover: await picture(card.type === "toy" ? [doc.media.cover, ...doc.media.gallery].find((a) => a?.key && a.branded !== true) : doc.media.cover, card.title) })));
   return cards.filter((c) => c.cover);
 };
 
